@@ -25,7 +25,9 @@ def test_a_user_saves_their_theme_and_it_follows_them(
 ) -> None:
     user = create_user(db_app, "analyst@example.com")
     response = db_client.put(
-        "/api/v1/auth/me/theme", headers=bearer(session_token(db_app, user)), json={"theme": "light"}
+        "/api/v1/auth/me/theme",
+        headers=bearer(session_token(db_app, user)),
+        json={"theme": "light"},
     )
     assert response.status_code == 200, response.text
     assert response.json()["theme"] == "light"
