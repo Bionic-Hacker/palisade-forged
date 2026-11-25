@@ -348,7 +348,7 @@ describe("security dashboard", () => {
   });
 
   it("labels the simulated view and asks for simulated data", async () => {
-    const calls = await renderAs("VIEWER", "/?view=simulated", {
+    const calls = await renderAs("EXECUTIVE", "/?view=simulated", {
       "/api/v1/security/overview": () => jsonResponse(overview("simulated")),
     });
     expect(await screen.findByText("Simulated credential stuffing", { exact: false })).toBeInTheDocument();
@@ -392,7 +392,7 @@ describe("threats", () => {
 
   it("takes its filters from the URL", async () => {
     const calls = await renderAs(
-      "VIEWER",
+      "EXECUTIVE",
       "/threats?view=simulated&category=sql_injection&min_severity=high&source_ip=203.0.113.7",
       routes(),
     );
@@ -450,7 +450,7 @@ describe("threats", () => {
   });
 
   it("offers a viewer no incident action", async () => {
-    await renderAs("VIEWER", "/threats", routes());
+    await renderAs("EXECUTIVE", "/threats", routes());
     await userEvent.click(await screen.findByRole("button", { name: eventSummary().title }));
     expect(await screen.findByText("Not part of an incident.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open an incident from this event" })).not.toBeInTheDocument();
@@ -477,7 +477,7 @@ describe("incidents list", () => {
 
   it("loads older incidents page by page", async () => {
     let pages = 0;
-    const calls = await renderAs("VIEWER", "/incidents", {
+    const calls = await renderAs("EXECUTIVE", "/incidents", {
       "/api/v1/incidents": () => {
         pages += 1;
         return pages > 1
@@ -576,7 +576,7 @@ describe("incident detail", () => {
   });
 
   it("shows whether the timeline matches the audit log", async () => {
-    await renderAs("VIEWER", "/incidents/inc-1", {
+    await renderAs("EXECUTIVE", "/incidents/inc-1", {
       "/api/v1/incidents/inc-1": () => jsonResponse(incidentDetail({ permissions: NO_PERMISSIONS })),
     });
     const verified = (await screen.findByRole("heading", { name: "Evidence integrity" })).parentElement as HTMLElement;
@@ -585,7 +585,7 @@ describe("incident detail", () => {
   });
 
   it("raises an alert when a timeline entry does not match", async () => {
-    await renderAs("VIEWER", "/incidents/inc-1", {
+    await renderAs("EXECUTIVE", "/incidents/inc-1", {
       "/api/v1/incidents/inc-1": () =>
         jsonResponse(
           incidentDetail({ permissions: NO_PERMISSIONS, integrity: { verified: false, entries_checked: 3, first_mismatch: "tl-2" } }),
@@ -597,7 +597,7 @@ describe("incident detail", () => {
   });
 
   it("gives a viewer a read-only incident", async () => {
-    await renderAs("VIEWER", "/incidents/inc-1", {
+    await renderAs("EXECUTIVE", "/incidents/inc-1", {
       "/api/v1/incidents/inc-1": () => jsonResponse(incidentDetail({ permissions: NO_PERMISSIONS })),
     });
     expect(await screen.findByText(/You can read this incident/)).toBeInTheDocument();
@@ -679,7 +679,7 @@ describe("applications", () => {
   });
 
   it("shows planned measures as planned, not as numbers", async () => {
-    await renderAs("VIEWER", "/applications", { "/api/v1/applications": () => jsonResponse({ items: [application()] }) });
+    await renderAs("EXECUTIVE", "/applications", { "/api/v1/applications": () => jsonResponse({ items: [application()] }) });
     expect(await screen.findByRole("heading", { name: /Palisade Forged/ })).toBeInTheDocument();
     expect(tile("API endpoints")).toHaveTextContent("45");
     expect(tile("Security score")).toHaveTextContent("Phase 10");
@@ -712,7 +712,7 @@ describe("simulated WAF", () => {
 
   it("shows the real AWS WAF blocks read back from its log", async () => {
     const calls = await renderAs(
-      "VIEWER",
+      "EXECUTIVE",
       "/waf",
       routes({
         "/api/v1/edge/status": () =>

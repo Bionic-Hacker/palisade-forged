@@ -14,7 +14,7 @@ import { AwsWafSection } from "./AwsWafSection";
 
 const VIEWERS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "ANALYST"];
 // Real security events are readable by every security operations role, viewers included.
-const READERS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "ANALYST", "VIEWER"];
+const READERS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "ANALYST", "AUDITOR", "EXECUTIVE"];
 const OPERATORS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER"];
 const MODULE = MODULES.find((m) => m.path === "/waf");
 const MODE_LABEL: Record<WafMode, string> = { block: "Block", count: "Count only", off: "Off" };

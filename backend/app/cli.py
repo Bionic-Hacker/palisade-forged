@@ -203,7 +203,7 @@ def import_scan_bundle(
     return 0
 
 
-# The authenticated DAST scan signs in as this read-only account (VIEWER): it reads every
+# The authenticated DAST scan signs in as this read-only account (EXECUTIVE): it reads every
 # endpoint a viewer may, and every write it attempts is refused (403), so a scan cannot change
 # the platform's data. Its sessions exist only while a scan runs.
 DAST_EMAIL = "dast-scanner@example.com"
@@ -244,7 +244,7 @@ def dast_session(db: Session, settings: Settings, action: str, out: TextIO) -> i
         user = User(
             email=DAST_EMAIL,
             display_name="DAST scanner (read-only)",
-            role=Role.VIEWER,
+            role=Role.EXECUTIVE,
             password_hash=PasswordHasher(settings).hash(secrets.token_urlsafe(32)),
             must_change_password=False,
         )
@@ -258,10 +258,10 @@ def dast_session(db: Session, settings: Settings, action: str, out: TextIO) -> i
             ctx=SYSTEM_CONTEXT,
             resource_type="user",
             resource_id=str(user.id),
-            details={"email": DAST_EMAIL, "role": Role.VIEWER.value, "via": "cli:dast"},
+            details={"email": DAST_EMAIL, "role": Role.EXECUTIVE.value, "via": "cli:dast"},
         )
-    if user.role is not Role.VIEWER or not user.is_active:
-        print(f"error: {DAST_EMAIL} must be an active VIEWER", file=sys.stderr)
+    if user.role is not Role.EXECUTIVE or not user.is_active:
+        print(f"error: {DAST_EMAIL} must be an active EXECUTIVE", file=sys.stderr)
         return 1
     lifetime = timedelta(minutes=DAST_SESSION_MINUTES)
     session = AuthSession(user_id=user.id, expires_at=now + lifetime, mfa_verified=False)

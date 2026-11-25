@@ -19,7 +19,7 @@ from app.services import audit
 from app.services.audit import AuditAction, verify_chain
 
 router = APIRouter(prefix="/audit-logs", tags=["audit"])
-auditors = require_roles(Role.ADMIN, Role.SECURITY_ENGINEER)
+auditors = require_roles(Role.ADMIN, Role.SECURITY_ENGINEER, Role.AUDITOR)
 
 
 @router.get("", response_model=AuditPage)

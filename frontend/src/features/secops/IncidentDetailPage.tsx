@@ -35,7 +35,7 @@ import {
 import { asApiError } from "../auth/LoginPage";
 import { AnalyzePanel } from "../ai/ai";
 
-const READERS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "ANALYST", "VIEWER"];
+const READERS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "ANALYST", "AUDITOR", "EXECUTIVE"];
 const RESOLUTION_LABEL: Record<Resolution, string> = {
   resolved: "Resolved (remediated and validated)",
   accepted_risk: "Accepted risk (validated, residual risk accepted)",

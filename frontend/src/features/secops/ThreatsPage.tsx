@@ -29,7 +29,7 @@ import {
 import { asApiError } from "../auth/LoginPage";
 import { AnalyzePanel } from "../ai/ai";
 
-const READERS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "ANALYST", "VIEWER"];
+const READERS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "ANALYST", "AUDITOR", "EXECUTIVE"];
 const INVESTIGATORS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "ANALYST"];
 const SOURCE_LABEL: Record<EventSource, string> = {
   auth: "Authentication",

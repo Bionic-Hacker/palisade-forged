@@ -7,11 +7,13 @@ import { ROLES, type ManagedUser, type Role, type TemporaryPasswordIssued } from
 import { asApiError } from "../auth/LoginPage";
 
 const ROLE_LABEL: Record<Role, string> = {
-  ADMIN: "Admin",
+  ADMIN: "Administrator",
   SECURITY_ENGINEER: "Security engineer",
-  DEVELOPER: "Developer",
-  ANALYST: "Analyst",
-  VIEWER: "Viewer",
+  ANALYST: "Security analyst",
+  VULNERABILITY_MANAGER: "Vulnerability manager",
+  AUDITOR: "Auditor",
+  EXECUTIVE: "Read-only executive",
+  DEVELOPER: "Application owner",
 };
 
 export function UsersAdmin({ currentUserId }: { currentUserId: string }) {
@@ -307,7 +309,7 @@ function CreateUserForm({ onCreated }: { onCreated: (result: TemporaryPasswordIs
       <Field label="Name" name="name" required maxLength={100} />
       <div className="space-y-1">
         <label htmlFor="new-user-role" className="block text-sm font-medium">Role</label>
-        <select id="new-user-role" name="role" defaultValue="VIEWER" className="w-full rounded border border-line bg-canvas px-2 py-2 text-sm">
+        <select id="new-user-role" name="role" defaultValue="EXECUTIVE" className="w-full rounded border border-line bg-canvas px-2 py-2 text-sm">
           {ROLES.map((r) => (
             <option key={r} value={r}>{ROLE_LABEL[r]}</option>
           ))}

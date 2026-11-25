@@ -74,7 +74,16 @@ from app.services.governance import sync_catalogue
 from app.services.simulator import apply_waf_mode, waf_rule_ids
 
 LEADS = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER})
-SEES_ALL = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.VIEWER})
+SEES_ALL = frozenset(
+    {
+        Role.ADMIN,
+        Role.SECURITY_ENGINEER,
+        Role.ANALYST,
+        Role.VULNERABILITY_MANAGER,
+        Role.AUDITOR,
+        Role.EXECUTIVE,
+    }
+)
 SYSTEM_ACTOR = "system:governance"
 NOTE_MIN = 10
 

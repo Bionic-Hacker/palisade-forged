@@ -145,7 +145,7 @@ def people(db_app: FastAPI) -> dict[str, Any]:
         "admin": Role.ADMIN,
         "lead": Role.SECURITY_ENGINEER,
         "analyst": Role.ANALYST,
-        "viewer": Role.VIEWER,
+        "viewer": Role.EXECUTIVE,
         "dev": Role.DEVELOPER,
     }
     out = {}
@@ -650,7 +650,7 @@ def test_dast_scanner_session_is_read_only_and_revocable(
     assert cli.main(["dast-session", "issue"], settings=make_settings(), out=out) == 0
     h = bearer(out.getvalue().strip())
     assert db_client.get("/api/v1/vulnerabilities", headers=h).status_code == 200
-    assert db_client.get("/api/v1/security-events", headers=h).status_code == 200  # VIEWER
+    assert db_client.get("/api/v1/security-events", headers=h).status_code == 200  # EXECUTIVE
     assert db_client.get("/api/v1/users", headers=h).status_code == 403
     write = db_client.post(
         f"/api/v1/vulnerabilities/{uuid.uuid4()}/status",

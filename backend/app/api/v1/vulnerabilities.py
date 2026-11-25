@@ -34,9 +34,12 @@ from app.schemas.vulnerabilities import (
 from app.services.vulnerabilities import VulnerabilityService
 
 router = APIRouter(tags=["vulnerability-management"])
-# Developers fix their own applications' findings; leads also triage and accept risk.
-remediators = require_roles(Role.ADMIN, Role.SECURITY_ENGINEER, Role.DEVELOPER)
-leads = require_roles(Role.ADMIN, Role.SECURITY_ENGINEER)
+# Application owners fix their own applications' findings; leads (including the vulnerability
+# manager) also triage and accept risk (ADR-0031).
+remediators = require_roles(
+    Role.ADMIN, Role.SECURITY_ENGINEER, Role.VULNERABILITY_MANAGER, Role.DEVELOPER
+)
+leads = require_roles(Role.ADMIN, Role.SECURITY_ENGINEER, Role.VULNERABILITY_MANAGER)
 
 Search = Annotated[str | None, Query(min_length=1, max_length=100)]
 

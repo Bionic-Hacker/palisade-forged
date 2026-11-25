@@ -14,7 +14,9 @@ from app.services.vulnerabilities import last_dast
 
 router = APIRouter(prefix="/api-security", tags=["api-security"])
 # The inventory maps the attack surface: security staff and developers only.
-api_security_readers = require_roles(Role.ADMIN, Role.SECURITY_ENGINEER, Role.DEVELOPER)
+api_security_readers = require_roles(
+    Role.ADMIN, Role.SECURITY_ENGINEER, Role.AUDITOR, Role.DEVELOPER
+)
 
 
 @router.get("/inventory", response_model=InventoryResponse)

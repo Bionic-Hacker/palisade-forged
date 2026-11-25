@@ -257,7 +257,7 @@ function change(over: Partial<ChangeDetail> = {}): ChangeDetail {
 describe("Threat Modeling", () => {
   it("lists models and offers a new one to leads only", async () => {
     const routes = { "/api/v1/threat-models": () => jsonResponse({ items: [summary()] }) };
-    await renderAs("VIEWER", "/threat-modeling", routes);
+    await renderAs("EXECUTIVE", "/threat-modeling", routes);
     expect(await screen.findByRole("link", { name: "TM-0001: Palisade Forged" })).toBeInTheDocument();
     expect(screen.getByText(/maintained as code, v0.6/)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "New threat model" })).not.toBeInTheDocument();
@@ -298,7 +298,7 @@ describe("Removing a threat model", () => {
     model({ origin: "app", name: "Payments API", reference: "TM-0002", status: "draft", permissions: { can_edit: can_delete, maintained_as_code: false, can_archive, can_delete } });
 
   it("shows no Delete button to a viewer", async () => {
-    await renderAs("VIEWER", `/threat-modeling/${MODEL_ID}`, {
+    await renderAs("EXECUTIVE", `/threat-modeling/${MODEL_ID}`, {
       [`/api/v1/threat-models/${MODEL_ID}`]: () => jsonResponse(appModel(false, false)),
     });
     expect(await screen.findByRole("heading", { name: "TM-0002: Payments API" })).toBeInTheDocument();
@@ -340,7 +340,7 @@ describe("Removing a threat model", () => {
 
 describe("Compliance", () => {
   it("explains the posture score, category by category", async () => {
-    await renderAs("VIEWER", "/compliance", { "/api/v1/governance/posture": () => jsonResponse(posture()) });
+    await renderAs("EXECUTIVE", "/compliance", { "/api/v1/governance/posture": () => jsonResponse(posture()) });
     expect(await screen.findByText("Overall posture")).toBeInTheDocument();
     expect(screen.getByText("61")).toBeInTheDocument();
     expect(screen.getByText("What is built")).toBeInTheDocument();

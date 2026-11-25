@@ -1,7 +1,7 @@
 """Incident management API (spec §22).
 
-Reads: ADMIN, SECURITY_ENGINEER, ANALYST and VIEWER (read-only). Writes: ADMIN,
-SECURITY_ENGINEER and ANALYST, with the object-level rules in app.services.incidents
+Reads: ADMIN, SECURITY_ENGINEER, ANALYST, AUDITOR and EXECUTIVE (the last two read-only).
+Writes: ADMIN, SECURITY_ENGINEER and ANALYST, with the object-level rules in app.services.incidents
 (analysts work their own incidents; only leads close, reopen, re-rate or assign others).
 """
 
@@ -33,7 +33,9 @@ from app.schemas.incidents import (
 from app.services.incidents import IncidentService
 
 router = APIRouter(prefix="/incidents", tags=["security-operations"])
-secops_readers = require_roles(Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.VIEWER)
+secops_readers = require_roles(
+    Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.AUDITOR, Role.EXECUTIVE
+)
 investigators = require_roles(Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST)
 
 State = Literal["open", "closed", "all"] | IncidentStatus

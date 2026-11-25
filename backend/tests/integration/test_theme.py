@@ -14,7 +14,7 @@ pytestmark = pytest.mark.db
 
 
 def test_new_users_start_on_the_light_theme(db_app: FastAPI, db_client: TestClient) -> None:
-    user = create_user(db_app, "viewer@example.com", role=Role.VIEWER)
+    user = create_user(db_app, "executive@example.com", role=Role.EXECUTIVE)
     response = db_client.get("/api/v1/auth/me", headers=bearer(session_token(db_app, user)))
     assert response.status_code == 200
     assert response.json()["theme"] == "light"

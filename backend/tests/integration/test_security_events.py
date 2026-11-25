@@ -116,7 +116,7 @@ def test_security_relevant_audit_actions_become_events(
         (
             AuditAction.USER_UPDATED,
             AuditResult.SUCCESS,
-            {"details": {"after": {"role": "Role.VIEWER"}}},
+            {"details": {"after": {"role": "Role.EXECUTIVE"}}},
         ),
         (AuditAction.USER_CREATED, AuditResult.SUCCESS, {}),
     ],
@@ -151,7 +151,7 @@ def test_failed_sign_in_through_the_api(db_app: FastAPI, db_client: TestClient) 
 
 
 def test_authorization_denials_through_the_api(db_app: FastAPI, db_client: TestClient) -> None:
-    viewer = create_user(db_app, "viewer@example.com", role=Role.VIEWER)
+    viewer = create_user(db_app, "executive@example.com", role=Role.EXECUTIVE)
     token = session_token(db_app, viewer)
     assert db_client.get("/api/v1/users", headers=bearer(token)).status_code == 403
     other = f"/api/v1/users/{uuid.uuid4()}"
@@ -159,7 +159,7 @@ def test_authorization_denials_through_the_api(db_app: FastAPI, db_client: TestC
     bfla, bola = events(db_app)
     assert (bfla.category, bfla.endpoint) == (EventCategory.BFLA, "/api/v1/users")
     assert (bola.category, bola.endpoint) == (EventCategory.BOLA, "/api/v1/users/{user_id}")
-    assert bola.actor_label == "viewer@example.com"
+    assert bola.actor_label == "executive@example.com"
 
 
 # --- Storage guarantees -----------------------------------------------------------------------

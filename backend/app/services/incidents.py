@@ -14,7 +14,7 @@ Who may do what (enforced here; the UI only mirrors it):
 * ANALYSTs work the incidents assigned to them. They may take an unassigned incident, and
   triaging an unassigned DETECTED incident takes it. Acting on someone else's incident is
   refused (403) and audited as an authorization denial.
-* VIEWERs read only (enforced by the route guards).
+* EXECUTIVEs read only (enforced by the route guards).
 * Anyone who may write may add a note to any incident, open or closed.
 
 Integrity: every change is a timeline entry, and every timeline entry is committed to the

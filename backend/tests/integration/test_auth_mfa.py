@@ -163,8 +163,8 @@ def test_password_alone_never_yields_a_session(
 
 
 def test_access_token_is_not_a_challenge_token(db_app: FastAPI, db_client: TestClient) -> None:
-    create_user(db_app, "viewer@example.com", role=Role.VIEWER)
-    token = access_token(db_client, "viewer@example.com")
+    create_user(db_app, "executive@example.com", role=Role.EXECUTIVE)
+    token = access_token(db_client, "executive@example.com")
     assert _verify(db_client, token, "123456").status_code == 401  # type: ignore[attr-defined]
 
 

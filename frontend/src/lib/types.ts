@@ -21,7 +21,15 @@ export interface Health {
 }
 
 /** Mirrors backend/app/models/user.py. */
-export const ROLES = ["ADMIN", "SECURITY_ENGINEER", "DEVELOPER", "ANALYST", "VIEWER"] as const;
+export const ROLES = [
+  "ADMIN",
+  "SECURITY_ENGINEER",
+  "ANALYST",
+  "VULNERABILITY_MANAGER",
+  "AUDITOR",
+  "EXECUTIVE",
+  "DEVELOPER",
+] as const;
 export type Role = (typeof ROLES)[number];
 
 export const PENDING_STEPS = ["mfa_enrollment", "password_change"] as const;

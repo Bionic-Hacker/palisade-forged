@@ -1,7 +1,7 @@
 """The AI security engine service (spec §21; ADR-0006, ADR-0007, ADR-0024).
 
 Running an analysis (ADMIN, SECURITY_ENGINEER, ANALYST; DEVELOPERs on findings and threat models
-of their own applications; never a VIEWER, so the read-only DAST scanner cannot spend tokens):
+of their own applications; never a EXECUTIVE, so the read-only DAST scanner cannot spend tokens):
 
 1. The subject is loaded under the same visibility rules as its own page (other IDs are "not
    found", audited), and reduced to an allow-list of fields (app.ai.guardrails).
@@ -95,8 +95,19 @@ from app.services.risk_governance import RiskGovernanceService
 from app.services.simulator import waf_rule_ids
 
 LEADS = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER})
-SEES_ALL = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.VIEWER})
-ANALYSERS = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.DEVELOPER})
+SEES_ALL = frozenset(
+    {
+        Role.ADMIN,
+        Role.SECURITY_ENGINEER,
+        Role.ANALYST,
+        Role.VULNERABILITY_MANAGER,
+        Role.AUDITOR,
+        Role.EXECUTIVE,
+    }
+)
+ANALYSERS = frozenset(
+    {Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.VULNERABILITY_MANAGER, Role.DEVELOPER}
+)
 # Developers work on their own applications' findings and models; events and incidents are
 # security operations data they do not see anywhere else either.
 DEVELOPER_SUBJECTS = frozenset({SubjectType.VULNERABILITY, SubjectType.THREAT_MODEL})

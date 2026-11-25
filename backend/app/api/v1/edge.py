@@ -34,7 +34,9 @@ from app.services import audit, aws_edge
 from app.services.audit import AuditAction
 
 router = APIRouter(prefix="/edge", tags=["edge"])
-secops_readers = require_roles(Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.VIEWER)
+secops_readers = require_roles(
+    Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.AUDITOR, Role.EXECUTIVE
+)
 operators = require_roles(Role.ADMIN, Role.SECURITY_ENGINEER)
 
 

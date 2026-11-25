@@ -18,10 +18,10 @@ than the severity allows (critical 30 days, high 90, others 365). The decision i
 it ends when revoked, when it expires (the finding becomes OPEN again) or when the finding is
 fixed. At most one acceptance is in force per finding (a partial unique index).
 
-Access: ADMIN, SECURITY_ENGINEER, ANALYST and VIEWER read every application's findings; a
-DEVELOPER only those of applications they own (other IDs are "not found", and audited).
+Access: every SEES_ALL role reads every application's findings; a DEVELOPER only those of
+applications they own (other IDs are "not found", and audited).
 Developers move their own findings between open and in progress; leads (ADMIN,
-SECURITY_ENGINEER) also mark false positives and accept or revoke risks.
+SECURITY_ENGINEER, VULNERABILITY_MANAGER) also mark false positives and accept or revoke risks.
 """
 
 from __future__ import annotations
@@ -106,9 +106,20 @@ EVENT_SEVERITIES = frozenset({Severity.CRITICAL, Severity.HIGH})
 MAX_EVENTS_PER_IMPORT = 50
 SYSTEM_ACTOR = "system:vulnerability-management"
 
-LEADS = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER})
-SEES_ALL = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.VIEWER})
-REMEDIATORS = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.DEVELOPER})
+LEADS = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.VULNERABILITY_MANAGER})
+SEES_ALL = frozenset(
+    {
+        Role.ADMIN,
+        Role.SECURITY_ENGINEER,
+        Role.ANALYST,
+        Role.VULNERABILITY_MANAGER,
+        Role.AUDITOR,
+        Role.EXECUTIVE,
+    }
+)
+REMEDIATORS = frozenset(
+    {Role.ADMIN, Role.SECURITY_ENGINEER, Role.VULNERABILITY_MANAGER, Role.DEVELOPER}
+)
 
 _EVENT_CATEGORY = {
     FindingCategory.SECRET: EventCategory.EXPOSED_SECRET,

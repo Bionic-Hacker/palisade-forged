@@ -21,7 +21,7 @@ import { RISKS } from "../../lib/types";
 import { ErrorPanel } from "../../routes/ErrorPanel";
 import { asApiError } from "../auth/LoginPage";
 
-const READERS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "DEVELOPER"];
+const READERS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "AUDITOR", "DEVELOPER"];
 const MODULE = MODULES.find((m) => m.path === "/apis");
 
 const RISK_STYLE: Record<Risk, string> = {

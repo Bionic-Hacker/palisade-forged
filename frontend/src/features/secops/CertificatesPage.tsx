@@ -10,7 +10,7 @@ import { listCertificates, type Certificate } from "../../lib/api/edge";
 import type { Role } from "../../lib/types";
 import { useApi } from "../../lib/useApi";
 
-const READERS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "ANALYST", "VIEWER"];
+const READERS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "ANALYST", "AUDITOR", "EXECUTIVE"];
 const MODULE = MODULES.find((m) => m.path === "/certificates");
 const CONDITION: Record<string, string> = {
   expiring: "Expiring",

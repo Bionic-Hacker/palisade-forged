@@ -28,13 +28,29 @@ PUBLIC = "public"
 SETUP = "setup"  # any signed-in user, even with setup pending (finish-setup flows)
 ALL = frozenset(Role)
 ADMIN = frozenset({Role.ADMIN})
-AUDITORS = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER})
-API_SECURITY = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.DEVELOPER})
-SECOPS_READ = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.VIEWER})
+# Palisade Forged roles (ADR-0031). Written independently of the route guards on purpose.
+AUDITORS = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER})  # SentinelEdge name: the "leads"
+AUDIT_READERS = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.AUDITOR})
+API_SECURITY = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.AUDITOR, Role.DEVELOPER})
+SECOPS_READ = frozenset(
+    {Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.AUDITOR, Role.EXECUTIVE}
+)
 INVESTIGATORS = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST})
-REMEDIATORS = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.DEVELOPER})
+REMEDIATORS = frozenset(
+    {Role.ADMIN, Role.SECURITY_ENGINEER, Role.VULNERABILITY_MANAGER, Role.DEVELOPER}
+)
+ARCHIVERS = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.DEVELOPER})
+RISK_ACCEPTERS = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.VULNERABILITY_MANAGER})
 LEADS = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER})
-ANALYSERS = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.DEVELOPER, Role.ANALYST})
+ANALYSERS = frozenset(
+    {
+        Role.ADMIN,
+        Role.SECURITY_ENGINEER,
+        Role.VULNERABILITY_MANAGER,
+        Role.DEVELOPER,
+        Role.ANALYST,
+    }
+)
 
 EXPECTED: dict[tuple[str, str], str | frozenset[Role]] = {
     ("GET", "/api/v1/health"): PUBLIC,
@@ -57,8 +73,8 @@ EXPECTED: dict[tuple[str, str], str | frozenset[Role]] = {
     ("POST", "/api/v1/users/{user_id}/mfa/reset"): ADMIN,
     ("POST", "/api/v1/users/{user_id}/password/reset"): ADMIN,
     ("DELETE", "/api/v1/users/{user_id}"): ADMIN,
-    ("GET", "/api/v1/audit-logs"): AUDITORS,
-    ("GET", "/api/v1/audit-logs/verify"): AUDITORS,
+    ("GET", "/api/v1/audit-logs"): AUDIT_READERS,
+    ("GET", "/api/v1/audit-logs/verify"): AUDIT_READERS,
     ("GET", "/api/v1/api-security/inventory"): API_SECURITY,
     ("GET", "/api/v1/api-security/owasp"): API_SECURITY,
     ("GET", "/api/v1/edge/status"): SECOPS_READ,
@@ -93,11 +109,11 @@ EXPECTED: dict[tuple[str, str], str | frozenset[Role]] = {
     ("GET", "/api/v1/vulnerabilities/overview"): ALL,  # plus an object-level filter
     ("GET", "/api/v1/vulnerabilities/{vulnerability_id}"): ALL,  # plus an object-level check
     ("POST", "/api/v1/vulnerabilities/{vulnerability_id}/status"): REMEDIATORS,
-    ("POST", "/api/v1/vulnerabilities/{vulnerability_id}/acceptances"): AUDITORS,
+    ("POST", "/api/v1/vulnerabilities/{vulnerability_id}/acceptances"): RISK_ACCEPTERS,
     (
         "POST",
         "/api/v1/vulnerabilities/{vulnerability_id}/acceptances/{acceptance_id}/revoke",
-    ): AUDITORS,
+    ): RISK_ACCEPTERS,
     ("GET", "/api/v1/scans"): ALL,  # plus an object-level filter
     ("GET", "/api/v1/scans/{scan_id}"): ALL,  # plus an object-level check
     ("GET", "/api/v1/sboms"): ALL,  # plus an object-level filter
@@ -109,7 +125,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[Role]] = {
     ("POST", "/api/v1/threat-models"): LEADS,
     ("GET", "/api/v1/threat-models/{model_id}"): ALL,  # plus an object-level check
     ("PATCH", "/api/v1/threat-models/{model_id}"): LEADS,
-    ("POST", "/api/v1/threat-models/{model_id}/archive"): REMEDIATORS,
+    ("POST", "/api/v1/threat-models/{model_id}/archive"): ARCHIVERS,
     ("DELETE", "/api/v1/threat-models/{model_id}"): LEADS,
     ("POST", "/api/v1/threat-models/{model_id}/elements"): LEADS,
     ("PATCH", "/api/v1/threat-models/{model_id}/elements/{element_id}"): LEADS,
@@ -127,7 +143,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[Role]] = {
     ("GET", "/api/v1/change-requests/{change_id}"): ALL,  # plus an object-level check
     ("POST", "/api/v1/change-requests/{change_id}/transition"): REMEDIATORS,
     ("GET", "/api/v1/ai/status"): ALL,
-    ("POST", "/api/v1/ai/analyses"): ANALYSERS,  # never VIEWER: the DAST scanner is one
+    ("POST", "/api/v1/ai/analyses"): ANALYSERS,  # never EXECUTIVE: the DAST scanner is one
     ("GET", "/api/v1/ai/analyses"): ALL,  # developers: own applications only
     ("GET", "/api/v1/ai/analyses/{analysis_id}"): ALL,  # plus an object-level check
     ("GET", "/api/v1/ai/proposals"): ALL,  # developers: own applications only

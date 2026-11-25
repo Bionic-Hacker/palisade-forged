@@ -99,7 +99,7 @@ def test_duplicate_email_rejected(db_app: FastAPI, db_client: TestClient) -> Non
     response = db_client.post(
         "/api/v1/users",
         headers=bearer(token),
-        json={"email": "TAKEN@example.com", "display_name": "x", "role": "VIEWER"},
+        json={"email": "TAKEN@example.com", "display_name": "x", "role": "EXECUTIVE"},
     )
     assert response.status_code == 409
 
@@ -108,8 +108,8 @@ def test_duplicate_email_rejected(db_app: FastAPI, db_client: TestClient) -> Non
     "body",
     [
         {"email": "a@example.com", "display_name": "A", "role": "SUPERUSER"},
-        {"email": "a@example.com", "display_name": "A", "role": "VIEWER", "is_active": False},
-        {"email": "a@example.com", "display_name": "A", "role": "VIEWER", "password_hash": "x"},
+        {"email": "a@example.com", "display_name": "A", "role": "EXECUTIVE", "is_active": False},
+        {"email": "a@example.com", "display_name": "A", "role": "EXECUTIVE", "password_hash": "x"},
     ],
 )
 def test_create_rejects_unknown_roles_and_extra_fields(
@@ -126,13 +126,16 @@ def test_role_change_takes_effect_immediately(db_app: FastAPI, db_client: TestCl
     _, admin_token = _admin(db_app)
     bob, bob_token = _member(db_app, "bob@example.com", Role.SECURITY_ENGINEER)
     response = db_client.patch(
-        f"/api/v1/users/{bob.id}", headers=bearer(admin_token), json={"role": "VIEWER"}
+        f"/api/v1/users/{bob.id}", headers=bearer(admin_token), json={"role": "EXECUTIVE"}
     )
     assert response.status_code == 200
     # Demotion ends the old session at once, rather than when its token would have expired.
     assert db_client.get("/api/v1/auth/me", headers=bearer(bob_token)).status_code == 401
     (entry,) = audit_entries(db_app, AuditAction.USER_UPDATED)
-    assert entry.details == {"before": {"role": "SECURITY_ENGINEER"}, "after": {"role": "VIEWER"}}
+    assert entry.details == {
+        "before": {"role": "SECURITY_ENGINEER"},
+        "after": {"role": "EXECUTIVE"},
+    }
 
 
 def test_deactivation_ends_sessions(db_app: FastAPI, db_client: TestClient) -> None:
@@ -145,7 +148,7 @@ def test_deactivation_ends_sessions(db_app: FastAPI, db_client: TestClient) -> N
     assert login(db_client, "bob@example.com").status_code == 401
 
 
-@pytest.mark.parametrize("change", [{"role": "VIEWER"}, {"is_active": False}])
+@pytest.mark.parametrize("change", [{"role": "EXECUTIVE"}, {"is_active": False}])
 def test_admin_cannot_lock_themselves_out(
     db_app: FastAPI, db_client: TestClient, change: dict[str, object]
 ) -> None:
@@ -173,7 +176,7 @@ def test_last_active_admin_cannot_be_removed(db_app: FastAPI) -> None:
             db=db, settings=db_app.state.settings, hasher=db_app.state.hasher, ctx=SYSTEM_CONTEXT
         )
         principal = Principal(user=operator, session=None, pending=frozenset())  # type: ignore[arg-type]
-        for change in ({"role": Role.VIEWER}, {"is_active": False}):
+        for change in ({"role": Role.EXECUTIVE}, {"is_active": False}):
             with pytest.raises(ApiError) as excinfo:
                 service.update_user(principal, sole_admin.id, UserUpdate(**change))
             assert excinfo.value.code == "last_admin"
@@ -272,7 +275,7 @@ def test_deleted_email_can_be_created_again(db_app: FastAPI, db_client: TestClie
     response = db_client.post(
         "/api/v1/users",
         headers=bearer(token),
-        json={"email": "bob@example.com", "display_name": "Bob again", "role": "VIEWER"},
+        json={"email": "bob@example.com", "display_name": "Bob again", "role": "EXECUTIVE"},
     )
     assert response.status_code == 201
     assert response.json()["user"]["id"] != str(bob.id)

@@ -52,7 +52,7 @@ def people(db_app: FastAPI) -> dict[str, Any]:
         ),
         "analyst": create_user(db_app, "analyst@example.com", role=Role.ANALYST),
         "analyst2": create_user(db_app, "analyst2@example.com", role=Role.ANALYST),
-        "viewer": create_user(db_app, "viewer@example.com", role=Role.VIEWER),
+        "viewer": create_user(db_app, "executive@example.com", role=Role.EXECUTIVE),
         "developer": create_user(db_app, "dev@example.com", role=Role.DEVELOPER),
     }
     return {

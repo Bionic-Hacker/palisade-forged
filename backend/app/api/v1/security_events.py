@@ -26,7 +26,9 @@ from app.services.incidents import view_provenances
 
 router = APIRouter(prefix="/security-events", tags=["security-operations"])
 # Security operations data: investigators and read-only viewers; not developers (spec §28).
-secops_readers = require_roles(Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.VIEWER)
+secops_readers = require_roles(
+    Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.AUDITOR, Role.EXECUTIVE
+)
 
 
 @router.get("", response_model=EventPage)

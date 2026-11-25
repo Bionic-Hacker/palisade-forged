@@ -1,6 +1,6 @@
 """AI security engine API (Phase 9; ADR-0006, ADR-0007, ADR-0024).
 
-Running an analysis spends tokens, so VIEWERs (including the read-only DAST scanner) cannot;
+Running an analysis spends tokens, so EXECUTIVEs (including the read-only DAST scanner) cannot;
 every role reads analyses and proposals it may see. Only leads decide proposals, and the AI
 itself can never act: approving is what runs an action, as the person who approved it.
 """
@@ -32,7 +32,9 @@ from app.schemas.ai import (
 from app.services.ai import AiService
 
 router = APIRouter(prefix="/ai", tags=["ai"])
-analysers = require_roles(Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.DEVELOPER)
+analysers = require_roles(
+    Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.VULNERABILITY_MANAGER, Role.DEVELOPER
+)
 leads = require_roles(Role.ADMIN, Role.SECURITY_ENGINEER)
 
 

@@ -11,7 +11,7 @@ pytestmark = pytest.mark.db
 
 
 def test_signed_in_users_see_the_register(db_app: FastAPI, db_client: TestClient) -> None:
-    token = session_token(db_app, create_user(db_app, "viewer@example.com", role=Role.VIEWER))
+    token = session_token(db_app, create_user(db_app, "executive@example.com", role=Role.EXECUTIVE))
     response = db_client.get("/api/v1/platform/capabilities", headers=bearer(token))
     assert response.status_code == 200
     items = response.json()["items"]
@@ -19,7 +19,7 @@ def test_signed_in_users_see_the_register(db_app: FastAPI, db_client: TestClient
 
 
 def test_users_mid_setup_are_held_at_setup(db_app: FastAPI, db_client: TestClient) -> None:
-    user = create_user(db_app, "new@example.com", role=Role.VIEWER, must_change_password=True)
+    user = create_user(db_app, "new@example.com", role=Role.EXECUTIVE, must_change_password=True)
     response = db_client.get(
         "/api/v1/platform/capabilities", headers=bearer(session_token(db_app, user))
     )

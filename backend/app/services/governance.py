@@ -13,7 +13,7 @@ documents. Every sync is audited with the catalogue's digest.
 
 Application threat models (origin `app`) are created and edited in the application by leads
 (ADMIN, SECURITY_ENGINEER), with optimistic concurrency and an audit record for every change.
-ANALYST and VIEWER read every model; a DEVELOPER reads the models of applications they own
+The other SEES_ALL roles read every model; a DEVELOPER reads the models of applications they own
 (other IDs are "not found", and audited). Every role reads the control catalogue.
 """
 
@@ -94,7 +94,16 @@ LEADS = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER})
 # Archiving hides a model without losing it; developers may archive their own applications'
 # models. Analysts and viewers stay read-only (the DAST scanner is a viewer, T-VM-06).
 ARCHIVERS = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.DEVELOPER})
-SEES_ALL = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.VIEWER})
+SEES_ALL = frozenset(
+    {
+        Role.ADMIN,
+        Role.SECURITY_ENGINEER,
+        Role.ANALYST,
+        Role.VULNERABILITY_MANAGER,
+        Role.AUDITOR,
+        Role.EXECUTIVE,
+    }
+)
 # Threats still carrying risk: what the matrix, "highest open risk" and posture count.
 ACTIVE_RISK = frozenset({ThreatStatus.OPEN, ThreatStatus.PLANNED, ThreatStatus.PARTLY_MITIGATED})
 _NOT_APPLICABLE = frozenset({ThreatStatus.CLOSED, ThreatStatus.NOT_EXPOSED})

@@ -21,7 +21,7 @@ import type { DataView, Overview, Role } from "../lib/types";
 import { asApiError } from "../features/auth/LoginPage";
 import { ErrorPanel } from "./ErrorPanel";
 
-const SECOPS_READERS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "ANALYST", "VIEWER"];
+const SECOPS_READERS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "ANALYST", "AUDITOR", "EXECUTIVE"];
 
 export function Dashboard() {
   const user = useCurrentUser();

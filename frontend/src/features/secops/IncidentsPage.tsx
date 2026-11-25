@@ -16,7 +16,7 @@ import { createIncident, listIncidents, type IncidentFilters } from "../../lib/a
 import { INCIDENT_STATUSES, SEVERITIES, type DataView, type IncidentSummary, type Role, type Severity } from "../../lib/types";
 import { asApiError } from "../auth/LoginPage";
 
-const READERS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "ANALYST", "VIEWER"];
+const READERS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "ANALYST", "AUDITOR", "EXECUTIVE"];
 const INVESTIGATORS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "ANALYST"];
 const STATES = ["open", "closed", "all", ...INCIDENT_STATUSES] as const;
 

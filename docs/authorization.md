@@ -4,15 +4,20 @@ Who can do what, and how that is enforced. The table below is the policy; the au
 `backend/tests/security/test_authz_matrix.py` holds the same table and fails CI if the code drifts
 from it in either direction.
 
-## Roles (spec §28)
+## Roles (ADR-0031)
 
-| Role | Purpose | MFA required |
-|---|---|---|
-| ADMIN | Platform administration, user and role management | Yes |
-| SECURITY_ENGINEER | Security configuration and investigations | Yes |
-| DEVELOPER | Application, API and vulnerability information | No |
-| ANALYST | Incident investigation | No |
-| VIEWER | Read-only | No |
+| Role | Display name | Purpose | MFA required |
+|---|---|---|---|
+| ADMIN | Administrator | Platform administration, user and role management | Yes |
+| SECURITY_ENGINEER | Security engineer | Security configuration, investigations, risk decisions | Yes |
+| ANALYST | Security analyst | Incident investigation | No |
+| VULNERABILITY_MANAGER | Vulnerability manager | Finding triage, SLAs, risk acceptance on findings | Yes |
+| AUDITOR | Auditor | Reads everything including the audit log; writes nothing | Yes |
+| EXECUTIVE | Read-only executive | Read-only (was VIEWER in SentinelEdge) | No |
+| DEVELOPER | Application owner | Their own applications, APIs and findings | No |
+
+The endpoint matrix below was written for SentinelEdge's five roles. The test
+`test_authz_matrix.py` is authoritative for the seven roles until this page is regenerated.
 
 ## Endpoint matrix (Phase 9)
 

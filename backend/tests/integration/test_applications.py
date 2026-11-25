@@ -23,7 +23,7 @@ def people(db_app: FastAPI) -> dict[str, Any]:
         "admin": Role.ADMIN,
         "lead": Role.SECURITY_ENGINEER,
         "analyst": Role.ANALYST,
-        "viewer": Role.VIEWER,
+        "viewer": Role.EXECUTIVE,
         "dev": Role.DEVELOPER,
         "dev2": Role.DEVELOPER,
     }

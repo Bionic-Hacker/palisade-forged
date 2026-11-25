@@ -17,7 +17,7 @@ import type {
 } from "../../lib/types";
 
 export const LEADS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER"];
-export const REQUESTERS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "DEVELOPER"];
+export const REQUESTERS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "VULNERABILITY_MANAGER", "DEVELOPER"];
 
 const BADGE = "inline-flex whitespace-nowrap rounded-sm border px-1.5 py-0.5 text-xs font-medium";
 const TONE = {

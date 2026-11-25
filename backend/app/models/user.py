@@ -30,15 +30,22 @@ class Theme(StrEnum):
 
 
 class Role(StrEnum):
-    ADMIN = "ADMIN"
-    SECURITY_ENGINEER = "SECURITY_ENGINEER"
-    DEVELOPER = "DEVELOPER"
-    ANALYST = "ANALYST"
-    VIEWER = "VIEWER"
+    """Palisade Forged roles (ADR-0031). Display names live in the web app."""
+
+    ADMIN = "ADMIN"  # Administrator
+    SECURITY_ENGINEER = "SECURITY_ENGINEER"  # Security Engineer
+    ANALYST = "ANALYST"  # Security Analyst
+    VULNERABILITY_MANAGER = "VULNERABILITY_MANAGER"  # Vulnerability Manager
+    AUDITOR = "AUDITOR"  # Auditor: reads everything, including the audit log; writes nothing
+    EXECUTIVE = "EXECUTIVE"  # Read-only Executive (was SentinelEdge's VIEWER)
+    DEVELOPER = "DEVELOPER"  # Application Owner: owner-scoped access to their applications
 
 
-# Roles that can change security configuration must use MFA (ADR-0003).
-ROLES_REQUIRING_MFA = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER})
+# Roles that change security configuration, risk decisions or read the audit log must use MFA
+# (ADR-0003, ADR-0031).
+ROLES_REQUIRING_MFA = frozenset(
+    {Role.ADMIN, Role.SECURITY_ENGINEER, Role.VULNERABILITY_MANAGER, Role.AUDITOR}
+)
 
 
 class User(Base):

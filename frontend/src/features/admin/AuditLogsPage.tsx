@@ -6,7 +6,7 @@ import type { ApiError } from "../../lib/api/client";
 import { AUDIT_RESULTS, type AuditEntry, type AuditResult, type ChainStatus, type Role } from "../../lib/types";
 import { asApiError } from "../auth/LoginPage";
 
-const AUDITORS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER"];
+const AUDITORS: readonly Role[] = ["ADMIN", "SECURITY_ENGINEER", "AUDITOR"];
 const KNOWN_ACTIONS = [
   "auth.login",
   "auth.login_mfa",

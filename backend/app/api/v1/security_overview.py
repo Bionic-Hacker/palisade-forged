@@ -14,7 +14,9 @@ from app.schemas.overview import Overview
 from app.services.overview import OverviewService
 
 router = APIRouter(prefix="/security", tags=["security-operations"])
-secops_readers = require_roles(Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.VIEWER)
+secops_readers = require_roles(
+    Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.AUDITOR, Role.EXECUTIVE
+)
 
 
 @router.get("/overview", response_model=Overview)

@@ -1,8 +1,8 @@
 """Protected application inventory (spec §40).
 
-Access: ADMIN, SECURITY_ENGINEER, ANALYST and VIEWER see every application; a DEVELOPER sees
-only the applications they own (object-level authorization on the list and on each record:
-another application's ID is "not found" and the attempt is audited). ADMIN and
+Access: every role except DEVELOPER sees every application (SEES_ALL); a DEVELOPER sees only
+the applications they own (object-level authorization on the list and on each record: another
+application's ID is "not found" and the attempt is audited). ADMIN and
 SECURITY_ENGINEER register and edit applications; nobody deletes them (retire instead).
 """
 
@@ -38,7 +38,16 @@ from app.services.audit import AuditAction, RequestContext
 from app.services.incidents import LIVE, _person
 
 OWNER_ROLES = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.DEVELOPER})
-SEES_ALL = frozenset({Role.ADMIN, Role.SECURITY_ENGINEER, Role.ANALYST, Role.VIEWER})
+SEES_ALL = frozenset(
+    {
+        Role.ADMIN,
+        Role.SECURITY_ENGINEER,
+        Role.ANALYST,
+        Role.VULNERABILITY_MANAGER,
+        Role.AUDITOR,
+        Role.EXECUTIVE,
+    }
+)
 
 
 def _planned(phase: int, what: str) -> Measure:

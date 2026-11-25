@@ -32,7 +32,9 @@ from app.services.risk_governance import RiskGovernanceService
 
 router = APIRouter(tags=["governance"])
 # Developers raise requests for applications they own; leads raise and decide them.
-requesters = require_roles(Role.ADMIN, Role.SECURITY_ENGINEER, Role.DEVELOPER)
+requesters = require_roles(
+    Role.ADMIN, Role.SECURITY_ENGINEER, Role.VULNERABILITY_MANAGER, Role.DEVELOPER
+)
 leads = require_roles(Role.ADMIN, Role.SECURITY_ENGINEER)
 
 

@@ -158,7 +158,7 @@ const listRoutes = (items: VulnerabilitySummary[], over: Partial<VulnerabilityOv
 
 describe("Vulnerabilities page", () => {
   it("shows the overview, the last scan and open findings by default", async () => {
-    const calls = await renderAs("VIEWER", "/vulnerabilities", listRoutes([finding()]));
+    const calls = await renderAs("EXECUTIVE", "/vulnerabilities", listRoutes([finding()]));
     expect(await screen.findByRole("link", { name: /VULN-0001: SQL text built/ })).toBeInTheDocument();
     expect(screen.getByText("Past SLA").parentElement).toHaveTextContent("2");
     expect(screen.getByText(/gate passed/)).toBeInTheDocument();
@@ -171,7 +171,7 @@ describe("Vulnerabilities page", () => {
 
   it("filters are sent to the API and kept in the URL", async () => {
     const user = userEvent.setup();
-    const calls = await renderAs("VIEWER", "/vulnerabilities", listRoutes([finding()]));
+    const calls = await renderAs("EXECUTIVE", "/vulnerabilities", listRoutes([finding()]));
     await screen.findByRole("link", { name: /VULN-0001/ });
     await user.selectOptions(screen.getByLabelText("Fix"), "false");
     await user.selectOptions(screen.getByLabelText("Status"), "all");
@@ -186,21 +186,21 @@ describe("Vulnerabilities page", () => {
 
   it("renders scanner text as text, never markup", async () => {
     const hostile = finding({ title: '<img src=x onerror="alert(1)">', component: "<script>x</script>" });
-    await renderAs("VIEWER", "/vulnerabilities", listRoutes([hostile]));
+    await renderAs("EXECUTIVE", "/vulnerabilities", listRoutes([hostile]));
     expect(await screen.findByText(/<img src=x onerror="alert\(1\)">/)).toBeInTheDocument();
     expect(document.querySelector("img[src='x']")).toBeNull();
     expect(document.querySelector("main script")).toBeNull();
   });
 
   it("explains how to import the first scan", async () => {
-    await renderAs("VIEWER", "/vulnerabilities", listRoutes([], { last_scan: null, active_total: 0 }));
+    await renderAs("EXECUTIVE", "/vulnerabilities", listRoutes([], { last_scan: null, active_total: 0 }));
     expect(await screen.findByText(/No scan imported yet/)).toBeInTheDocument();
     expect(screen.getByText("No findings match these filters.")).toBeInTheDocument();
   });
 
   it("marks package vulnerabilities that have no fix yet", async () => {
     const unfixable = finding({ category: "container", tool: "trivy", cve: "CVE-2026-76642", fixable: false, title: "util-linux" });
-    await renderAs("VIEWER", "/vulnerabilities", listRoutes([unfixable]));
+    await renderAs("EXECUTIVE", "/vulnerabilities", listRoutes([unfixable]));
     expect(await screen.findByText("Awaiting an upstream fix", { selector: "span" })).toBeInTheDocument();
   });
 });
@@ -248,7 +248,7 @@ describe("Finding detail", () => {
   });
 
   it("a viewer reads the finding but has no actions", async () => {
-    await renderAs("VIEWER", `/vulnerabilities/${VID}`, {
+    await renderAs("EXECUTIVE", `/vulnerabilities/${VID}`, {
       [`/api/v1/vulnerabilities/${VID}`]: () =>
         jsonResponse(detail({ allowed_statuses: [], can_accept_risk: false })),
     });
@@ -259,7 +259,7 @@ describe("Finding detail", () => {
   });
 
   it("links only https references", async () => {
-    await renderAs("VIEWER", `/vulnerabilities/${VID}`, {
+    await renderAs("EXECUTIVE", `/vulnerabilities/${VID}`, {
       [`/api/v1/vulnerabilities/${VID}`]: () => jsonResponse(detail({ allowed_statuses: [], can_accept_risk: false })),
     });
     const safe = await screen.findByRole("link", { name: "https://owasp.org/Top10/A03_2021-Injection/" });
@@ -377,7 +377,7 @@ describe("SBOM page", () => {
   });
 
   it("explains how to produce the first SBOM", async () => {
-    await renderAs("VIEWER", "/sbom", { "/api/v1/sboms": () => jsonResponse({ items: [] }) });
+    await renderAs("EXECUTIVE", "/sbom", { "/api/v1/sboms": () => jsonResponse({ items: [] }) });
     expect(await screen.findByText(/No SBOM imported yet/)).toBeInTheDocument();
   });
 });

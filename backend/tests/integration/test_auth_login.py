@@ -273,12 +273,12 @@ def test_new_admin_must_change_password_and_enroll_mfa(
 
 def test_privileged_roles_require_mfa_enrollment(db_app: FastAPI, db_client: TestClient) -> None:
     create_user(db_app, "eng@example.com", role=Role.SECURITY_ENGINEER)
-    create_user(db_app, "viewer@example.com", role=Role.VIEWER)
+    create_user(db_app, "executive@example.com", role=Role.EXECUTIVE)
     eng = db_client.get(
         "/api/v1/auth/me", headers=bearer(access_token(db_client, "eng@example.com"))
     )
     viewer = db_client.get(
-        "/api/v1/auth/me", headers=bearer(access_token(db_client, "viewer@example.com"))
+        "/api/v1/auth/me", headers=bearer(access_token(db_client, "executive@example.com"))
     )
     assert eng.json()["pending_steps"] == ["mfa_enrollment"]
     assert viewer.json()["pending_steps"] == []
