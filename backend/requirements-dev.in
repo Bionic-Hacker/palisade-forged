@@ -1,0 +1,8 @@
+-c requirements.txt
+pytest
+pytest-cov
+httpx2
+ruff
+mypy
+bandit[toml]
+pip-audit

@@ -1,0 +1,5398 @@
+{
+ "controls": [
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_injection_corpus_scores_high"
+    },
+    {
+     "kind": "test",
+     "ref": "test_untrusted_data_cannot_close_its_delimiter"
+    },
+    {
+     "kind": "test",
+     "ref": "test_invisible_characters_are_removed_and_flagged"
+    },
+    {
+     "kind": "test",
+     "ref": "test_injection_cannot_change_the_offline_verdict"
+    }
+   ],
+   "evidence_text": "test_injection_corpus_scores_high, test_untrusted_data_cannot_close_its_delimiter, test_invisible_characters_are_removed_and_flagged, test_injection_cannot_change_the_offline_verdict",
+   "extensions": [],
+   "family": "AI",
+   "implementation": "app/ai/guardrails.py",
+   "layer": "AI security",
+   "phase": 9,
+   "ref": "C-AI-01",
+   "status": "implemented",
+   "title": "Untrusted data delimited as JSON under a per-call nonce, never concatenated into instructions; an allow-list of fields per subject; prompt-risk scoring with named signals; invisible and bidirectional characters removed (ADR-0007, ADR-0024)"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_evidence_must_quote_the_input_verbatim"
+    },
+    {
+     "kind": "test",
+     "ref": "test_hostile_answers_are_rejected_not_repaired"
+    },
+    {
+     "kind": "test",
+     "ref": "test_malformed_answers_are_rejected"
+    },
+    {
+     "kind": "test",
+     "ref": "test_a_compromised_model_cannot_act_or_lie_about_evidence"
+    }
+   ],
+   "evidence_text": "test_evidence_must_quote_the_input_verbatim, test_hostile_answers_are_rejected_not_repaired, test_malformed_answers_are_rejected, test_a_compromised_model_cannot_act_or_lie_about_evidence",
+   "extensions": [],
+   "family": "AI",
+   "implementation": "app/ai/contract.py",
+   "layer": "AI security",
+   "phase": 9,
+   "ref": "C-AI-02",
+   "status": "implemented",
+   "title": "Output contract: one strict JSON object; every observed-evidence item a verbatim quote of a field that was sent; inference kept apart; known controls only; anything else rejected, never repaired"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "frontend_test",
+     "ref": "ai.test.tsx"
+    }
+   ],
+   "evidence_text": "ai.test.tsx",
+   "extensions": [],
+   "family": "AI",
+   "implementation": "features/ai/, lib/api/aiValidators.ts",
+   "layer": "AI security",
+   "phase": 9,
+   "ref": "C-AI-03",
+   "status": "implemented",
+   "title": "AI text and quoted attacker data rendered as text only; never executed or used to build queries; the SPA validates every AI response"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_addresses_and_emails_are_pseudonymised"
+    },
+    {
+     "kind": "test",
+     "ref": "test_fields_and_the_whole_input_are_bounded"
+    }
+   ],
+   "evidence_text": "test_addresses_and_emails_are_pseudonymised, test_fields_and_the_whole_input_are_bounded",
+   "extensions": [],
+   "family": "AI",
+   "implementation": "app/ai/guardrails.py, app/services/ai.py",
+   "layer": "AI security",
+   "phase": 9,
+   "ref": "C-AI-04",
+   "status": "implemented",
+   "title": "Minimisation before data reaches a model: allow-listed, bounded fields; addresses and e-mails pseudonymised; only Amazon Bedrock, which does not train on inputs"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_a_lead_approves_proposals_and_the_actions_run"
+    },
+    {
+     "kind": "test",
+     "ref": "test_an_action_that_no_longer_applies_is_refused_and_nothing_changes"
+    },
+    {
+     "kind": "test",
+     "ref": "test_the_record_cannot_be_rewritten"
+    }
+   ],
+   "evidence_text": "test_a_lead_approves_proposals_and_the_actions_run, test_an_action_that_no_longer_applies_is_refused_and_nothing_changes, test_the_record_cannot_be_rewritten",
+   "extensions": [],
+   "family": "AI",
+   "implementation": "app/services/ai.py, migration 0014",
+   "layer": "AI security",
+   "phase": 9,
+   "ref": "C-AI-05",
+   "status": "implemented",
+   "title": "No AI agency: three proposal types, tighten-only (a WAF rule to block, never weaker); a lead approves and the action runs as that person through its own workflow, in one transaction; decisions final (trigger); high prompt-risk needs a written reason"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_quotas_are_checked_before_the_call"
+    },
+    {
+     "kind": "test",
+     "ref": "test_who_may_analyse_what"
+    }
+   ],
+   "evidence_text": "test_quotas_are_checked_before_the_call, test_who_may_analyse_what",
+   "extensions": [],
+   "family": "AI",
+   "implementation": "app/services/ai.py, app/core/config.py",
+   "layer": "AI security",
+   "phase": 9,
+   "ref": "C-AI-06",
+   "status": "implemented",
+   "title": "Cost bounds checked before any call: analyses per user per day, platform tokens per day, tokens per answer; viewers (the DAST scanner) cannot run analyses; every call audited with model, usage and prompt risk"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_aws_errors_become_our_own_words"
+    },
+    {
+     "kind": "test",
+     "ref": "test_an_answer_cut_off_at_the_token_limit_is_a_failure"
+    },
+    {
+     "kind": "test",
+     "ref": "test_model_ids_cannot_be_urls_or_paths"
+    }
+   ],
+   "evidence_text": "test_aws_errors_become_our_own_words, test_an_answer_cut_off_at_the_token_limit_is_a_failure, test_model_ids_cannot_be_urls_or_paths",
+   "extensions": [
+    {
+     "evidence": [
+      {
+       "kind": "command",
+       "ref": "make bedrock-credentials"
+      }
+     ],
+     "evidence_text": "make bedrock-credentials",
+     "implementation": "scripts/bedrock-credentials.sh, terraform/account/bedrock.tf",
+     "phase": 3,
+     "title": "Bedrock least privilege extended to this account: a signed-in session is never written into the container; make bedrock-credentials assumes the one-model role instead"
+    }
+   ],
+   "family": "AI",
+   "implementation": "app/ai/bedrock.py, scripts/bedrock-credentials.sh, docs/bedrock-setup.md",
+   "layer": "AI security",
+   "phase": 9,
+   "ref": "C-AI-07",
+   "status": "implemented",
+   "title": "Bedrock least privilege: one bedrock:InvokeModel permission on one model; short-lived session credentials locally, the task role when deployed; AWS error text never shown or stored; answers cut at the token limit are failures"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_users_can_read_only_their_own_record"
+    }
+   ],
+   "evidence_text": "test_users_can_read_only_their_own_record",
+   "extensions": [
+    {
+     "evidence": [
+      {
+       "kind": "test",
+       "ref": "test_developers_see_only_their_own_applications"
+      }
+     ],
+     "evidence_text": "test_developers_see_only_their_own_applications",
+     "implementation": "app/services/applications.py",
+     "phase": 7,
+     "title": "Object-level authorization extended to applications (developers see only their own; 404, audited)"
+    },
+    {
+     "evidence": [
+      {
+       "kind": "test",
+       "ref": "test_developers_work_only_on_their_own_applications"
+      }
+     ],
+     "evidence_text": "test_developers_work_only_on_their_own_applications",
+     "implementation": "VulnerabilityService",
+     "phase": 8,
+     "title": "Object-level authorization extended to findings, scans and SBOMs (developers: own applications; 404, audited)"
+    },
+    {
+     "evidence": [
+      {
+       "kind": "test",
+       "ref": "test_developers_see_only_their_own_applications_models"
+      },
+      {
+       "kind": "test",
+       "ref": "test_developers_raise_requests_only_for_their_own_applications"
+      }
+     ],
+     "evidence_text": "test_developers_see_only_their_own_applications_models, test_developers_raise_requests_only_for_their_own_applications",
+     "implementation": "GovernanceService, RiskGovernanceService",
+     "phase": 10,
+     "title": "Object-level authorization extended to threat models, exceptions and change requests (developers: own applications; 404, audited)"
+    },
+    {
+     "evidence": [
+      {
+       "kind": "test",
+       "ref": "test_who_may_analyse_what"
+      }
+     ],
+     "evidence_text": "test_who_may_analyse_what",
+     "implementation": "AiService",
+     "phase": 9,
+     "title": "Object-level authorization extended to AI analyses and proposals (developers: their own applications' findings and threat models only; 404, audited)"
+    }
+   ],
+   "family": "API",
+   "implementation": "UserService.get_user",
+   "layer": "API authorization",
+   "phase": 2,
+   "ref": "C-API-01",
+   "status": "implemented",
+   "title": "Object-level authorization on user records (404, audited)"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_authz_matrix.py"
+    }
+   ],
+   "evidence_text": "tests/security/test_authz_matrix.py (incl. mutation check); [authorization.md](authorization.md)",
+   "extensions": [],
+   "family": "API",
+   "implementation": "require_roles, public_endpoint, authenticated_setup",
+   "layer": "API authorization",
+   "phase": 2,
+   "ref": "C-API-02",
+   "status": "implemented",
+   "title": "Function-level authorization declared on every route and enforced"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_rate_limiting.py"
+    },
+    {
+     "kind": "command",
+     "ref": "make smoke"
+    }
+   ],
+   "evidence_text": "test_rate_limiting.py (incl. 40-thread concurrency), make smoke",
+   "extensions": [],
+   "family": "API",
+   "implementation": "app/security/rate_limit.py, app/core/rate_limiting.py, ADR-0017",
+   "layer": null,
+   "phase": 6,
+   "ref": "C-API-03",
+   "status": "implemented",
+   "title": "Token-bucket rate limiting per IP (before authentication) and per account (after); 429 with Retry-After; first denial audited; cannot be disabled when deployed"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_mass_assignment_style_extra_field_rejected"
+    }
+   ],
+   "evidence_text": "test_mass_assignment_style_extra_field_rejected",
+   "extensions": [],
+   "family": "API",
+   "implementation": "Pydantic extra=\"forbid\" pattern",
+   "layer": "Application validation",
+   "phase": 1,
+   "ref": "C-API-04",
+   "status": "implemented",
+   "title": "Unknown fields rejected (mass assignment)"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "frontend_test",
+     "ref": "client.test.ts"
+    }
+   ],
+   "evidence_text": "client.test.ts",
+   "extensions": [],
+   "family": "API",
+   "implementation": "frontend/src/lib/api/client.ts",
+   "layer": null,
+   "phase": 1,
+   "ref": "C-API-05",
+   "status": "implemented",
+   "title": "Same-origin API client; refuses absolute URLs, redirects; validates responses"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_error_handling.py"
+    }
+   ],
+   "evidence_text": "tests/security/test_error_handling.py",
+   "extensions": [],
+   "family": "API",
+   "implementation": "backend/app/core/errors.py",
+   "layer": "Application validation",
+   "phase": 1,
+   "ref": "C-API-06",
+   "status": "implemented",
+   "title": "Secure error handling, no input echo"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_trusted_host.py"
+    },
+    {
+     "kind": "test_file",
+     "ref": "test_config.py"
+    }
+   ],
+   "evidence_text": "test_trusted_host.py, test_config.py",
+   "extensions": [],
+   "family": "API",
+   "implementation": "TrustedHostMiddleware, config validator",
+   "layer": null,
+   "phase": 1,
+   "ref": "C-API-07",
+   "status": "implemented",
+   "title": "Host header allow-list, wildcards rejected"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_api_docs_forced_off_when_deployed"
+    }
+   ],
+   "evidence_text": "test_api_docs_forced_off_when_deployed",
+   "extensions": [],
+   "family": "API",
+   "implementation": "Settings._enforce_secure_defaults",
+   "layer": null,
+   "phase": 1,
+   "ref": "C-API-08",
+   "status": "implemented",
+   "title": "Interactive API docs disabled when deployed"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_registry_matches_the_route_table"
+    }
+   ],
+   "evidence_text": "test_registry_matches_the_route_table",
+   "extensions": [],
+   "family": "API",
+   "implementation": "app/core/api_policy.py",
+   "layer": null,
+   "phase": 6,
+   "ref": "C-API-09",
+   "status": "implemented",
+   "title": "Endpoint policy registry: risk, rate limit, OWASP exposure for every route; must equal the route table"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_api_inventory.py"
+    }
+   ],
+   "evidence_text": "test_api_inventory.py",
+   "extensions": [],
+   "family": "API",
+   "implementation": "app/services/api_inventory.py, app/core/api_metrics.py",
+   "layer": null,
+   "phase": 6,
+   "ref": "C-API-10",
+   "status": "implemented",
+   "title": "API inventory with live per-endpoint metrics (templates only, no personal data) and computed status"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_api_protections.py"
+    }
+   ],
+   "evidence_text": "test_api_protections.py",
+   "extensions": [],
+   "family": "API",
+   "implementation": "—",
+   "layer": null,
+   "phase": 6,
+   "ref": "C-API-11",
+   "status": "implemented",
+   "title": "Route-table sweeps: request bodies forbid unknown fields; JSON routes declare response models; sensitive-looking response fields need approval"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_egress.py"
+    }
+   ],
+   "evidence_text": "test_egress.py",
+   "extensions": [],
+   "family": "API",
+   "implementation": "app/security/egress.py",
+   "layer": null,
+   "phase": 6,
+   "ref": "C-API-12",
+   "status": "implemented",
+   "title": "Outbound request (SSRF) guard: HTTPS, allow-list, every resolved address public"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "CI",
+   "extensions": [
+    {
+     "evidence": [
+      {
+       "kind": "frontend_test",
+       "ref": "governance.test.tsx"
+      }
+     ],
+     "evidence_text": "governance.test.tsx",
+     "implementation": "tests/unit/test_frontend_contract.py",
+     "phase": 10,
+     "title": "Governance enumerations and PASTA stages match the SPA's validator lists"
+    },
+    {
+     "evidence": [
+      {
+       "kind": "frontend_test",
+       "ref": "ai.test.tsx"
+      }
+     ],
+     "evidence_text": "ai.test.tsx",
+     "implementation": "tests/unit/test_frontend_contract.py",
+     "phase": 9,
+     "title": "AI enumerations match the SPA's validator lists"
+    }
+   ],
+   "family": "API",
+   "implementation": "tests/unit/test_frontend_contract.py",
+   "layer": null,
+   "phase": 8,
+   "ref": "C-API-13",
+   "status": "implemented",
+   "title": "Backend enumerations and the SPA's validator lists must match"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_audit_log.py"
+    }
+   ],
+   "evidence_text": "test_audit_log.py (tamper detection, 8 concurrent writers)",
+   "extensions": [],
+   "family": "AUD",
+   "implementation": "app/services/audit.py",
+   "layer": "Logging",
+   "phase": 2,
+   "ref": "C-AUD-01",
+   "status": "implemented",
+   "title": "Hash-chained audit log, concurrency-safe, verifiable"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_app_role_cannot_alter_audit_history"
+    },
+    {
+     "kind": "test",
+     "ref": "test_trigger_blocks_even_the_table_owner"
+    }
+   ],
+   "evidence_text": "test_app_role_cannot_alter_audit_history, test_trigger_blocks_even_the_table_owner",
+   "extensions": [],
+   "family": "AUD",
+   "implementation": "Migration 0002",
+   "layer": "Logging",
+   "phase": 2,
+   "ref": "C-AUD-02",
+   "status": "implemented",
+   "title": "Append-only: grants (SELECT/INSERT) and triggers that block even the owner"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_audit_anchor.py"
+    }
+   ],
+   "evidence_text": "test_audit_anchor.py; in the window Anchored seq=14 and Audit chain matches the anchor",
+   "extensions": [],
+   "family": "AUD",
+   "implementation": "terraform/modules/audit-anchors, app/services/audit_anchor.py, modules/ecs (anchor task)",
+   "layer": "Logging",
+   "phase": 4,
+   "ref": "C-AUD-03",
+   "status": "implemented",
+   "title": "Audit archive: the chain head anchored hourly in S3 Object Lock (governance, 30 days); audit-anchor check catches a removed or changed tail; the anchor role cannot delete or bypass"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "The account plan and apply; the recorded SCP denials",
+   "extensions": [],
+   "family": "AWS",
+   "implementation": "terraform/account/main.tf; [aws-setup.md](aws-setup.md)",
+   "layer": "IAM",
+   "phase": 3,
+   "ref": "C-AWS-01",
+   "status": "implemented",
+   "title": "Account guardrails: S3 public access blocked account-wide, EBS encryption by default; the AWS-managed SCPs of the new sign-up experience on top (they deny Access Analyzer and OIDC providers)"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "CI job \"backend\"",
+   "extensions": [],
+   "family": "CICD",
+   "implementation": "pyproject.toml, CI",
+   "layer": "CI/CD security",
+   "phase": 1,
+   "ref": "C-CICD-01",
+   "status": "implemented",
+   "title": "SAST: Bandit + Ruff S rules"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "No known vulnerabilities at commit time",
+   "extensions": [],
+   "family": "CICD",
+   "implementation": "requirements.txt, package-lock.json, CI",
+   "layer": "CI/CD security",
+   "phase": 1,
+   "ref": "C-CICD-02",
+   "status": "implemented",
+   "title": "SCA: pip-audit (hash-pinned), npm audit"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "Workflow file",
+   "extensions": [],
+   "family": "CICD",
+   "implementation": ".github/workflows/ci.yml",
+   "layer": "CI/CD security",
+   "phase": 1,
+   "ref": "C-CICD-03",
+   "status": "implemented",
+   "title": "Least-privilege CI token; SHA-pinned actions; no persisted credentials"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "CI output",
+   "extensions": [],
+   "family": "CICD",
+   "implementation": "pytest --cov-fail-under=90",
+   "layer": "CI/CD security",
+   "phase": 1,
+   "ref": "C-CICD-04",
+   "status": "implemented",
+   "title": "Coverage floor (90%) on backend"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "CI job output",
+   "extensions": [],
+   "family": "CICD",
+   "implementation": "ci.yml, Makefile",
+   "layer": null,
+   "phase": 2,
+   "ref": "C-CICD-05",
+   "status": "implemented",
+   "title": "Schema drift gate (alembic check) in CI and make test-backend"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make scan"
+    }
+   ],
+   "evidence_text": "CI artifact security-scans-<run>; make scan output",
+   "extensions": [],
+   "family": "CICD",
+   "implementation": "scripts/scan.sh, make scan, make dast, CI job security-scans",
+   "layer": null,
+   "phase": 8,
+   "ref": "C-CICD-06",
+   "status": "implemented",
+   "title": "SAST, SCA, secrets, IaC, container scanning, SBOMs and DAST in one pipeline, locally and in CI (ADR-0020)"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make scan-test"
+    }
+   ],
+   "evidence_text": "make scan-test (CI job semgrep-rules)",
+   "extensions": [],
+   "family": "CICD",
+   "implementation": "scanning/semgrep/",
+   "layer": null,
+   "phase": 8,
+   "ref": "C-CICD-07",
+   "status": "implemented",
+   "title": "SentinelEdge Semgrep rules encode the project's own rules, each with annotated tests"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_scanning.py"
+    }
+   ],
+   "evidence_text": "test_scanning.py (gate, expiry, --expect, coverage)",
+   "extensions": [],
+   "family": "CICD",
+   "implementation": "app/scanning/gate.py, scanning/accepted-findings.toml",
+   "layer": null,
+   "phase": 8,
+   "ref": "C-CICD-08",
+   "status": "implemented",
+   "title": "Scan gate: fixable critical/high blocks unless an unexpired accepted risk covers it; awaiting-fix package vulnerabilities reported; fails closed on missing or unreadable reports"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make image-digests"
+    }
+   ],
+   "evidence_text": "make image-digests",
+   "extensions": [],
+   "family": "CICD",
+   "implementation": "scripts/scan.sh, scripts/image-digests.sh",
+   "layer": null,
+   "phase": 8,
+   "ref": "C-CICD-09",
+   "status": "implemented",
+   "title": "Contained scanners: images pinned by tag and digest, read-only repository, no Docker socket, offline Checkov; stale pins reported"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "Trivy image reports (CVE-2026-4775 fixed)",
+   "extensions": [],
+   "family": "CICD",
+   "implementation": "backend/Dockerfile, frontend/Dockerfile",
+   "layer": null,
+   "phase": 8,
+   "ref": "C-CICD-10",
+   "status": "implemented",
+   "title": "OS security fixes applied at image build on top of the pinned base"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_dast_scanner_session_is_read_only_and_revocable"
+    },
+    {
+     "kind": "test",
+     "ref": "test_openapi_document_lists_every_endpoint"
+    }
+   ],
+   "evidence_text": "test_dast_scanner_session_is_read_only_and_revocable, test_openapi_document_lists_every_endpoint",
+   "extensions": [],
+   "family": "CICD",
+   "implementation": "app/cli.py (dast-session, openapi --server), scripts/scan.sh dast",
+   "layer": null,
+   "phase": 8,
+   "ref": "C-CICD-11",
+   "status": "implemented",
+   "title": "Authenticated DAST as a read-only VIEWER with a one-scan session, revoked afterwards; logout excluded; local stack only"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make dast-edge"
+    }
+   ],
+   "evidence_text": "make dast-edge; SECURITY_ASSESSMENT.md (third window: 63 passed, 0 failures, nothing blocking)",
+   "extensions": [],
+   "family": "CICD",
+   "implementation": "scripts/dast-edge.sh, make dast-edge",
+   "layer": null,
+   "phase": 12,
+   "ref": "C-CICD-12",
+   "status": "implemented",
+   "title": "A passive ZAP baseline of the live edge in a deploy window, through CloudFront and AWS WAF, judged by the same scan gate as CI"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make verify-hardening"
+    }
+   ],
+   "evidence_text": "make verify-hardening against the running stack; Trivy in P8",
+   "extensions": [],
+   "family": "CNT",
+   "implementation": "backend/Dockerfile, frontend/Dockerfile, docker-compose.yml",
+   "layer": null,
+   "phase": 1,
+   "ref": "C-CNT-01",
+   "status": "implemented",
+   "title": "Hardened containers: non-root, read-only FS, cap_drop: ALL, no-new-privileges, multi-stage, health checks"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make tf-check"
+    }
+   ],
+   "evidence_text": "make tf-check (test resting_state_has_no_egress_and_no_hourly_resources); [runbook](runbooks/aws-cost-runaway.md)",
+   "extensions": [],
+   "family": "COST",
+   "implementation": "terraform/bootstrap/main.tf (budget), terraform/modules/network/nat.tf, ADR-0016, ADR-0025",
+   "layer": "Cost",
+   "phase": 3,
+   "ref": "C-COST-01",
+   "status": "implemented",
+   "title": "Spend bounded: the Free plan's credits are a hard ceiling; a $30 budget with alerts at $5, $15, $30 and a forecast; nothing hourly at rest (nat_mode = \"none\"); one deploy window, then destroy"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_database_roles.py"
+    }
+   ],
+   "evidence_text": "test_database_roles.py (privilege matrix)",
+   "extensions": [],
+   "family": "DB",
+   "implementation": "db/bootstrap-roles.sh, migrations, ADR-0015",
+   "layer": "Database security",
+   "phase": 2,
+   "ref": "C-DB-01",
+   "status": "implemented",
+   "title": "Separate migrator and runtime roles; explicit per-table grants; query timeouts"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "database.tftest.hcl; the API reached the database as the app role in the window (/api/v1/ready)",
+   "extensions": [],
+   "family": "DB",
+   "implementation": "terraform/modules/database, backend/certs, app/core/config.py",
+   "layer": "Database security",
+   "phase": 4,
+   "ref": "C-DB-02",
+   "status": "implemented",
+   "title": "RDS PostgreSQL 17 encrypted under the platform key; rds.force_ssl and TLS 1.2 minimum; the app verifies the server certificate and host name (verify-full) against Amazon's CA bundle"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_deployed_environments_require_verified_database_tls"
+    }
+   ],
+   "evidence_text": "test_deployed_environments_require_verified_database_tls",
+   "extensions": [],
+   "family": "DB",
+   "implementation": "Config validator",
+   "layer": "Database security",
+   "phase": 2,
+   "ref": "C-DB-03",
+   "status": "implemented",
+   "title": "Verified TLS to the database required when deployed"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "database.tftest.hcl (dev_defaults_are_the_cheapest)",
+   "extensions": [],
+   "family": "DB",
+   "implementation": "terraform/modules/database",
+   "layer": "Database security",
+   "phase": 4,
+   "ref": "C-DB-04",
+   "status": "implemented",
+   "title": "Automated backups (one day in dev); no final snapshot of synthetic data"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make tf-check"
+    }
+   ],
+   "evidence_text": "make tf-check (tests in dns-zone.tftest.hcl and certificate.tftest.hcl); dig CAA sentineledge.bionichacker.dev",
+   "extensions": [],
+   "family": "DNS",
+   "implementation": "terraform/modules/dns-zone, terraform/modules/certificate, terraform/environments/dev/main.tf",
+   "layer": "DNS",
+   "phase": 3,
+   "ref": "C-DNS-01",
+   "status": "implemented",
+   "title": "DNS records as code in a Route 53 zone delegated from the owner's domain (sentineledge.bionichacker.dev); CAA lets only Amazon issue and forbids wildcards; exact-name certificates validated in the zone; the zone is prevent_destroy so a delegation can never be left dangling (ADR-0025)"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "dns-query-logs.tftest.hcl",
+   "extensions": [],
+   "family": "DNS",
+   "implementation": "terraform/modules/dns-query-logs",
+   "layer": null,
+   "phase": 5,
+   "ref": "C-DNS-02",
+   "status": "implemented",
+   "title": "Route 53 query logging: every query for the platform's zone, kept a year in us-east-1; only this zone may write (aws:SourceArn)"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make edge-check"
+    }
+   ],
+   "evidence_text": "edge.tftest.hcl; make edge-check (redirect, TLS 1.2 or later)",
+   "extensions": [],
+   "family": "EDGE",
+   "implementation": "terraform/modules/edge",
+   "layer": "CDN / edge",
+   "phase": 5,
+   "ref": "C-EDGE-01",
+   "status": "implemented",
+   "title": "CloudFront TLS policy TLSv1.2_2021, HTTP redirected (refused for /api/*), HSTS at the edge; HTTP/2 and HTTP/3"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make edge-check"
+    }
+   ],
+   "evidence_text": "make edge-check (the ALB resolves only to private addresses and cannot be reached; no API under the distribution's own name)",
+   "extensions": [],
+   "family": "EDGE",
+   "implementation": "terraform/modules/edge, aws_vpc_security_group_ingress_rule.alb_from_cloudfront",
+   "layer": "CDN / edge",
+   "phase": 5,
+   "ref": "C-EDGE-02",
+   "status": "implemented",
+   "title": "Private origin: a CloudFront VPC origin to the internal ALB over HTTPS; the ALB admits only the VPC origin's security group (ADR-0001, ADR-0027)"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_edge_headers_match_nginx"
+    },
+    {
+     "kind": "command",
+     "ref": "make edge-check"
+    }
+   ],
+   "evidence_text": "test_edge_headers_match_nginx; make edge-check (all nine headers identical)",
+   "extensions": [],
+   "family": "EDGE",
+   "implementation": "terraform/modules/edge, frontend/security-headers.conf",
+   "layer": "CDN / edge",
+   "phase": 5,
+   "ref": "C-EDGE-03",
+   "status": "implemented",
+   "title": "CloudFront response-headers policy generated from the same headers as the local nginx; the API keeps its own stricter headers"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make spa-push"
+    }
+   ],
+   "evidence_text": "edge.tftest.hcl; make spa-push",
+   "extensions": [],
+   "family": "EDGE",
+   "implementation": "terraform/modules/edge, scripts/spa-push.sh",
+   "layer": null,
+   "phase": 5,
+   "ref": "C-EDGE-04",
+   "status": "implemented",
+   "title": "SPA bucket private in the home Region, readable only by this distribution through Origin Access Control; published from a committed tree"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_aws_edge.py"
+    },
+    {
+     "kind": "frontend_test",
+     "ref": "secops.test.tsx"
+    }
+   ],
+   "evidence_text": "test_aws_edge.py, secops.test.tsx; 198 real blocks read in the window",
+   "extensions": [],
+   "family": "EDGE",
+   "implementation": "app/services/aws_edge.py, app/api/v1/edge.py, modules/ecs/iam.tf",
+   "layer": null,
+   "phase": 5,
+   "ref": "C-EDGE-05",
+   "status": "implemented",
+   "title": "Real AWS WAF blocks read from its log into security events every five minutes (REAL_AWS, deduplicated, correlated); read-only access to one log group"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_aws_edge.py"
+    },
+    {
+     "kind": "frontend_test",
+     "ref": "secops.test.tsx"
+    }
+   ],
+   "evidence_text": "test_aws_edge.py, secops.test.tsx; both certificates read in the window",
+   "extensions": [],
+   "family": "EDGE",
+   "implementation": "app/services/aws_edge.py, CertificatesPage.tsx",
+   "layer": null,
+   "phase": 5,
+   "ref": "C-EDGE-06",
+   "status": "implemented",
+   "title": "ACM certificates read live in both Regions and checked every sync: expiry within 30 days, failed renewal or a bad status raises a certificate event"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_capabilities.py"
+    }
+   ],
+   "evidence_text": "tests/unit/test_capabilities.py",
+   "extensions": [],
+   "family": "GOV",
+   "implementation": "app/core/capabilities.py",
+   "layer": "Governance",
+   "phase": 1,
+   "ref": "C-GOV-01",
+   "status": "implemented",
+   "title": "Provenance register with enforcement tests"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "Branch protection (configured on GitHub)",
+   "extensions": [],
+   "family": "GOV",
+   "implementation": ".github/CODEOWNERS, PR template",
+   "layer": "Governance",
+   "phase": 1,
+   "ref": "C-GOV-02",
+   "status": "implemented",
+   "title": "Security-sensitive paths require code-owner review"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_a_change_goes_from_request_to_validation"
+    },
+    {
+     "kind": "test",
+     "ref": "test_a_waf_change_drives_the_simulated_waf_and_rolls_back"
+    },
+    {
+     "kind": "test",
+     "ref": "test_whoever_asks_cannot_approve"
+    }
+   ],
+   "evidence_text": "test_a_change_goes_from_request_to_validation, test_a_waf_change_drives_the_simulated_waf_and_rolls_back, test_whoever_asks_cannot_approve",
+   "extensions": [],
+   "family": "GOV",
+   "implementation": "app/services/risk_governance.py, migration 0011",
+   "layer": "Governance",
+   "phase": 10,
+   "ref": "C-GOV-03",
+   "status": "implemented",
+   "title": "Change management: a security-sensitive change needs a rollback plan and a validation plan, an approver other than the requester (service and database CHECK), an implementation reference, then validation or rollback; a waf_rule change drives the simulated WAF (ADR-0023)"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "EXC-0001, EXC-0002",
+   "extensions": [
+    {
+     "evidence": [],
+     "evidence_text": "EXC-0001, EXC-0002",
+     "implementation": "docs/governance/exceptions.md",
+     "phase": 2,
+     "title": "Security exceptions recorded with justification, compensating control and expiry"
+    },
+    {
+     "evidence": [
+      {
+       "kind": "test",
+       "ref": "test_whoever_asks_cannot_approve"
+      },
+      {
+       "kind": "test",
+       "ref": "test_an_approved_exception_expires_on_its_date"
+      },
+      {
+       "kind": "test",
+       "ref": "test_rejection_withdrawal_and_closure_need_reasons"
+      },
+      {
+       "kind": "test",
+       "ref": "test_migration_imports_the_documented_exceptions"
+      }
+     ],
+     "evidence_text": "test_whoever_asks_cannot_approve, test_an_approved_exception_expires_on_its_date, test_rejection_withdrawal_and_closure_need_reasons, test_migration_imports_the_documented_exceptions",
+     "implementation": "SecurityException, migration 0011",
+     "phase": 10,
+     "title": "Security exceptions held in the application: separation of duties, expiry no later than the risk allows (critical 30, high 90, medium 180, low 365 days), expiry on the date without a scheduler, reasons for rejection, withdrawal and closure; EXC-0001 and EXC-0002 migrated, not retyped"
+    }
+   ],
+   "family": "GOV",
+   "implementation": "docs/governance/exceptions.md; exception IDs in implementing config",
+   "layer": "Governance",
+   "phase": 1,
+   "ref": "C-GOV-04",
+   "status": "implemented",
+   "title": "Security exceptions are recorded, justified, compensated and time-limited"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_owasp_coverage.py"
+    }
+   ],
+   "evidence_text": "test_owasp_coverage.py",
+   "extensions": [],
+   "family": "GOV",
+   "implementation": "app/core/owasp_coverage.py",
+   "layer": "Governance",
+   "phase": 6,
+   "ref": "C-GOV-05",
+   "status": "implemented",
+   "title": "OWASP API Top 10 coverage with cited test evidence that must exist"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_the_shipped_catalogue_is_exactly_what_the_documents_produce"
+    },
+    {
+     "kind": "test",
+     "ref": "test_every_cited_piece_of_evidence_exists"
+    },
+    {
+     "kind": "test",
+     "ref": "test_sentineledge_s_own_model_is_maintained_as_code"
+    }
+   ],
+   "evidence_text": "test_the_shipped_catalogue_is_exactly_what_the_documents_produce, test_every_cited_piece_of_evidence_exists, test_sentineledge_s_own_model_is_maintained_as_code",
+   "extensions": [],
+   "family": "GOV",
+   "implementation": "app/governance/catalogue_source.py, make governance-catalogue",
+   "layer": "Governance",
+   "phase": 10,
+   "ref": "C-GOV-06",
+   "status": "implemented",
+   "title": "Threat model and control catalogue maintained as code: generated from the reviewed documents, shipped with the API, refused by a test if they differ; cited evidence must exist; SentinelEdge's own model is read-only in the application (ADR-0022)"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_threats_must_cite_real_controls_and_boundaries"
+    },
+    {
+     "kind": "test",
+     "ref": "test_elements_are_retired_not_deleted"
+    },
+    {
+     "kind": "test",
+     "ref": "test_a_lead_deletes_an_application_model_and_the_audit_log_keeps_it"
+    },
+    {
+     "kind": "test",
+     "ref": "test_analysts_and_viewers_cannot_archive"
+    }
+   ],
+   "evidence_text": "test_threats_must_cite_real_controls_and_boundaries, test_elements_are_retired_not_deleted, test_a_lead_deletes_an_application_model_and_the_audit_log_keeps_it, test_analysts_and_viewers_cannot_archive",
+   "extensions": [],
+   "family": "GOV",
+   "implementation": "app/services/governance.py, migration 0013",
+   "layer": "Governance",
+   "phase": 10,
+   "ref": "C-GOV-07",
+   "status": "implemented",
+   "title": "Application threat models: threats cite real controls and boundaries; elements are retired, never deleted; models archived (leads, developers on their own applications) or deleted (leads only), each audited, a deletion with a summary of what it removed"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_the_database_refuses_self_approval_and_rewritten_decisions"
+    },
+    {
+     "kind": "test",
+     "ref": "test_a_cancelled_change_cannot_be_revived_or_rewritten"
+    },
+    {
+     "kind": "test",
+     "ref": "test_the_app_role_cannot_delete_governance_decisions"
+    }
+   ],
+   "evidence_text": "test_the_database_refuses_self_approval_and_rewritten_decisions, test_a_cancelled_change_cannot_be_revived_or_rewritten, test_the_app_role_cannot_delete_governance_decisions",
+   "extensions": [],
+   "family": "GOV",
+   "implementation": "Migration 0011",
+   "layer": "Governance",
+   "phase": 10,
+   "ref": "C-GOV-08",
+   "status": "implemented",
+   "title": "Governance decisions are final: database triggers refuse a rewritten decision or a revived request; the app role cannot delete exceptions or change requests; each record's history is read from the hash-chained audit log"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_approved_scan_finding_exceptions_become_the_gate_register"
+    }
+   ],
+   "evidence_text": "test_approved_scan_finding_exceptions_become_the_gate_register",
+   "extensions": [],
+   "family": "GOV",
+   "implementation": "accepted_risks_toml, make accepted-risks",
+   "layer": "Governance",
+   "phase": 10,
+   "ref": "C-GOV-09",
+   "status": "implemented",
+   "title": "The scan gate's accepted-risk register is generated from approved scan-finding exceptions: the application is the system of record"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_every_control_family_belongs_to_exactly_one_category"
+    },
+    {
+     "kind": "test",
+     "ref": "test_the_method_is_published_with_the_score"
+    },
+    {
+     "kind": "test",
+     "ref": "test_live_signals_deduct_points_and_name_their_records"
+    },
+    {
+     "kind": "test",
+     "ref": "test_leads_take_snapshots_and_the_trend_records_them"
+    }
+   ],
+   "evidence_text": "test_every_control_family_belongs_to_exactly_one_category, test_the_method_is_published_with_the_score, test_live_signals_deduct_points_and_name_their_records, test_leads_take_snapshots_and_the_trend_records_them",
+   "extensions": [],
+   "family": "GOV",
+   "implementation": "app/services/posture.py, migration 0012",
+   "layer": "Governance",
+   "phase": 10,
+   "ref": "C-GOV-10",
+   "status": "implemented",
+   "title": "Explainable posture score: coverage minus live signals, each factor naming its records; every control family in exactly one category; the method returned with the score; daily snapshots"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make tf-check"
+    }
+   ],
+   "evidence_text": "make tf-check; a plan against another account is refused by the provider",
+   "extensions": [],
+   "family": "IAC",
+   "implementation": "terraform/bootstrap, terraform/account, terraform/environments/dev",
+   "layer": "CI/CD security",
+   "phase": 3,
+   "ref": "C-IAC-01",
+   "status": "implemented",
+   "title": "Per-stack Terraform roots, each with its own state key, allowed_account_ids and default tags (ADR-0014)"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "The bootstrap plan and apply (18 resources); bucket policy statements DenyWritesUnderAnotherKey, DenyNonKmsEncryption",
+   "extensions": [],
+   "family": "IAC",
+   "implementation": "terraform/bootstrap/main.tf",
+   "layer": "CI/CD security",
+   "phase": 3,
+   "ref": "C-IAC-02",
+   "status": "implemented",
+   "title": "Encrypted, private, versioned, access-logged, TLS-only state bucket; writes under any other KMS key denied; S3-native locking; prevent_destroy"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make tf-plan"
+    }
+   ],
+   "evidence_text": "make tf-plan; a stale plan was refused on the first account apply (\"Saved plan is stale\")",
+   "extensions": [],
+   "family": "IAC",
+   "implementation": "scripts/tf.sh, make tf-plan, make tf-apply",
+   "layer": "CI/CD security",
+   "phase": 3,
+   "ref": "C-IAC-03",
+   "status": "implemented",
+   "title": "Plan, review, apply the saved plan only: no auto-approve; a stale or failed plan is discarded; the signed-in identity must belong to the stack's account, and the root user is refused"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make tf-check"
+    },
+    {
+     "kind": "command",
+     "ref": "make scan"
+    }
+   ],
+   "evidence_text": "make tf-check, make scan",
+   "extensions": [],
+   "family": "IAC",
+   "implementation": "scripts/tf-check.sh, terraform/modules/*/tests, .github/workflows/ci.yml (terraform job), scanning/checkov.yaml",
+   "layer": "CI/CD security",
+   "phase": 3,
+   "ref": "C-IAC-04",
+   "status": "implemented",
+   "title": "Infrastructure tested and scanned before it is applied: fmt, validate, module tests with a mocked AWS provider, TFLint, Checkov in the scan gate; exceptions written in place with a reason"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "Trust policies pinned to the calling service and account (aws:SourceArn, aws:SourceAccount)",
+   "extensions": [],
+   "family": "IAM",
+   "implementation": "terraform/account/cloudtrail.tf, bedrock.tf, terraform/modules/network/flow-logs.tf",
+   "layer": "IAM",
+   "phase": 3,
+   "ref": "C-IAM-01",
+   "status": "implemented",
+   "title": "One IAM role per function, each with only what it needs: the trail's log writer, the flow-log writer, and the local API's Bedrock role (one model)"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_deploy_gate.py"
+    },
+    {
+     "kind": "test",
+     "ref": "test_missing_pending_or_failed_checks_refuse"
+    }
+   ],
+   "evidence_text": "test_deploy_gate.py (test_missing_pending_or_failed_checks_refuse)",
+   "extensions": [],
+   "family": "IAM",
+   "implementation": "scripts/deploy.sh, scripts/ci-status.py, make deploy-check",
+   "layer": "IAM",
+   "phase": 11,
+   "ref": "C-IAM-02",
+   "status": "implemented",
+   "title": "No cloud credential of any kind in CI; AWS is reached only from the owner's signed-in machine, through a deploy that requires main, a clean tree equal to origin/main and every CI check green (ADR-0030)"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "Code review",
+   "extensions": [],
+   "family": "IAM",
+   "implementation": "The .tf files above",
+   "layer": "IAM",
+   "phase": 3,
+   "ref": "C-IAM-03",
+   "status": "implemented",
+   "title": "Every IAM and KMS permission written next to its reason"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_security_primitives.py"
+    },
+    {
+     "kind": "test_file",
+     "ref": "test_config.py"
+    }
+   ],
+   "evidence_text": "test_security_primitives.py, test_config.py",
+   "extensions": [],
+   "family": "ID",
+   "implementation": "app/security/passwords.py, config validator",
+   "layer": "Authentication",
+   "phase": 2,
+   "ref": "C-ID-01",
+   "status": "implemented",
+   "title": "Argon2id password hashing; deployed minimum cost enforced; rehash on login"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_forged_or_invalid_tokens_rejected"
+    }
+   ],
+   "evidence_text": "test_forged_or_invalid_tokens_rejected (alg none, substitution, wrong key/aud/iss/type, expired)",
+   "extensions": [],
+   "family": "ID",
+   "implementation": "app/security/tokens.py, app/core/authz.py",
+   "layer": "Authentication",
+   "phase": 2,
+   "ref": "C-ID-02",
+   "status": "implemented",
+   "title": "15-minute JWT, algorithm pinned, all claims required; session checked per request"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_auth_sessions.py"
+    },
+    {
+     "kind": "command",
+     "ref": "make smoke"
+    }
+   ],
+   "evidence_text": "test_auth_sessions.py, make smoke",
+   "extensions": [],
+   "family": "ID",
+   "implementation": "app/services/auth.py, app/api/v1/auth.py",
+   "layer": "Authentication",
+   "phase": 2,
+   "ref": "C-ID-03",
+   "status": "implemented",
+   "title": "Rotating refresh tokens, __Host- HttpOnly Secure SameSite=Strict cookie, reuse revokes session"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_auth_mfa.py"
+    }
+   ],
+   "evidence_text": "test_auth_mfa.py",
+   "extensions": [],
+   "family": "ID",
+   "implementation": "app/security/mfa.py",
+   "layer": "Authentication",
+   "phase": 2,
+   "ref": "C-ID-04",
+   "status": "implemented",
+   "title": "TOTP MFA (encrypted secrets, no replay, ±1 step), hashed single-use recovery codes; mandatory for ADMIN and SECURITY_ENGINEER"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_auth_login.py"
+    }
+   ],
+   "evidence_text": "test_auth_login.py",
+   "extensions": [],
+   "family": "ID",
+   "implementation": "AuthService.login",
+   "layer": "Authentication",
+   "phase": 2,
+   "ref": "C-ID-05",
+   "status": "implemented",
+   "title": "Lockout after repeated failures (password and MFA share the counter), uniform errors, constant-work dummy hash"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_cross_site_requests_rejected"
+    }
+   ],
+   "evidence_text": "test_cross_site_requests_rejected",
+   "extensions": [],
+   "family": "ID",
+   "implementation": "require_same_origin",
+   "layer": "Authentication",
+   "phase": 2,
+   "ref": "C-ID-06",
+   "status": "implemented",
+   "title": "CSRF: Origin allow-list plus custom header on cookie-bearing endpoints"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_temporary_passwords.py"
+    },
+    {
+     "kind": "frontend_test",
+     "ref": "auth-flows.test.tsx"
+    }
+   ],
+   "evidence_text": "test_temporary_passwords.py, auth-flows.test.tsx",
+   "extensions": [],
+   "family": "ID",
+   "implementation": "UserService.create_user, UserService.reset_password, expiry check in AuthService.login",
+   "layer": "Authentication",
+   "phase": 2,
+   "ref": "C-ID-07",
+   "status": "implemented",
+   "title": "Account recovery through an administrator only: generated temporary password shown once, hashed, 72-hour expiry, replaced at first sign-in, sessions revoked; no email path"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_cli.py"
+    },
+    {
+     "kind": "test",
+     "ref": "test_users_mid_setup_are_held_at_setup"
+    }
+   ],
+   "evidence_text": "test_cli.py, test_users_mid_setup_are_held_at_setup",
+   "extensions": [],
+   "family": "ID",
+   "implementation": "app/cli.py, pending_steps",
+   "layer": null,
+   "phase": 2,
+   "ref": "C-ID-08",
+   "status": "implemented",
+   "title": "No default credentials; forced password change and MFA enrollment gate all other access"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "frontend_test",
+     "ref": "session.test.ts"
+    }
+   ],
+   "evidence_text": "session.test.ts; Chromium check: empty web storage, cookie invisible to JS",
+   "extensions": [],
+   "family": "ID",
+   "implementation": "frontend/src/lib/auth/session.ts",
+   "layer": null,
+   "phase": 2,
+   "ref": "C-ID-09",
+   "status": "implemented",
+   "title": "Browser session: token in memory only, cross-tab refresh lock"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make tf-check"
+    }
+   ],
+   "evidence_text": "make tf-check (alb.tftest.hcl); the edge check in the deploy window (v0.10.0): the ALB resolves only to private addresses and cannot be reached",
+   "extensions": [],
+   "family": "LB",
+   "implementation": "terraform/modules/alb",
+   "layer": "Load balancer",
+   "phase": 4,
+   "ref": "C-LB-01",
+   "status": "implemented",
+   "title": "Internal ALB, HTTPS only (TLS 1.3, and 1.2 with forward-secret AEAD ciphers); only the platform's host name is forwarded; invalid headers dropped; desync mitigation strictest"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_logging.py"
+    },
+    {
+     "kind": "test_file",
+     "ref": "test_correlation_id.py"
+    }
+   ],
+   "evidence_text": "test_logging.py, test_correlation_id.py",
+   "extensions": [],
+   "family": "LOG",
+   "implementation": "backend/app/core/logging.py, correlation.py",
+   "layer": "Logging",
+   "phase": 1,
+   "ref": "C-LOG-01",
+   "status": "implemented",
+   "title": "Structured JSON logs with correlation IDs"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_logging.py"
+    }
+   ],
+   "evidence_text": "test_logging.py",
+   "extensions": [],
+   "family": "LOG",
+   "implementation": "redact()",
+   "layer": "Logging",
+   "phase": 1,
+   "ref": "C-LOG-02",
+   "status": "implemented",
+   "title": "Secret redaction and log-injection neutralisation"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "Code review; access log fields",
+   "extensions": [],
+   "family": "LOG",
+   "implementation": "SecurityMiddleware",
+   "layer": "Logging",
+   "phase": 1,
+   "ref": "C-LOG-03",
+   "status": "implemented",
+   "title": "Query strings excluded from access logs"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "The account apply; aws cloudtrail get-trail-status",
+   "extensions": [],
+   "family": "LOG",
+   "implementation": "terraform/account/cloudtrail.tf",
+   "layer": "Logging",
+   "phase": 3,
+   "ref": "C-LOG-04",
+   "status": "implemented",
+   "title": "One multi-region CloudTrail trail with global events, digest validation, KMS, a versioned and access-logged bucket, and a CloudWatch log group kept a year"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "workload-alarms.tftest.hcl; the alarms existed in the window",
+   "extensions": [],
+   "family": "MON",
+   "implementation": "terraform/modules/workload-alarms",
+   "layer": "Monitoring and detection",
+   "phase": 4,
+   "ref": "C-MON-01",
+   "status": "implemented",
+   "title": "CloudWatch alarms for the workload: no healthy task, server errors, bursts of refused or unrouted requests, database CPU and storage, logged errors, to the security-alerts topic"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "The account apply; the e-mail subscription confirmed on 2026-10-09",
+   "extensions": [],
+   "family": "MON",
+   "implementation": "terraform/account/alerts.tf",
+   "layer": "Monitoring and detection",
+   "phase": 3,
+   "ref": "C-MON-02",
+   "status": "implemented",
+   "title": "CIS account alarms to an encrypted SNS topic: root use, trail changes, KMS keys disabled or scheduled for deletion, bursts of access-denied calls"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make verify-hardening"
+    }
+   ],
+   "evidence_text": "make verify-hardening",
+   "extensions": [],
+   "family": "NET",
+   "implementation": "docker-compose.yml",
+   "layer": null,
+   "phase": 1,
+   "ref": "C-NET-00",
+   "status": "implemented",
+   "title": "Local DB on internal-only network; services bound to 127.0.0.1"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make tf-check"
+    }
+   ],
+   "evidence_text": "make tf-check (tests resting_state_has_no_egress_and_no_hourly_resources, data_tier_is_isolated in network.tftest.hcl)",
+   "extensions": [],
+   "family": "NET",
+   "implementation": "terraform/modules/network",
+   "layer": "Private networking",
+   "phase": 3,
+   "ref": "C-NET-01",
+   "status": "implemented",
+   "title": "Three subnet tiers per zone: public (NAT only), app (egress only through NAT, and only when NAT is on), data (no route out of the VPC); S3 through a gateway endpoint"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make tf-check"
+    }
+   ],
+   "evidence_text": "make tf-check (test each_hop_admits_only_the_one_before_it)",
+   "extensions": [],
+   "family": "NET",
+   "implementation": "terraform/modules/security-groups, aws_default_security_group",
+   "layer": "Security groups",
+   "phase": 3,
+   "ref": "C-NET-02",
+   "status": "implemented",
+   "title": "Security-group chain: ALB → app on 8000 → database on 5432; the app's only internet egress is 443; the database has no egress; the default group has no rules"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_client_ip.py"
+    },
+    {
+     "kind": "command",
+     "ref": "make smoke"
+    }
+   ],
+   "evidence_text": "test_client_ip.py, make smoke",
+   "extensions": [],
+   "family": "NET",
+   "implementation": "app/core/client_ip.py, pinned edge subnet, nginx overwrite",
+   "layer": null,
+   "phase": 6,
+   "ref": "C-NET-03",
+   "status": "implemented",
+   "title": "Client IP from X-Forwarded-For only via trusted proxy networks, chain walked right to left"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make tf-check"
+    }
+   ],
+   "evidence_text": "make tf-check (test nat_instance_mode)",
+   "extensions": [],
+   "family": "NET",
+   "implementation": "terraform/modules/network/flow-logs.tf, nat.tf",
+   "layer": "Private networking",
+   "phase": 3,
+   "ref": "C-NET-04",
+   "status": "implemented",
+   "title": "VPC flow logs (accepted and rejected), KMS-encrypted, kept a year; the NAT instance is IMDSv2-only, encrypted, with no SSH, key pair or role, admitting HTTP and HTTPS from the app subnets only"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "Gitleaks run: no leaks",
+   "extensions": [],
+   "family": "SEC",
+   "implementation": ".gitleaks.toml, .pre-commit-config.yaml, ci.yml",
+   "layer": "Secrets management",
+   "phase": 1,
+   "ref": "C-SEC-01",
+   "status": "implemented",
+   "title": "Secret scanning (pre-commit + CI, full history)"
+  },
+  {
+   "evidence": [],
+   "evidence_text": ".gitignore; Gitleaks",
+   "extensions": [],
+   "family": "SEC",
+   "implementation": ".env.example placeholders, make env (random, mode 600)",
+   "layer": "Secrets management",
+   "phase": 1,
+   "ref": "C-SEC-02",
+   "status": "implemented",
+   "title": "No secrets in repo; generated local credentials"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "docker compose config review",
+   "extensions": [],
+   "family": "SEC",
+   "implementation": "docker-compose.yml",
+   "layer": "Secrets management",
+   "phase": 2,
+   "ref": "C-SEC-03",
+   "status": "implemented",
+   "title": "Secrets scoped per container (API never receives migrator/admin passwords)"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "app-secrets.tftest.hcl, ecs.tftest.hcl (secrets_go_only_where_needed); no secret value in the window's plans",
+   "extensions": [],
+   "family": "SEC",
+   "implementation": "terraform/modules/app-secrets, app-secret-values, modules/ecs/iam.tf, app/cli.py (create-admin)",
+   "layer": "Secrets management",
+   "phase": 4,
+   "ref": "C-SEC-04",
+   "status": "implemented",
+   "title": "Secrets never in plans, state or logs: RDS-managed master secret; application secrets generated by Secrets Manager as ephemeral values and written write-only; one execution role per task reading only its own secrets; an administrator's one-time password written to Secrets Manager, never printed when deployed (ADR-0027)"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_app_role_cannot_alter_or_remove_events"
+    },
+    {
+     "kind": "test",
+     "ref": "test_evidence_links_are_write_once"
+    }
+   ],
+   "evidence_text": "test_app_role_cannot_alter_or_remove_events, test_evidence_links_are_write_once",
+   "extensions": [],
+   "family": "SO",
+   "implementation": "Migrations 0006 and 0007, app/models/security_event.py",
+   "layer": "Monitoring and detection",
+   "phase": 7,
+   "ref": "C-SO-01",
+   "status": "implemented",
+   "title": "Append-only security events; incident_id write-once (trigger)"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_http_analysis.py"
+    },
+    {
+     "kind": "test",
+     "ref": "test_sensitive_query_parameters_are_redacted"
+    },
+    {
+     "kind": "test",
+     "ref": "test_inspection_exclusions_name_real_routes_and_fields"
+    }
+   ],
+   "evidence_text": "test_http_analysis.py, test_sensitive_query_parameters_are_redacted, test_inspection_exclusions_name_real_routes_and_fields",
+   "extensions": [],
+   "family": "SO",
+   "implementation": "app/security/http_analysis.py, app/core/http_inspection.py",
+   "layer": "Monitoring and detection",
+   "phase": 7,
+   "ref": "C-SO-02",
+   "status": "implemented",
+   "title": "Detect-only HTTP analysis: 17 rules, double decoding, bounded input, sensitive snippets redacted, incident free text excluded"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_rules_are_linear_on_adversarial_input"
+    }
+   ],
+   "evidence_text": "test_rules_are_linear_on_adversarial_input",
+   "extensions": [],
+   "family": "SO",
+   "implementation": "Linear-time rules, input bounds",
+   "layer": "Monitoring and detection",
+   "phase": 7,
+   "ref": "C-SO-03",
+   "status": "implemented",
+   "title": "ReDoS-safe patterns"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_concurrent_failures_raise_exactly_one_detection_and_incident"
+    },
+    {
+     "kind": "test",
+     "ref": "test_detections_never_cross_provenance"
+    }
+   ],
+   "evidence_text": "test_concurrent_failures_raise_exactly_one_detection_and_incident (30 threads), test_detections_never_cross_provenance",
+   "extensions": [],
+   "family": "SO",
+   "implementation": "app/services/correlation.py",
+   "layer": "Monitoring and detection",
+   "phase": 7,
+   "ref": "C-SO-04",
+   "status": "implemented",
+   "title": "Synchronous correlation under the audit lock: exactly-once detections, partitioned by provenance (ADR-0018)"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_incidents.py"
+    },
+    {
+     "kind": "frontend_test",
+     "ref": "secops.test.tsx"
+    }
+   ],
+   "evidence_text": "test_incidents.py (workflow table, analysts and viewers), secops.test.tsx",
+   "extensions": [],
+   "family": "SO",
+   "implementation": "app/services/incidents.py",
+   "layer": "Monitoring and detection",
+   "phase": 7,
+   "ref": "C-SO-05",
+   "status": "implemented",
+   "title": "Incident workflow and role rules enforced on the server; UI renders available_moves and permissions"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_tampering_with_the_timeline_is_detected"
+    },
+    {
+     "kind": "test",
+     "ref": "test_deleting_a_timeline_entry_is_detected"
+    },
+    {
+     "kind": "test",
+     "ref": "test_app_role_cannot_rewrite_incident_records"
+    }
+   ],
+   "evidence_text": "test_tampering_with_the_timeline_is_detected, test_deleting_a_timeline_entry_is_detected, test_app_role_cannot_rewrite_incident_records",
+   "extensions": [],
+   "family": "SO",
+   "implementation": "verify_timeline, migration 0007",
+   "layer": "Monitoring and detection",
+   "phase": 7,
+   "ref": "C-SO-06",
+   "status": "implemented",
+   "title": "Timeline integrity: each entry's SHA-256 committed to the audit chain and verified on read; incidents never deleted"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_stale_writes_are_refused"
+    },
+    {
+     "kind": "frontend_test",
+     "ref": "secops.test.tsx"
+    }
+   ],
+   "evidence_text": "test_stale_writes_are_refused; UI reload prompt in secops.test.tsx",
+   "extensions": [],
+   "family": "SO",
+   "implementation": "version columns",
+   "layer": "Monitoring and detection",
+   "phase": 7,
+   "ref": "C-SO-07",
+   "status": "implemented",
+   "title": "Optimistic concurrency on incidents and applications (409 stale_version)"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_a_simulation_cannot_be_given_a_target"
+    },
+    {
+     "kind": "test",
+     "ref": "test_every_scenario_produces_only_simulated_activity"
+    },
+    {
+     "kind": "test",
+     "ref": "test_simulations_never_appear_in_the_live_view"
+    }
+   ],
+   "evidence_text": "test_a_simulation_cannot_be_given_a_target, test_every_scenario_produces_only_simulated_activity, test_simulations_never_appear_in_the_live_view",
+   "extensions": [],
+   "family": "SO",
+   "implementation": "app/services/simulator.py",
+   "layer": "Monitoring and detection",
+   "phase": 7,
+   "ref": "C-SO-08",
+   "status": "implemented",
+   "title": "Attack simulator safe by construction: no network I/O, no target input, RFC 5737 addresses, SIMULATED provenance, leads only, audited (ADR-0019)"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "frontend_test",
+     "ref": "secops.test.tsx"
+    }
+   ],
+   "evidence_text": "secops.test.tsx: a <script> snippet renders as text; C-WEB-02, C-WEB-03",
+   "extensions": [],
+   "family": "SO",
+   "implementation": "EvidenceText, ThreatsPage",
+   "layer": "Monitoring and detection",
+   "phase": 7,
+   "ref": "C-SO-09",
+   "status": "implemented",
+   "title": "Attacker-controlled evidence rendered as text only (no markup), under the strict CSP"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_vulnerabilities.py"
+    }
+   ],
+   "evidence_text": "test_vulnerabilities.py (import, fixed and reopened, partial scans)",
+   "extensions": [],
+   "family": "VM",
+   "implementation": "app/services/vulnerabilities.py, app/scanning/findings.py",
+   "layer": "Vulnerability management",
+   "phase": 8,
+   "ref": "C-VM-01",
+   "status": "implemented",
+   "title": "Findings lifecycle: de-duplicated by fingerprint, fixed only by a scan that covers the finding, reopened on return, never fixed by hand"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_import_deduplicates_and_records_the_scan"
+    },
+    {
+     "kind": "test",
+     "ref": "test_severity_change_keeps_the_original_sla_clock"
+    }
+   ],
+   "evidence_text": "test_import_deduplicates_and_records_the_scan, test_severity_change_keeps_the_original_sla_clock",
+   "extensions": [],
+   "family": "VM",
+   "implementation": "SLA, overview",
+   "layer": "Vulnerability management",
+   "phase": 8,
+   "ref": "C-VM-02",
+   "status": "implemented",
+   "title": "Remediation SLA from detection (critical 7, high 30, medium 90, low 180 days); past-SLA counted on the dashboard"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_risk_acceptance_lifecycle"
+    },
+    {
+     "kind": "test",
+     "ref": "test_an_expired_acceptance_reopens_its_finding"
+    },
+    {
+     "kind": "test",
+     "ref": "test_the_app_role_cannot_rewrite_the_record"
+    }
+   ],
+   "evidence_text": "test_risk_acceptance_lifecycle, test_an_expired_acceptance_reopens_its_finding, test_the_app_role_cannot_rewrite_the_record",
+   "extensions": [],
+   "family": "VM",
+   "implementation": "Migration 0009 (column grants, partial unique index), accept_risk",
+   "layer": "Vulnerability management",
+   "phase": 8,
+   "ref": "C-VM-03",
+   "status": "implemented",
+   "title": "Risk acceptance: leads only, justification, compensating control, expiry within the severity limit, immutable decision, one in force, expiry reopens"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_import_is_all_or_nothing"
+    },
+    {
+     "kind": "test",
+     "ref": "test_scanner_text_is_bounded_and_control_characters_replaced"
+    },
+    {
+     "kind": "test",
+     "ref": "test_cli_import"
+    }
+   ],
+   "evidence_text": "test_import_is_all_or_nothing, test_scanner_text_is_bounded_and_control_characters_replaced, test_cli_import",
+   "extensions": [],
+   "family": "VM",
+   "implementation": "app/schemas/vulnerabilities.py, import-scan",
+   "layer": "Vulnerability management",
+   "phase": 8,
+   "ref": "C-VM-04",
+   "status": "implemented",
+   "title": "Imports validated and bounded, all-or-nothing, insert-only scan runs; CLI only"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_new_critical_findings_are_security_events_and_fixable_ones_open_an_incident"
+    },
+    {
+     "kind": "test",
+     "ref": "test_events_per_import_are_bounded"
+    }
+   ],
+   "evidence_text": "test_new_critical_findings_are_security_events_and_fixable_ones_open_an_incident, test_events_per_import_are_bounded",
+   "extensions": [],
+   "family": "VM",
+   "implementation": "_report_events",
+   "layer": "Vulnerability management",
+   "phase": 8,
+   "ref": "C-VM-05",
+   "status": "implemented",
+   "title": "New and reopened critical/high findings become security events (bounded); fixable criticals open incidents"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_scans_and_sboms"
+    },
+    {
+     "kind": "frontend_test",
+     "ref": "appsec.test.tsx"
+    }
+   ],
+   "evidence_text": "test_scans_and_sboms, appsec.test.tsx",
+   "extensions": [],
+   "family": "VM",
+   "implementation": "Sbom, /api/v1/sboms",
+   "layer": "Vulnerability management",
+   "phase": 8,
+   "ref": "C-VM-06",
+   "status": "implemented",
+   "title": "SBOMs stored per scan and artifact with SHA-256; components searchable; CycloneDX download as an attachment"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make edge-check"
+    }
+   ],
+   "evidence_text": "waf.tftest.hcl; make edge-check (SQL injection and Log4j probes blocked)",
+   "extensions": [],
+   "family": "WAF",
+   "implementation": "terraform/modules/waf",
+   "layer": "WAF",
+   "phase": 5,
+   "ref": "C-WAF-01",
+   "status": "implemented",
+   "title": "AWS managed rule groups: IP reputation, core rule set, known bad inputs (Log4j), SQL injection"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "waf.tftest.hcl",
+   "extensions": [],
+   "family": "WAF",
+   "implementation": "terraform/modules/waf",
+   "layer": "WAF",
+   "phase": 5,
+   "ref": "C-WAF-02",
+   "status": "implemented",
+   "title": "SentinelEdge's own WAF rules: a 64 KB body cap at the edge; WAF logs kept 30 days with Authorization and Cookie redacted"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "waf.tftest.hcl",
+   "extensions": [],
+   "family": "WAF",
+   "implementation": "terraform/modules/waf",
+   "layer": "WAF",
+   "phase": 5,
+   "ref": "C-WAF-03",
+   "status": "implemented",
+   "title": "Rate-based WAF rules per IP: /api/v1/auth/* 100 and /api/* 2000 per 5 minutes"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "ecs.tftest.hcl (the_api_reads_waf_blocks_and_certificates_in_aws)",
+   "extensions": [],
+   "family": "WAF",
+   "implementation": "terraform/modules/waf, modules/ecs/iam.tf",
+   "layer": "WAF",
+   "phase": 5,
+   "ref": "C-WAF-04",
+   "status": "implemented",
+   "title": "WAF changes only through reviewed Terraform; the application can read the WAF log and nothing else of WAF (ADR-0008, ADR-0029)"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_security_headers.py"
+    }
+   ],
+   "evidence_text": "tests/security/test_security_headers.py (200, 404, 400, 500)",
+   "extensions": [],
+   "family": "WEB",
+   "implementation": "backend/app/core/security_headers.py, middleware.py",
+   "layer": null,
+   "phase": 1,
+   "ref": "C-WEB-01",
+   "status": "implemented",
+   "title": "API security headers on every response"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "Build output has no inline scripts or styles; docs/security-headers.md",
+   "extensions": [],
+   "family": "WEB",
+   "implementation": "frontend/security-headers.conf, nginx.conf",
+   "layer": null,
+   "phase": 1,
+   "ref": "C-WEB-02",
+   "status": "implemented",
+   "title": "SPA security headers, strict CSP (no unsafe-inline/unsafe-eval)"
+  },
+  {
+   "evidence": [],
+   "evidence_text": "npm run lint in CI",
+   "extensions": [],
+   "family": "WEB",
+   "implementation": "frontend/eslint.config.js (dangerouslySetInnerHTML, innerHTML, eval, web storage)",
+   "layer": null,
+   "phase": 1,
+   "ref": "C-WEB-03",
+   "status": "implemented",
+   "title": "XSS-prone patterns banned at lint time"
+  },
+  {
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make verify-hardening"
+    }
+   ],
+   "evidence_text": "make verify-hardening; ZAP rule 90004",
+   "extensions": [],
+   "family": "WEB",
+   "implementation": "security-headers.conf, security_headers.py",
+   "layer": null,
+   "phase": 8,
+   "ref": "C-WEB-04",
+   "status": "implemented",
+   "title": "Cross-origin isolation: COOP same-origin and COEP require-corp on the SPA and the API"
+  }
+ ],
+ "digest": "0df9aeeb264c3ff4bfd1d1928122ef45ededd0e168f789e28083b63812630055",
+ "format": 1,
+ "model": {
+  "elements": [
+   {
+    "attributes": {},
+    "description": "",
+    "kind": "boundary",
+    "name": "Internet → Edge",
+    "ref": "TB1"
+   },
+   {
+    "attributes": {},
+    "description": "",
+    "kind": "boundary",
+    "name": "Edge → Origin",
+    "ref": "TB2"
+   },
+   {
+    "attributes": {},
+    "description": "",
+    "kind": "boundary",
+    "name": "Browser session → API",
+    "ref": "TB3"
+   },
+   {
+    "attributes": {},
+    "description": "",
+    "kind": "boundary",
+    "name": "API → Database",
+    "ref": "TB4"
+   },
+   {
+    "attributes": {},
+    "description": "",
+    "kind": "boundary",
+    "name": "API → AI provider (and attacker data into the AI)",
+    "ref": "TB5"
+   },
+   {
+    "attributes": {},
+    "description": "",
+    "kind": "boundary",
+    "name": "CI/CD → AWS",
+    "ref": "TB6"
+   },
+   {
+    "attributes": {},
+    "description": "",
+    "kind": "boundary",
+    "name": "Operators",
+    "ref": "TB7"
+   },
+   {
+    "attributes": {},
+    "description": "",
+    "kind": "boundary",
+    "name": "Developer → repo",
+    "ref": "TB8"
+   },
+   {
+    "attributes": {},
+    "description": "Account takeover, privilege escalation",
+    "kind": "asset",
+    "name": "User credentials, MFA secrets, refresh tokens",
+    "ref": "A1"
+   },
+   {
+    "attributes": {},
+    "description": "Reveals defensive posture and weaknesses",
+    "kind": "asset",
+    "name": "Security telemetry (events, incidents, findings)",
+    "ref": "A2"
+   },
+   {
+    "attributes": {},
+    "description": "Accountability; tampering hides attacker actions",
+    "kind": "asset",
+    "name": "Audit log",
+    "ref": "A3"
+   },
+   {
+    "attributes": {},
+    "description": "Weakening it disables the outer defense",
+    "kind": "asset",
+    "name": "WAF and edge configuration",
+    "ref": "A4"
+   },
+   {
+    "attributes": {},
+    "description": "Full environment compromise",
+    "kind": "asset",
+    "name": "AWS credentials and IAM roles",
+    "ref": "A5"
+   },
+   {
+    "attributes": {},
+    "description": "Forging sessions, data access",
+    "kind": "asset",
+    "name": "Secrets (DB credentials, JWT signing key)",
+    "ref": "A6"
+   },
+   {
+    "attributes": {},
+    "description": "Supply-chain compromise",
+    "kind": "asset",
+    "name": "Source, pipeline, container images",
+    "ref": "A7"
+   },
+   {
+    "attributes": {},
+    "description": "Manipulated analysis, data leakage",
+    "kind": "asset",
+    "name": "AI prompts and outputs",
+    "ref": "A8"
+   },
+   {
+    "attributes": {},
+    "description": "May contain sensitive values and resource details",
+    "kind": "asset",
+    "name": "Terraform state",
+    "ref": "A9"
+   },
+   {
+    "attributes": {},
+    "description": "The evidence trail of an attack and of the response to it",
+    "kind": "asset",
+    "name": "Incident records and timelines",
+    "ref": "A10"
+   },
+   {
+    "attributes": {},
+    "description": "Changes what simulations show; must never be mistaken for real edge state",
+    "kind": "asset",
+    "name": "Simulated WAF configuration",
+    "ref": "A11"
+   },
+   {
+    "attributes": {},
+    "description": "A map of known weaknesses; an altered acceptance hides a risk someone decided to carry",
+    "kind": "asset",
+    "name": "Vulnerability records, risk acceptances and SBOMs",
+    "ref": "A12"
+   },
+   {
+    "attributes": {},
+    "description": "A compromised scanner or a silently failed scan lets vulnerable code ship",
+    "kind": "asset",
+    "name": "Scanner images and the scan gate",
+    "ref": "A13"
+   },
+   {
+    "attributes": {},
+    "description": "A wrong model or an inflated score hides risk from the people deciding on it",
+    "kind": "asset",
+    "name": "Threat models, the control catalogue and the posture score",
+    "ref": "A14"
+   },
+   {
+    "attributes": {},
+    "description": "The record of who accepted which risk, and who approved which change, until when",
+    "kind": "asset",
+    "name": "Security exceptions and change requests",
+    "ref": "A15"
+   },
+   {
+    "attributes": {},
+    "description": "What the AI said about an attack and what it asked a human to do; an altered record hides a manipulated answer",
+    "kind": "asset",
+    "name": "AI analyses and proposals",
+    "ref": "A16"
+   },
+   {
+    "attributes": {},
+    "description": "The trail is the record of every change; the guardrails and network decide what can be exposed; spend is the one harm a demo can do without an attacker",
+    "kind": "asset",
+    "name": "The AWS account: its audit trail, guardrails, network and spend",
+    "ref": "A17"
+   },
+   {
+    "attributes": {
+     "boundaries": [
+      "TB1"
+     ]
+    },
+    "description": "Static assets",
+    "kind": "flow",
+    "name": "Browser → SPA (S3)",
+    "ref": "F1"
+   },
+   {
+    "attributes": {
+     "boundaries": [
+      "TB1",
+      "TB2",
+      "TB3"
+     ]
+    },
+    "description": "Credentials, tokens, queries, analyst input",
+    "kind": "flow",
+    "name": "Browser → API",
+    "ref": "F2"
+   },
+   {
+    "attributes": {
+     "boundaries": [
+      "TB4"
+     ]
+    },
+    "description": "All persistent data",
+    "kind": "flow",
+    "name": "API → DB",
+    "ref": "F3"
+   },
+   {
+    "attributes": {
+     "boundaries": [
+      "TB5"
+     ]
+    },
+    "description": "Redacted event data, prompts",
+    "kind": "flow",
+    "name": "API/worker → Bedrock",
+    "ref": "F4"
+   },
+   {
+    "attributes": {
+     "boundaries": [
+      "TB1",
+      "TB5"
+     ]
+    },
+    "description": "Attacker-controlled request data",
+    "kind": "flow",
+    "name": "WAF logs → worker",
+    "ref": "F5"
+   },
+   {
+    "attributes": {
+     "boundaries": [
+      "TB6"
+     ]
+    },
+    "description": "Images, Terraform plans",
+    "kind": "flow",
+    "name": "GitHub Actions → AWS",
+    "ref": "F6"
+   },
+   {
+    "attributes": {
+     "boundaries": [
+      "TB8"
+     ]
+    },
+    "description": "Code, configuration",
+    "kind": "flow",
+    "name": "Developer → GitHub",
+    "ref": "F7"
+   },
+   {
+    "attributes": {
+     "boundaries": [
+      "TB3",
+      "TB4"
+     ]
+    },
+    "description": "Attacker-controlled request data (bounded, redacted)",
+    "kind": "flow",
+    "name": "API → security events → correlation → incidents",
+    "ref": "F8"
+   },
+   {
+    "attributes": {
+     "boundaries": [
+      "TB4"
+     ]
+    },
+    "description": "Synthetic requests in memory, labelled SIMULATED",
+    "kind": "flow",
+    "name": "Attack simulator → security events",
+    "ref": "F9"
+   },
+   {
+    "attributes": {
+     "boundaries": [
+      "TB4",
+      "TB8"
+     ]
+    },
+    "description": "Scan-finding exceptions exported to scanning/accepted-findings.toml and committed",
+    "kind": "flow",
+    "name": "Approved exceptions → accepted-risk register → scan gate",
+    "ref": "F10"
+   },
+   {
+    "attributes": {
+     "threats": []
+    },
+    "description": "Attacker finds the origin, sends payloads that WAF would block. Broken by ADR-0001 (no public origin) and by app-layer validation and parameterisation, which hold even without WAF.",
+    "kind": "attack_path",
+    "name": "Origin bypass → unfiltered injection",
+    "ref": "AP-1"
+   },
+   {
+    "attributes": {
+     "threats": []
+    },
+    "description": "Broken at the WAF rate rule, app lockout, MFA, short-lived tokens, and RBAC/object checks; detected by COR-001 (stuffing), COR-007 (a sign-in from the stuffing source) and token-replay incidents (Phase 7).",
+    "kind": "attack_path",
+    "name": "Credential stuffing → session theft → data access",
+    "ref": "AP-2"
+   },
+   {
+    "attributes": {
+     "threats": [
+      "T-AI-02",
+      "T-AI-05",
+      "T-AI-07",
+      "T-AI-08"
+     ]
+    },
+    "description": "Broken because the data is delimited and scored (T-AI-02), evidence must be quoted verbatim (T-AI-07), proposals can only tighten controls and need a lead's approval (T-AI-05, T-AI-08), and real WAF changes need a Terraform PR with review.",
+    "kind": "attack_path",
+    "name": "Poisoned log line → AI recommends harmful change → operator applies it",
+    "ref": "AP-3"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "Single-maintainer project: separation of duties is enforced by role checks and a database CHECK, so it needs two lead accounts, but both belong to the same person. Accepted for a portfolio.",
+    "kind": "residual_risk",
+    "name": "Single-maintainer project: separation of duties is enforced by role checks and a database CHECK, so it needs two lead accounts, but both belong to the same person",
+    "ref": "RR-1"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "The edge exists only during a deploy window: between windows nothing is served, and the local stack is bound to 127.0.0.1 and must not be exposed.",
+    "kind": "residual_risk",
+    "name": "The edge exists only during a deploy window: between windows nothing is served, and the local stack is bound to 127.0.0.1 and must not be exposed.",
+    "ref": "RR-2"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "The AWS account's guardrail policies (SCPs) are written by AWS and cannot be read or changed here. They deny IAM Access Analyzer and OIDC identity providers; anything else they deny is found when a plan is applied. Accepted: it is the price of a spend-capped, root-less account.",
+    "kind": "residual_risk",
+    "name": "The AWS account's guardrail policies (SCPs) are written by AWS and cannot be read or changed here",
+    "ref": "RR-3"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "No keyless route from GitHub Actions into the account (OIDC denied): deployments run from the owner's machine with a 12-hour aws login session. Phase 11 decides how CI deploys.",
+    "kind": "residual_risk",
+    "name": "No keyless route from GitHub Actions into the account (OIDC denied): deployments run from the owner's machine with a 12-hour aws login session",
+    "ref": "RR-4"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "One NAT for both zones in dev: a zone outage takes egress with it. Accepted for a demo.",
+    "kind": "residual_risk",
+    "name": "One NAT for both zones in dev: a zone outage takes egress with it",
+    "ref": "RR-5"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "Audit-log tail deletion by someone with table-owner rights is detectable only while anchors are being written, that is during a deploy window (hourly, S3 Object Lock, ADR-0026). Locally the verify output's head hash is the only anchor.",
+    "kind": "residual_risk",
+    "name": "Audit-log tail deletion by someone with table-owner rights is detectable only while anchors are being written, that is during a deploy window (hourly, S3 Object Lock, ADR-0026)",
+    "ref": "RR-6"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "One HS256 signing key without kid: rotation signs everyone out (ADR-0003 addendum).",
+    "kind": "residual_risk",
+    "name": "One HS256 signing key without kid: rotation signs everyone out (ADR-0003 addendum).",
+    "ref": "RR-7"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "Account recovery needs an administrator (ADR-0028): a user who forgets their password waits for one, and the temporary password is only as private as the channel it is handed over in (T-ID-12). Accepted: it expires in 72 hours and must be replaced at first sign-in.",
+    "kind": "residual_risk",
+    "name": "Account recovery needs an administrator (ADR-0028): a user who forgets their password waits for one, and the temporary password is only as private as the channel it is handed over in (T-ID-12)",
+    "ref": "RR-8"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "Deliberate lockout of a known account (T-ID-10) is now bounded per IP (20 sign-in attempts per 2 minutes) and at the edge (100 sign-in requests per 5 minutes), but a distributed attacker can still trigger the per-account lockout. WAF Bot Control ($10 a month plus requests) is not adopted. Accepted: lockout expires after 15 minutes.",
+    "kind": "residual_risk",
+    "name": "Deliberate lockout of a known account (T-ID-10) is now bounded per IP (20 sign-in attempts per 2 minutes) and at the edge (100 sign-in requests per 5 minutes), but a distributed attacker can still tri",
+    "ref": "RR-9"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "Rate-limit and metrics writes add database load per request (ADR-0017). Reviewed in Phase 12 and accepted: fine at this scale, bounded by a statement timeout, and the limiter fails closed; a cache is a later concern.",
+    "kind": "residual_risk",
+    "name": "Rate-limit and metrics writes add database load per request (ADR-0017)",
+    "ref": "RR-10"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "Rate-limit state is per database: a database outage disables sign-in entirely (fails closed).",
+    "kind": "residual_risk",
+    "name": "Rate-limit state is per database: a database outage disables sign-in entirely (fails closed).",
+    "ref": "RR-11"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "Correlation for audit-fed events (failed sign-ins, denials) runs inside the request that produced them (ADR-0018), so an attack burst adds a little latency to those requests; HTTP analysis runs after the response. Bounded by the rate limiter; reviewed in Phase 12 and accepted.",
+    "kind": "residual_risk",
+    "name": "Correlation for audit-fed events (failed sign-ins, denials) runs inside the request that produced them (ADR-0018), so an attack burst adds a little latency to those requests; HTTP analysis runs after ",
+    "ref": "RR-12"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "Security events and incidents have no retention policy. Accepted in Phase 12: the AWS environment, its database included, is destroyed after every deploy window and all data is synthetic; a long-lived deployment would need one.",
+    "kind": "residual_risk",
+    "name": "Security events and incidents have no retention policy",
+    "ref": "RR-13"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "HTTP analysis is detect-only. In AWS, WAF blocks known injection payloads at the edge; locally and between windows, parameterised queries and validation are the protection, and detection records it.",
+    "kind": "residual_risk",
+    "name": "HTTP analysis is detect-only",
+    "ref": "RR-14"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "On one machine every request comes from one address, so local detections group into a single incident. Expected; not a weakness of the deployed design.",
+    "kind": "residual_risk",
+    "name": "On one machine every request comes from one address, so local detections group into a single incident",
+    "ref": "RR-15"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "The Debian 13 base of the API image carries high OS package vulnerabilities with no fix published (44 at the end of Phase 8). They are reported on every scan and block as soon as a fix exists; most are in packages the service never executes. A minimal base image (distroless or Alpine) was considered in Phase 12 and not adopted for v1.0.0; it remains the next hardening step.",
+    "kind": "residual_risk",
+    "name": "The Debian 13 base of the API image carries high OS package vulnerabilities with no fix published (44 at the end of Phase 8)",
+    "ref": "RR-16"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "The scan gate reads a committed file (scanning/accepted-findings.toml) generated from the approved exceptions (make accepted-risks). Between a decision and the next generation the gate uses the previous file; run it after every scan-finding decision. Finding-level risk acceptances (Phase 8) and exceptions remain two records with different scopes.",
+    "kind": "residual_risk",
+    "name": "The scan gate reads a committed file (scanning/accepted-findings.toml) generated from the approved exceptions (make accepted-risks)",
+    "ref": "RR-17"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "Permanently deleting an application threat model removes its rows; the audit log keeps a summary (counts and the first 50 threats), not the whole model. Archive is offered first.",
+    "kind": "residual_risk",
+    "name": "Permanently deleting an application threat model removes its rows; the audit log keeps a summary (counts and the first 50 threats), not the whole model",
+    "ref": "RR-18"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "Prompt-risk scoring is a set of patterns: it names likely injection attempts but can be evaded. It is a signal for the reviewer, not a defence; the defences are delimiting, the verbatim evidence contract and tighten-only proposals with human approval.",
+    "kind": "residual_risk",
+    "name": "Prompt-risk scoring is a set of patterns: it names likely injection attempts but can be evaded",
+    "ref": "RR-19"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "A model can still be wrong within the contract: a correct quote with a misleading inference. Inference is labelled, the platform's own verdict is never changed, and nothing runs without a lead's approval.",
+    "kind": "residual_risk",
+    "name": "A model can still be wrong within the contract: a correct quote with a misleading inference",
+    "ref": "RR-20"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "The offline analyser is deterministic and not a model; it proves the engine, not the quality of a real model's answers. Bedrock answers vary between runs (temperature 0 narrows, not removes).",
+    "kind": "residual_risk",
+    "name": "The offline analyser is deterministic and not a model; it proves the engine, not the quality of a real model's answers",
+    "ref": "RR-21"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "Limits are per day and counted from stored analyses; a burst within the limit is allowed. Bedrock spend is also bounded by the AWS budget alert the setup asks for.",
+    "kind": "residual_risk",
+    "name": "Limits are per day and counted from stored analyses; a burst within the limit is allowed",
+    "ref": "RR-22"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "The posture score is computed on request and snapshotted once a day on the first read; with no scheduler, a day nobody opens it has no snapshot.",
+    "kind": "residual_risk",
+    "name": "The posture score is computed on request and snapshotted once a day on the first read; with no scheduler, a day nobody opens it has no snapshot.",
+    "ref": "RR-23"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "Scans are imported by an operator (make scan-import); CI results reach SentinelEdge only when someone imports the CI artifact, until a deployed API can receive them (Phase 11).",
+    "kind": "residual_risk",
+    "name": "Scans are imported by an operator (make scan-import); CI results reach SentinelEdge only when someone imports the CI artifact, until a deployed API can receive them (Phase 11).",
+    "ref": "RR-24"
+   },
+   {
+    "attributes": {
+     "heading": "5. Residual risk (after Phase 5)"
+    },
+    "description": "The live-edge ZAP scan is passive and unauthenticated (Phase 12: 63 rules passed, 0 failures, 1 low and 3 informational warnings, nothing blocking); the active, authenticated DAST runs against the local stack in CI.",
+    "kind": "residual_risk",
+    "name": "The live-edge ZAP scan is passive and unauthenticated (Phase 12: 63 rules passed, 0 failures, 1 low and 3 informational warnings, nothing blocking); the active, authenticated DAST runs against the loc",
+    "ref": "RR-25"
+   }
+  ],
+  "method": "stride",
+  "threats": [
+   {
+    "boundaries": [
+     "TB1"
+    ],
+    "controls": [
+     "C-WAF-01",
+     "C-WAF-03"
+    ],
+    "group": "TB1 — Internet → Edge",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Shield Standard and CloudFront absorb volume; WAF rate rules per IP (sign-in 100, API 2000 per 5 minutes), the app's own limiter behind them (modules/waf)",
+    "owasp": "",
+    "phases": [
+     5
+    ],
+    "ref": "T-EDGE-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P5): Shield Standard, WAF rate rules and the app limiter; verified in the deploy window (make edge-check)",
+    "stride": "D",
+    "title": "Volumetric / L7 flood"
+   },
+   {
+    "boundaries": [
+     "TB1"
+    ],
+    "controls": [
+     "C-EDGE-01",
+     "C-WEB-01"
+    ],
+    "group": "TB1 — Internet → Edge",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "TLSv1.2_2021 viewer policy, HTTP redirected (refused for the API), HSTS two years; .dev is HSTS-preloaded",
+    "owasp": "",
+    "phases": [
+     1,
+     5
+    ],
+    "ref": "T-EDGE-02",
+    "status": "mitigated",
+    "status_text": "Mitigated (P1, P5): HSTS in the app; TLSv1.2_2021 and redirects at the edge, verified in the deploy window (make edge-check)",
+    "stride": "T/I",
+    "title": "TLS downgrade or weak ciphers"
+   },
+   {
+    "boundaries": [
+     "TB1"
+    ],
+    "controls": [
+     "C-EDGE-02"
+    ],
+    "group": "TB1 — Internet → Edge",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Internal ALB with no public address; its only ingress is CloudFront's VPC-origin security group (ADR-0001, ADR-0026, ADR-0027); make edge-check proves it unreachable",
+    "owasp": "",
+    "phases": [
+     4,
+     5
+    ],
+    "ref": "T-EDGE-03",
+    "status": "mitigated",
+    "status_text": "Mitigated (P4, P5): the ALB resolves only to private addresses and is unreachable from the internet, verified in the deploy window (make edge-check)",
+    "stride": "E",
+    "title": "Origin bypass around CloudFront/WAF"
+   },
+   {
+    "boundaries": [
+     "TB1"
+    ],
+    "controls": [
+     "C-EDGE-03",
+     "C-API-07",
+     "C-WEB-01"
+    ],
+    "group": "TB1 — Internet → Edge",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "/api/* never cached at the edge (CachingDisabled), Cache-Control: no-store, Host allow-list; only hashed assets are long-cached",
+    "owasp": "",
+    "phases": [
+     1,
+     5
+    ],
+    "ref": "T-EDGE-04",
+    "status": "mitigated",
+    "status_text": "Mitigated (P1, P5): /api/* never cached, Host allow-list, hashed assets only long-cached; verified in the deploy window (make edge-check)",
+    "stride": "T",
+    "title": "Cache poisoning / cache deception"
+   },
+   {
+    "boundaries": [
+     "TB1"
+    ],
+    "controls": [
+     "C-API-07"
+    ],
+    "group": "TB1 — Internet → Edge",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "TrustedHostMiddleware, no wildcards",
+    "owasp": "",
+    "phases": [
+     1
+    ],
+    "ref": "T-EDGE-05",
+    "status": "mitigated",
+    "status_text": "Mitigated (P1)",
+    "stride": "S",
+    "title": "Host header injection"
+   },
+   {
+    "boundaries": [
+     "TB1"
+    ],
+    "controls": [
+     "C-WEB-01",
+     "C-WEB-02",
+     "C-WEB-04",
+     "C-EDGE-03",
+     "C-CICD-12"
+    ],
+    "group": "TB1 — Internet → Edge",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Security headers on every response; CloudFront's policy is identical to nginx's (test_edge_headers_match_nginx)",
+    "owasp": "",
+    "phases": [
+     1,
+     5,
+     12
+    ],
+    "ref": "T-EDGE-06",
+    "status": "mitigated",
+    "status_text": "Mitigated (P1, P5, P12): CloudFront's headers identical to nginx's, verified in the deploy window (make edge-check); a ZAP baseline of the live edge passed with nothing blocking (P12)",
+    "stride": "T",
+    "title": "Clickjacking, MIME sniffing, XSS via missing headers"
+   },
+   {
+    "boundaries": [
+     "TB1"
+    ],
+    "controls": [
+     "C-EDGE-04"
+    ],
+    "group": "TB1 — Internet → Edge",
+    "impact": 2,
+    "likelihood": 1,
+    "mitigation": "Private bucket, public access blocked; only this distribution may read it (OAC, AWS:SourceArn)",
+    "owasp": "",
+    "phases": [
+     5
+    ],
+    "ref": "T-EDGE-07",
+    "status": "mitigated",
+    "status_text": "Mitigated (P5): OAC, public access blocked; verified in the deploy window",
+    "stride": "I",
+    "title": "The SPA bucket read directly, around CloudFront and WAF"
+   },
+   {
+    "boundaries": [
+     "TB1"
+    ],
+    "controls": [
+     "C-LB-01",
+     "C-API-07"
+    ],
+    "group": "TB1 — Internet → Edge",
+    "impact": 2,
+    "likelihood": 1,
+    "mitigation": "Host forwarded to the origin: the origin certificate names only the platform, and the ALB forwards only that host (make edge-check)",
+    "owasp": "",
+    "phases": [
+     5
+    ],
+    "ref": "T-EDGE-08",
+    "status": "mitigated",
+    "status_text": "Mitigated (P5): no API under the distribution's own name, verified in the deploy window (make edge-check)",
+    "stride": "S",
+    "title": "The API reached through the distribution's own *.cloudfront.net name, outside the platform's origin and cookie scope"
+   },
+   {
+    "boundaries": [
+     "TB1"
+    ],
+    "controls": [
+     "C-EDGE-05",
+     "C-SO-02",
+     "C-AI-04"
+    ],
+    "group": "TB1 — Internet → Edge",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Stored as bounded, redacted, control-character-free evidence and rendered as text only; the AI receives it as delimited, untrusted data (ADR-0029)",
+    "owasp": "",
+    "phases": [
+     5
+    ],
+    "ref": "T-EDGE-09",
+    "status": "mitigated",
+    "status_text": "Mitigated (P5)",
+    "stride": "T/I",
+    "title": "Attacker-written text in WAF log records (paths, query strings, user agents) shown to operators or sent to the AI"
+   },
+   {
+    "boundaries": [
+     "TB1"
+    ],
+    "controls": [
+     "C-EDGE-06"
+    ],
+    "group": "TB1 — Internet → Edge",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "ACM renews automatically; the API reads both certificates on every sync and raises a certificate event 30 days before expiry, on a failed renewal or a bad status (ADR-0029)",
+    "owasp": "",
+    "phases": [
+     5
+    ],
+    "ref": "T-EDGE-10",
+    "status": "mitigated",
+    "status_text": "Mitigated (P5): both certificates read and checked in the deploy window",
+    "stride": "D",
+    "title": "An edge or origin certificate expires or fails to renew unnoticed"
+   },
+   {
+    "boundaries": [
+     "TB1"
+    ],
+    "controls": [
+     "C-EDGE-05",
+     "C-EDGE-06",
+     "C-WAF-04"
+    ],
+    "group": "TB1 — Internet → Edge",
+    "impact": 2,
+    "likelihood": 1,
+    "mitigation": "Read-only and narrow: logs:FilterLogEvents on the one WAF log group, ACM list and describe (metadata, never keys); nothing that changes WAF, logs or certificates; tested in modules/ecs",
+    "owasp": "",
+    "phases": [
+     5
+    ],
+    "ref": "T-EDGE-11",
+    "status": "mitigated",
+    "status_text": "Mitigated (P5)",
+    "stride": "E",
+    "title": "The API's new read access to AWS abused or widened"
+   },
+   {
+    "boundaries": [
+     "TB2"
+    ],
+    "controls": [
+     "C-LB-01",
+     "C-EDGE-02"
+    ],
+    "group": "TB2 — Edge → Origin",
+    "impact": 2,
+    "likelihood": 1,
+    "mitigation": "HTTPS-only listener on the ALB, TLS 1.3/1.2 with forward-secret ciphers, the ACM certificate for the platform's name (modules/alb)",
+    "owasp": "",
+    "phases": [
+     4
+    ],
+    "ref": "T-ORG-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P4): HTTPS-only internal ALB, verified in the deploy window",
+    "stride": "I",
+    "title": "Plaintext CloudFront→origin traffic"
+   },
+   {
+    "boundaries": [
+     "TB2"
+    ],
+    "controls": [
+     "C-NET-03"
+    ],
+    "group": "TB2 — Edge → Origin",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Proxy-header trust only from configured proxy networks, chain walked right to left",
+    "owasp": "",
+    "phases": [
+     4,
+     6
+    ],
+    "ref": "T-ORG-02",
+    "status": "mitigated",
+    "status_text": "Mitigated (P4, P6): proxy headers trusted only from the app subnets (ALB, CloudFront's VPC origin) and the local proxy network",
+    "stride": "S",
+    "title": "Spoofed X-Forwarded-For to evade IP controls"
+   },
+   {
+    "boundaries": [
+     "TB2"
+    ],
+    "controls": [
+     "C-LB-01"
+    ],
+    "group": "TB2 — Edge → Origin",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "ALB desync mitigation \"strictest\", drop invalid headers; other host names refused at the ALB (modules/alb)",
+    "owasp": "",
+    "phases": [
+     4
+    ],
+    "ref": "T-ORG-03",
+    "status": "mitigated",
+    "status_text": "Mitigated (P4): verified in the deploy window",
+    "stride": "T",
+    "title": "HTTP request smuggling / desync"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-ID-04",
+     "C-ID-05",
+     "C-API-03",
+     "C-SO-04",
+     "C-WAF-03"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 3,
+    "likelihood": 3,
+    "mitigation": "WAF rate rule, app limiter, lockout, MFA, detection",
+    "owasp": "API2, A07",
+    "phases": [
+     2,
+     5,
+     6,
+     7
+    ],
+    "ref": "T-ID-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2, P5, P6) and detected (P7): lockout, MFA, uniform errors, per-IP sign-in limits, the WAF sign-in rate rule; COR-001, COR-002 and COR-007 open incidents",
+    "stride": "S",
+    "title": "Credential stuffing / brute force"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-ID-09",
+     "C-WEB-02",
+     "C-WEB-03"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Memory-only token, strict CSP, React escaping, ESLint bans",
+    "owasp": "A03",
+    "phases": [
+     2
+    ],
+    "ref": "T-ID-02",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2): token in memory only, refresh cookie HttpOnly (verified in Chromium)",
+    "stride": "S",
+    "title": "Access-token theft via XSS"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-ID-03"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Rotation with family revocation (ADR-0003)",
+    "owasp": "API2",
+    "phases": [
+     2,
+     7
+    ],
+    "ref": "T-ID-03",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2): reuse revokes the session and is audited; opens a token-theft incident (P7)",
+    "stride": "S",
+    "title": "Refresh-token replay"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-ID-03",
+     "C-ID-06"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "SameSite=Strict, Origin check, custom header",
+    "owasp": "A01",
+    "phases": [
+     2
+    ],
+    "ref": "T-ID-04",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2)",
+    "stride": "T",
+    "title": "CSRF on cookie-authenticated refresh"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-ID-05"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 1,
+    "likelihood": 3,
+    "mitigation": "Generic auth errors, uniform timing",
+    "owasp": "API2",
+    "phases": [
+     2
+    ],
+    "ref": "T-ID-05",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2): identical responses, dummy hash for unknown accounts; no public reset or invitation endpoint (ADR-0028)",
+    "stride": "I",
+    "title": "Account enumeration"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-API-01"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 3,
+    "likelihood": 3,
+    "mitigation": "Service-level ownership checks, UUID IDs",
+    "owasp": "API1",
+    "phases": [
+     2,
+     7
+    ],
+    "ref": "T-API-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2, P7): user records; applications (developers see only their own, others 404 and audited); repeated denials raise COR-004",
+    "stride": "E",
+    "title": "BOLA (object-level authorization)"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-API-02"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Role dependencies on every route; route-table test",
+    "owasp": "API5",
+    "phases": [
+     2
+    ],
+    "ref": "T-API-02",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2): declared matrix + enforcement sweep",
+    "stride": "E",
+    "title": "BFLA (function-level authorization)"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-API-04",
+     "C-API-11"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "extra=\"forbid\" request models",
+    "owasp": "API3",
+    "phases": [
+     2
+    ],
+    "ref": "T-API-03",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2): all request models; tested on login and user admin",
+    "stride": "T",
+    "title": "Mass assignment"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-API-03",
+     "C-WAF-03"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 2,
+    "likelihood": 3,
+    "mitigation": "WAF rate rules, app limits, body size limit, pagination caps",
+    "owasp": "API4",
+    "phases": [
+     5,
+     6
+    ],
+    "ref": "T-API-04",
+    "status": "mitigated",
+    "status_text": "Mitigated (P5, P6): token buckets per IP and account, page caps, body limit, statement timeout; WAF rate rules at the edge",
+    "stride": "D",
+    "title": "Unrestricted resource consumption"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-API-11"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Explicit response models (ADR-0012)",
+    "owasp": "API3",
+    "phases": [
+     2
+    ],
+    "ref": "T-API-05",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2): user responses checked against an exact field allow-list",
+    "stride": "I",
+    "title": "Excessive data exposure"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-API-02"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 1,
+    "likelihood": 1,
+    "mitigation": "Moved behind authentication",
+    "owasp": "API9",
+    "phases": [
+     2
+    ],
+    "ref": "T-API-06",
+    "status": "closed",
+    "status_text": "Closed (P2)",
+    "stride": "I",
+    "title": "Unauthenticated capability endpoint discloses roadmap"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-API-04",
+     "C-CICD-07",
+     "C-SO-02",
+     "C-WAF-01"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "ORM parameterisation, validation, WAF SQLi rules, detection",
+    "owasp": "API8, A03",
+    "phases": [
+     2,
+     5,
+     7
+    ],
+    "ref": "T-API-07",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2, P5), detected (P7): ORM only, validated query params; AWS WAF's SQL injection rules block at the edge (verified); 17 detect-only HTTP rules and COR-003 behind it",
+    "stride": "T",
+    "title": "Injection (SQL, command)"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-API-12"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "No server-side fetch of user URLs; egress guard (HTTPS, allow-list, public addresses only)",
+    "owasp": "API7",
+    "phases": [
+     6
+    ],
+    "ref": "T-API-08",
+    "status": "not_exposed",
+    "status_text": "Not exposed; guard ready and tested (P6)",
+    "stride": "I",
+    "title": "SSRF via user-supplied URLs"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-API-06"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Generic envelope, no input echo, internal logging",
+    "owasp": "API8",
+    "phases": [
+     1
+    ],
+    "ref": "T-API-09",
+    "status": "mitigated",
+    "status_text": "Mitigated (P1, tested)",
+    "stride": "I",
+    "title": "Error messages leak stack traces, SQL, paths, secrets"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-LOG-01"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Correlation IDs, structured logs",
+    "owasp": "—",
+    "phases": [
+     1
+    ],
+    "ref": "T-API-10",
+    "status": "mitigated",
+    "status_text": "Mitigated (P1)",
+    "stride": "R",
+    "title": "Requests untraceable during investigation"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-LOG-02"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "JSON logging, control-char neutralisation, ID allow-list",
+    "owasp": "—",
+    "phases": [
+     1
+    ],
+    "ref": "T-API-11",
+    "status": "mitigated",
+    "status_text": "Mitigated (P1, tested)",
+    "stride": "T",
+    "title": "Log injection / forging"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-API-03"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Only the first denial in a run is audited; later ones are counted",
+    "owasp": "API4",
+    "phases": [
+     6
+    ],
+    "ref": "T-API-13",
+    "status": "mitigated",
+    "status_text": "Mitigated (P6, tested)",
+    "stride": "D",
+    "title": "Flood of throttled requests fills the audit log"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-API-08",
+     "C-API-09",
+     "C-API-10"
+    ],
+    "group": "TB3 — Browser session → API",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Docs disabled in deployed envs; inventory from route table",
+    "owasp": "API9",
+    "phases": [
+     1,
+     6
+    ],
+    "ref": "T-API-12",
+    "status": "mitigated",
+    "status_text": "Mitigated (P1, P6): registry must equal the route table; unknown-path probes counted",
+    "stride": "I",
+    "title": "Improper inventory: undocumented or debug endpoints"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-ID-09"
+    ],
+    "group": "Identity threats added in Phase 2",
+    "impact": 1,
+    "likelihood": 2,
+    "mitigation": "Web Locks serialize refresh across tabs",
+    "owasp": "",
+    "phases": [
+     2
+    ],
+    "ref": "T-ID-06",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2)",
+    "stride": "D",
+    "title": "Two browser tabs refresh at once, tripping reuse detection (self-inflicted logout)"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-ID-04"
+    ],
+    "group": "Identity threats added in Phase 2",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Last accepted step stored; strictly increasing",
+    "owasp": "",
+    "phases": [
+     2
+    ],
+    "ref": "T-ID-07",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2)",
+    "stride": "S",
+    "title": "TOTP code replayed within its validity window"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-ID-04"
+    ],
+    "group": "Identity threats added in Phase 2",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "TOTP secrets Fernet-encrypted with a key outside the DB; recovery codes hashed",
+    "owasp": "",
+    "phases": [
+     2
+    ],
+    "ref": "T-ID-08",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2)",
+    "stride": "I",
+    "title": "Database dump yields working second factors"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-ID-08",
+     "C-ID-07"
+    ],
+    "group": "Identity threats added in Phase 2",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "No defaults: create-admin one-time password; administrators issue generated temporary passwords, never choose them",
+    "owasp": "",
+    "phases": [
+     2,
+     5
+    ],
+    "ref": "T-ID-09",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2, P5)",
+    "stride": "E",
+    "title": "Default or shared bootstrap credentials"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-ID-05",
+     "C-API-03"
+    ],
+    "group": "Identity threats added in Phase 2",
+    "impact": 1,
+    "likelihood": 2,
+    "mitigation": "Lockout is temporary; WAF/IP limits will throttle the attacker",
+    "owasp": "",
+    "phases": [
+     5,
+     6
+    ],
+    "ref": "T-ID-10",
+    "status": "accepted",
+    "status_text": "Accepted: per-IP sign-in limits (P6) and the WAF sign-in rate rule (P5) bound it; a distributed attacker can still trigger the 15-minute lockout. WAF Bot Control not adopted (cost, ADR-0027)",
+    "stride": "D",
+    "title": "Attacker locks out a known account by failing logins"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-ID-07"
+    ],
+    "group": "Identity threats added in Phase 2",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "No email path at all: accounts and forgotten passwords go through an administrator, who must be contacted (ADR-0028)",
+    "owasp": "",
+    "phases": [
+     5
+    ],
+    "ref": "T-ID-11",
+    "status": "mitigated",
+    "status_text": "Mitigated (P5)",
+    "stride": "S",
+    "title": "Account recovery hijacked: a reset or invitation link read from a compromised mailbox, or a self-service reset abused"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-ID-07",
+     "C-ID-08"
+    ],
+    "group": "Identity threats added in Phase 2",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Generated, shown once and never stored in plain text, logged or audited; expires after 72 hours; replaced at first sign-in; MFA still required for privileged roles",
+    "owasp": "",
+    "phases": [
+     5
+    ],
+    "ref": "T-ID-12",
+    "status": "mitigated",
+    "status_text": "Mitigated (P5); the hand-over channel is the owner's choice (residual risk)",
+    "stride": "I",
+    "title": "A temporary password seen or kept while it is handed over"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-API-04"
+    ],
+    "group": "Identity threats added in Phase 2",
+    "impact": 1,
+    "likelihood": 2,
+    "mitigation": "ASCII-only [0-9]; regression test",
+    "owasp": "",
+    "phases": [
+     2
+    ],
+    "ref": "T-INP-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2) — found by the test suite",
+    "stride": "D",
+    "title": "Non-ASCII digits pass \\d validation and crash a comparison (500)"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-API-02"
+    ],
+    "group": "Identity threats added in Phase 2",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Enum-typed column; == comparisons; authorization sweep",
+    "owasp": "",
+    "phases": [
+     2
+    ],
+    "ref": "T-AZ-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2) — found by the test suite",
+    "stride": "E",
+    "title": "Role compared by identity (is) against a string from the DB, silently failing open or closed"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-SO-01",
+     "C-SO-06"
+    ],
+    "group": "Security operations threats added in Phase 7",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Events append-only for the app role; incident_id write-once (trigger); timeline append-only with each entry's SHA-256 in the audit chain, verified on every read; incidents never deleted (ADR-0018)",
+    "owasp": "",
+    "phases": [
+     7
+    ],
+    "ref": "T-SO-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P7, tested)",
+    "stride": "T/R",
+    "title": "Incident evidence or timeline altered to hide an intrusion or a mishandled response"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-SO-04",
+     "C-SO-08",
+     "C-GOV-01"
+    ],
+    "group": "Security operations threats added in Phase 7",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Provenance on every record; correlation partitioned by provenance; live and simulated views never combined; simulated banner (ADR-0009, ADR-0019)",
+    "owasp": "",
+    "phases": [
+     7
+    ],
+    "ref": "T-SO-02",
+    "status": "mitigated",
+    "status_text": "Mitigated (P7, tested)",
+    "stride": "T",
+    "title": "Simulated activity mixed into real detections, incidents or dashboards"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-SO-02",
+     "C-API-03"
+    ],
+    "group": "Security operations threats added in Phase 7",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Events only from security signals, not every request; HTTP-analysis recording throttled to 30 events a minute per source; a detection at most once per rule, key and window; bounded evidence; one open incident per source; rate limits",
+    "owasp": "",
+    "phases": [
+     7,
+     12
+    ],
+    "ref": "T-SO-03",
+    "status": "mitigated",
+    "status_text": "Mitigated (P7); retention policy P12",
+    "stride": "D",
+    "title": "Attacker floods security events to bury real detections or load the database"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-SO-03"
+    ],
+    "group": "Security operations threats added in Phase 7",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Linear-time patterns, bounded input sizes, adversarial timing test",
+    "owasp": "",
+    "phases": [
+     7
+    ],
+    "ref": "T-SO-04",
+    "status": "mitigated",
+    "status_text": "Mitigated (P7, tested)",
+    "stride": "D",
+    "title": "ReDoS: crafted input makes HTTP analysis patterns backtrack"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-SO-09",
+     "C-WEB-02"
+    ],
+    "group": "Security operations threats added in Phase 7",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Evidence rendered as text only, strict CSP (no inline script or style), test with a <script> snippet",
+    "owasp": "",
+    "phases": [
+     7
+    ],
+    "ref": "T-SO-05",
+    "status": "mitigated",
+    "status_text": "Mitigated (P7, tested)",
+    "stride": "T",
+    "title": "Stored XSS: attack payloads in evidence rendered as markup in the dashboard"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-SO-05",
+     "C-API-02"
+    ],
+    "group": "Security operations threats added in Phase 7",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Workflow and role rules enforced on the server; UI renders available_moves and permissions only; authorization matrix tests",
+    "owasp": "",
+    "phases": [
+     7
+    ],
+    "ref": "T-SO-06",
+    "status": "mitigated",
+    "status_text": "Mitigated (P7, tested)",
+    "stride": "E",
+    "title": "Analyst bypasses the incident workflow (closes, reopens, reassigns beyond their role)"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-SO-07"
+    ],
+    "group": "Security operations threats added in Phase 7",
+    "impact": 1,
+    "likelihood": 2,
+    "mitigation": "Optimistic concurrency (version); stale writes get 409 and a reload prompt",
+    "owasp": "",
+    "phases": [
+     7
+    ],
+    "ref": "T-SO-07",
+    "status": "mitigated",
+    "status_text": "Mitigated (P7, tested)",
+    "stride": "T",
+    "title": "Lost update: two responders overwrite each other's changes"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-SO-08"
+    ],
+    "group": "Security operations threats added in Phase 7",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "No network I/O and no target input; RFC 5737 addresses and .example names; leads only; every run audited and rate limited (ADR-0019)",
+    "owasp": "",
+    "phases": [
+     7
+    ],
+    "ref": "T-SO-08",
+    "status": "mitigated",
+    "status_text": "Mitigated (P7, tested)",
+    "stride": "E",
+    "title": "Attack simulator abused to attack another system"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-SO-02",
+     "C-LOG-02"
+    ],
+    "group": "Security operations threats added in Phase 7",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Snippets from sensitive fields replaced with [REDACTED]; bounded snippets; incident free text excluded from inspection",
+    "owasp": "",
+    "phases": [
+     7
+    ],
+    "ref": "T-SO-09",
+    "status": "mitigated",
+    "status_text": "Mitigated (P7, tested)",
+    "stride": "I",
+    "title": "Passwords, tokens or codes captured in event evidence"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-VM-04",
+     "C-SO-09"
+    ],
+    "group": "Application security threats added in Phase 8",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Every imported string bounded and control characters replaced; rendered as text only; links only for https: references",
+    "owasp": "",
+    "phases": [
+     8
+    ],
+    "ref": "T-VM-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P8, tested)",
+    "stride": "T",
+    "title": "Scanner output (package metadata, rule messages, URLs) carries markup or terminal escapes into the UI or logs"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-VM-03"
+    ],
+    "group": "Application security threats added in Phase 8",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Leads only; justification, compensating control and expiry within the severity limit; decision immutable (column grants); one in force per finding; expiry reopens the finding; audited",
+    "owasp": "",
+    "phases": [
+     8
+    ],
+    "ref": "T-VM-02",
+    "status": "mitigated",
+    "status_text": "Mitigated (P8, tested)",
+    "stride": "R",
+    "title": "A risk acceptance used to silence a finding indefinitely, or rewritten after approval"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-VM-01"
+    ],
+    "group": "Application security threats added in Phase 8",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "\"Fixed\" only from a scan that ran every report able to produce the finding; no API move to fixed; a returning finding reopens",
+    "owasp": "",
+    "phases": [
+     8
+    ],
+    "ref": "T-VM-03",
+    "status": "mitigated",
+    "status_text": "Mitigated (P8, tested)",
+    "stride": "T",
+    "title": "A finding marked fixed without a fix (by hand, or by a partial scan)"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-CICD-08"
+    ],
+    "group": "Application security threats added in Phase 8",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Gate fails closed: every expected report required (--expect), unreadable reports and an empty scan exit 2",
+    "owasp": "",
+    "phases": [
+     8
+    ],
+    "ref": "T-VM-04",
+    "status": "mitigated",
+    "status_text": "Mitigated (P8, tested)",
+    "stride": "E",
+    "title": "The scan gate passes because a scanner crashed or wrote nothing"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-CICD-09"
+    ],
+    "group": "Application security threats added in Phase 8",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "Images pinned by tag and digest; run as the calling user, repository read-only, no Docker socket; Checkov offline, Semgrep metrics off",
+    "owasp": "",
+    "phases": [
+     8
+    ],
+    "ref": "T-VM-05",
+    "status": "mitigated",
+    "status_text": "Mitigated (P8)",
+    "stride": "T",
+    "title": "A compromised or swapped scanner image"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-CICD-11"
+    ],
+    "group": "Application security threats added in Phase 8",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Scanner account is a VIEWER without a usable password; one 60-minute session per scan, revoked at the end; logout excluded from the target document; local stack only",
+    "owasp": "",
+    "phases": [
+     8
+    ],
+    "ref": "T-VM-06",
+    "status": "mitigated",
+    "status_text": "Mitigated (P8, tested)",
+    "stride": "T",
+    "title": "Authenticated DAST changes or destroys platform data"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-API-01"
+    ],
+    "group": "Application security threats added in Phase 8",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Object-level filter on findings, scans and SBOMs; other IDs 404 and audited",
+    "owasp": "",
+    "phases": [
+     8
+    ],
+    "ref": "T-VM-07",
+    "status": "mitigated",
+    "status_text": "Mitigated (P8, tested)",
+    "stride": "I",
+    "title": "Developers read other teams' findings (a map of their weaknesses)"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-VM-04",
+     "C-VM-05"
+    ],
+    "group": "Application security threats added in Phase 8",
+    "impact": 2,
+    "likelihood": 1,
+    "mitigation": "64 MB stdin cap, 20,000 findings and components per import, at most 50 events per import, CLI-only (no upload endpoint)",
+    "owasp": "",
+    "phases": [
+     8
+    ],
+    "ref": "T-VM-08",
+    "status": "mitigated",
+    "status_text": "Mitigated (P8)",
+    "stride": "D",
+    "title": "A large or hostile import exhausts the API or floods the event store"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-GOV-03",
+     "C-GOV-04"
+    ],
+    "group": "Governance threats added in Phase 10",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Separation of duties in the service (409 separation_of_duties) and a database CHECK; a second lead account is required (ADR-0023)",
+    "owasp": "",
+    "phases": [
+     10
+    ],
+    "ref": "T-GOV-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P10, tested)",
+    "stride": "E/R",
+    "title": "Whoever requests an exception or a change approves it themselves"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-GOV-08",
+     "C-AUD-01"
+    ],
+    "group": "Governance threats added in Phase 10",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Triggers make decisions final; the app role cannot delete governance records; history read from the hash-chained audit log",
+    "owasp": "",
+    "phases": [
+     10
+    ],
+    "ref": "T-GOV-02",
+    "status": "mitigated",
+    "status_text": "Mitigated (P10, tested)",
+    "stride": "T/R",
+    "title": "A decision rewritten after the fact, or a rejected or cancelled request revived"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-GOV-04",
+     "C-GOV-09"
+    ],
+    "group": "Governance threats added in Phase 10",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Expiry within the risk's limit; expiry on the date without a scheduler; the gate's register generated from approved exceptions, so an expired one stops covering its finding",
+    "owasp": "",
+    "phases": [
+     10
+    ],
+    "ref": "T-GOV-03",
+    "status": "mitigated",
+    "status_text": "Mitigated (P10, tested)",
+    "stride": "R",
+    "title": "An accepted risk outlives its justification"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-GOV-06",
+     "C-GOV-01"
+    ],
+    "group": "Governance threats added in Phase 10",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Catalogue generated from the documents and checked by a test; cited tests and targets must exist; SentinelEdge's model read-only in the app",
+    "owasp": "",
+    "phases": [
+     10
+    ],
+    "ref": "T-GOV-04",
+    "status": "mitigated",
+    "status_text": "Mitigated (P10, tested)",
+    "stride": "T",
+    "title": "The threat model or control catalogue in the application drifts from the reviewed documents, or cites evidence that does not exist"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-GOV-10"
+    ],
+    "group": "Governance threats added in Phase 10",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Coverage from implemented controls only; every deduction names its records; the method is returned with the score; planned categories score 0",
+    "owasp": "",
+    "phases": [
+     10
+    ],
+    "ref": "T-GOV-05",
+    "status": "mitigated",
+    "status_text": "Mitigated (P10, tested)",
+    "stride": "T",
+    "title": "A posture score that cannot be explained, or counts planned controls as built, misleads decisions"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-API-01"
+    ],
+    "group": "Governance threats added in Phase 10",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Object-level filter on models, exceptions and change requests; other IDs 404 and audited",
+    "owasp": "",
+    "phases": [
+     10
+    ],
+    "ref": "T-GOV-06",
+    "status": "mitigated",
+    "status_text": "Mitigated (P10, tested)",
+    "stride": "I",
+    "title": "Developers read other teams' threat models and exceptions"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-GOV-07",
+     "C-API-02"
+    ],
+    "group": "Governance threats added in Phase 10",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Archive offered first (leads, developers on their own applications); permanent deletion leads only, audited with a summary of the model and its threats; SentinelEdge's own model cannot be removed",
+    "owasp": "",
+    "phases": [
+     10
+    ],
+    "ref": "T-GOV-07",
+    "status": "mitigated",
+    "status_text": "Mitigated (P10, tested)",
+    "stride": "T/R",
+    "title": "A threat model deleted to hide known threats, or by a role that should not"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-GOV-03",
+     "C-WAF-04"
+    ],
+    "group": "Governance threats added in Phase 10",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "A waf_rule change drives only the simulated WAF; real rules change through reviewed Terraform with read-only app access (ADR-0008)",
+    "owasp": "",
+    "phases": [
+     5,
+     10
+    ],
+    "ref": "T-GOV-08",
+    "status": "mitigated",
+    "status_text": "Mitigated (P5, P10): the simulated WAF changes simulations only; the real one only through reviewed Terraform",
+    "stride": "E",
+    "title": "A change request used to change the real WAF outside Terraform"
+   },
+   {
+    "boundaries": [
+     "TB3"
+    ],
+    "controls": [
+     "C-SO-09",
+     "C-WEB-02"
+    ],
+    "group": "Governance threats added in Phase 10",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Everything people typed rendered as text only, under the strict CSP",
+    "owasp": "",
+    "phases": [
+     10
+    ],
+    "ref": "T-GOV-09",
+    "status": "mitigated",
+    "status_text": "Mitigated (P10, tested)",
+    "stride": "T",
+    "title": "Stored XSS through threat, exception or change text"
+   },
+   {
+    "boundaries": [
+     "TB4"
+    ],
+    "controls": [
+     "C-NET-00",
+     "C-NET-01",
+     "C-NET-02"
+    ],
+    "group": "TB4 — API → Database",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "Isolated subnets, publicly_accessible=false, SG, Checkov",
+    "owasp": "",
+    "phases": [
+     1,
+     3,
+     4
+    ],
+    "ref": "T-DB-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P1, P3, P4): RDS in isolated subnets, not publicly accessible, verified in the deploy window",
+    "stride": "I",
+    "title": "Database exposed to the internet"
+   },
+   {
+    "boundaries": [
+     "TB4"
+    ],
+    "controls": [
+     "C-SEC-03"
+    ],
+    "group": "TB4 — API → Database",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Per-container secrets; Secrets Manager with rotation in AWS",
+    "owasp": "",
+    "phases": [
+     2,
+     4
+    ],
+    "ref": "T-DB-02",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2, P4): Secrets Manager, one execution role per task reading only its own secrets",
+    "stride": "I",
+    "title": "Credential theft"
+   },
+   {
+    "boundaries": [
+     "TB4"
+    ],
+    "controls": [
+     "C-DB-01"
+    ],
+    "group": "TB4 — API → Database",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Separate migration and runtime roles (ADR-0015)",
+    "owasp": "",
+    "phases": [
+     2
+    ],
+    "ref": "T-DB-03",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2): privilege-matrix test",
+    "stride": "E",
+    "title": "Over-privileged app DB role"
+   },
+   {
+    "boundaries": [
+     "TB4"
+    ],
+    "controls": [
+     "C-DB-02",
+     "C-DB-03"
+    ],
+    "group": "TB4 — API → Database",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "KMS, rds.force_ssl, TLS 1.2 minimum; the app verifies the server certificate and host name against Amazon's CA bundle (verify-full)",
+    "owasp": "",
+    "phases": [
+     4
+    ],
+    "ref": "T-DB-04",
+    "status": "mitigated",
+    "status_text": "Mitigated (P4): verified in the deploy window",
+    "stride": "I",
+    "title": "Unencrypted data at rest or in transit"
+   },
+   {
+    "boundaries": [
+     "TB5"
+    ],
+    "controls": [
+     "C-AI-01"
+    ],
+    "group": "TB5 — API → AI provider (and attacker data into the AI)",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Only an allow-list of record fields reaches the model (no free-text prompt); prompt-risk scoring; delimiting",
+    "owasp": "",
+    "phases": [
+     9
+    ],
+    "ref": "T-AI-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P9, tested): there is no prompt box; analysts choose a record, not the words",
+    "stride": "LLM01",
+    "title": "Direct prompt injection by an analyst"
+   },
+   {
+    "boundaries": [
+     "TB5"
+    ],
+    "controls": [
+     "C-AI-01",
+     "C-AI-02",
+     "C-AI-05"
+    ],
+    "group": "TB5 — API → AI provider (and attacker data into the AI)",
+    "impact": 2,
+    "likelihood": 3,
+    "mitigation": "Data delimited under a per-call nonce; signals scored and shown; verbatim-evidence contract; tighten-only proposals that a lead approves (ADR-0007, ADR-0024)",
+    "owasp": "",
+    "phases": [
+     9
+    ],
+    "ref": "T-AI-02",
+    "status": "mitigated",
+    "status_text": "Mitigated (P9, tested): a fully obedient model can only produce a rejected answer or a reviewable proposal",
+    "stride": "LLM01",
+    "title": "Indirect injection via request content, user agents, log lines or finding text"
+   },
+   {
+    "boundaries": [
+     "TB5"
+    ],
+    "controls": [
+     "C-AI-03",
+     "C-WEB-02"
+    ],
+    "group": "TB5 — API → AI provider (and attacker data into the AI)",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Rendered as text only under the strict CSP; never executed or used in queries; responses validated by the SPA",
+    "owasp": "",
+    "phases": [
+     9
+    ],
+    "ref": "T-AI-03",
+    "status": "mitigated",
+    "status_text": "Mitigated (P9, tested)",
+    "stride": "LLM05",
+    "title": "Insecure output handling (XSS through AI text or quoted payloads)"
+   },
+   {
+    "boundaries": [
+     "TB5"
+    ],
+    "controls": [
+     "C-AI-04"
+    ],
+    "group": "TB5 — API → AI provider (and attacker data into the AI)",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Allow-listed, bounded fields; addresses and e-mails pseudonymised; redacted evidence; Bedrock does not train on inputs",
+    "owasp": "",
+    "phases": [
+     9
+    ],
+    "ref": "T-AI-04",
+    "status": "mitigated",
+    "status_text": "Mitigated (P9, tested)",
+    "stride": "LLM02",
+    "title": "Sensitive data sent to or leaked by the model"
+   },
+   {
+    "boundaries": [
+     "TB5"
+    ],
+    "controls": [
+     "C-AI-05"
+    ],
+    "group": "TB5 — API → AI provider (and attacker data into the AI)",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "No tools; three proposal types, tighten-only; a lead approves and the action runs as that person; decisions final",
+    "owasp": "",
+    "phases": [
+     9
+    ],
+    "ref": "T-AI-05",
+    "status": "mitigated",
+    "status_text": "Mitigated (P9, tested)",
+    "stride": "LLM06",
+    "title": "Excessive agency: AI performs or triggers a destructive action"
+   },
+   {
+    "boundaries": [
+     "TB5"
+    ],
+    "controls": [
+     "C-AI-06"
+    ],
+    "group": "TB5 — API → AI provider (and attacker data into the AI)",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Limits checked before any call (per user per day, platform tokens per day, tokens per answer); viewers cannot run analyses; every call audited",
+    "owasp": "",
+    "phases": [
+     9
+    ],
+    "ref": "T-AI-06",
+    "status": "mitigated",
+    "status_text": "Mitigated (P9, tested)",
+    "stride": "LLM10",
+    "title": "Unbounded consumption (cost)"
+   },
+   {
+    "boundaries": [
+     "TB5"
+    ],
+    "controls": [
+     "C-AI-02"
+    ],
+    "group": "TB5 — API → AI provider (and attacker data into the AI)",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Every observed-evidence item must be a verbatim quote of a field that was sent; inference is labelled as such; disagreements with the platform shown, never acted on",
+    "owasp": "",
+    "phases": [
+     9
+    ],
+    "ref": "T-AI-07",
+    "status": "mitigated",
+    "status_text": "Mitigated (P9, tested)",
+    "stride": "LLM09",
+    "title": "Fabricated evidence: the model presents an invention as an observed fact"
+   },
+   {
+    "boundaries": [
+     "TB5"
+    ],
+    "controls": [
+     "C-AI-05",
+     "C-GOV-03"
+    ],
+    "group": "TB5 — API → AI provider (and attacker data into the AI)",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "The contract allows only opening an incident, adding a threat, or a WAF rule to block; a change request still needs a second lead",
+    "owasp": "",
+    "phases": [
+     9
+    ],
+    "ref": "T-AI-08",
+    "status": "mitigated",
+    "status_text": "Mitigated (P9, tested)",
+    "stride": "E",
+    "title": "A proposal used to weaken a control (a WAF rule to count, an incident closed)"
+   },
+   {
+    "boundaries": [
+     "TB5"
+    ],
+    "controls": [
+     "C-AI-07",
+     "C-SEC-01"
+    ],
+    "group": "TB5 — API → AI provider (and attacker data into the AI)",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "One permission on one model; short-lived session credentials in a git-ignored, mode-600 file; task role when deployed; AWS error text kept out of responses",
+    "owasp": "",
+    "phases": [
+     9
+    ],
+    "ref": "T-AI-09",
+    "status": "mitigated",
+    "status_text": "Mitigated (P9)",
+    "stride": "I",
+    "title": "AWS credentials for Bedrock leak from the developer machine or container"
+   },
+   {
+    "boundaries": [
+     "TB5"
+    ],
+    "controls": [
+     "C-AI-05",
+     "C-AUD-01"
+    ],
+    "group": "TB5 — API → AI provider (and attacker data into the AI)",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "Analyses insert-only for the app role; proposals final once decided (trigger); every call and decision in the hash-chained audit log with the prompt's SHA-256",
+    "owasp": "",
+    "phases": [
+     9
+    ],
+    "ref": "T-AI-10",
+    "status": "mitigated",
+    "status_text": "Mitigated (P9, tested)",
+    "stride": "T/R",
+    "title": "An analysis or decision rewritten to hide a manipulated answer"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-IAM-02"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "No AWS credential exists in CI or anywhere else: GitHub OIDC is denied by the account's SCPs, so CI runs only credential-free checks and deployment is a gated command on the owner's machine (ADR-0030)",
+    "owasp": "",
+    "phases": [
+     11
+    ],
+    "ref": "T-CICD-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P11): no key exists; deploy requires main and every CI check green",
+    "stride": "E",
+    "title": "Stolen long-lived cloud keys from CI"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-CICD-03"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "SHA-pinned actions, read-only token, Dependabot",
+    "owasp": "",
+    "phases": [
+     1
+    ],
+    "ref": "T-CICD-02",
+    "status": "mitigated",
+    "status_text": "Mitigated (P1)",
+    "stride": "T",
+    "title": "Malicious or hijacked third-party action"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-CICD-02",
+     "C-CICD-06",
+     "C-CICD-10"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Hash-pinned Python deps, lockfile npm, pip-audit, npm audit, --ignore-scripts; Trivy (lock files and images), Syft SBOMs per scan, OS fixes applied at image build, digest-pinned base images",
+    "owasp": "",
+    "phases": [
+     1,
+     8
+    ],
+    "ref": "T-SC-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P1, P8)",
+    "stride": "T",
+    "title": "Vulnerable or malicious dependency"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-SEC-01",
+     "C-SEC-02"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Gitleaks pre-commit + CI (full history), .gitignore",
+    "owasp": "",
+    "phases": [
+     1
+    ],
+    "ref": "T-SEC-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P1)",
+    "stride": "I",
+    "title": "Secret committed to git"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-SEC-04"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "In a deployed environment create-admin writes it to one Secrets Manager secret and refuses to print it; the task's role can write that secret but not read it",
+    "owasp": "",
+    "phases": [
+     5
+    ],
+    "ref": "T-SEC-03",
+    "status": "mitigated",
+    "status_text": "Mitigated (P5): the administrator's one-time password read once from Secrets Manager in the deploy window, never in a log",
+    "stride": "I",
+    "title": "A new administrator's one-time password left in a task's log (kept a year)"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-SEC-04"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "The RDS master password generated and held by RDS; application secrets generated during apply as ephemeral values and written through write-only arguments, never stored in state (ADR-0026)",
+    "owasp": "",
+    "phases": [
+     4
+    ],
+    "ref": "T-SEC-02",
+    "status": "mitigated",
+    "status_text": "Mitigated (P4): no secret value in any plan or state of the deploy window",
+    "stride": "I",
+    "title": "Secrets readable from Terraform plans, state or logs (anyone with the state bucket or a CI log gets the database passwords and signing keys)"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-IAC-01"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "Per-stack roots and state keys, allowed_account_ids (ADR-0014)",
+    "owasp": "",
+    "phases": [
+     3
+    ],
+    "ref": "T-IAC-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P3)",
+    "stride": "T",
+    "title": "Dev change applied to production"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-IAC-02"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "Encrypted, private, versioned state bucket",
+    "owasp": "",
+    "phases": [
+     3
+    ],
+    "ref": "T-IAC-02",
+    "status": "mitigated",
+    "status_text": "Mitigated (P3)",
+    "stride": "I",
+    "title": "Terraform state disclosure"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-IAC-03",
+     "C-IAC-01"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "Saved-plan-only apply, identity and account guard, root refused",
+    "owasp": "",
+    "phases": [
+     3
+    ],
+    "ref": "T-IAC-03",
+    "status": "mitigated",
+    "status_text": "Mitigated (P3)",
+    "stride": "T",
+    "title": "An unreviewed or stale plan applied, or a plan applied to the wrong account or as root"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-IAC-04"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Checkov in the scan gate, TFLint, module tests with a mocked provider",
+    "owasp": "",
+    "phases": [
+     3
+    ],
+    "ref": "T-IAC-04",
+    "status": "mitigated",
+    "status_text": "Mitigated (P3)",
+    "stride": "T",
+    "title": "Insecure infrastructure merged unnoticed (public bucket, open group, unencrypted volume, egress from the data tier)"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-AWS-01"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "Account-wide S3 public-access block, per-bucket blocks, TLS-only policies",
+    "owasp": "",
+    "phases": [
+     3
+    ],
+    "ref": "T-AWS-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P3)",
+    "stride": "I",
+    "title": "A bucket made public by mistake"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-LOG-04",
+     "C-MON-02"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "Multi-region trail, digest validation, KMS, versioned bucket; alarm on any trail change",
+    "owasp": "",
+    "phases": [
+     3
+    ],
+    "ref": "T-AWS-02",
+    "status": "mitigated",
+    "status_text": "Mitigated (P3)",
+    "stride": "R",
+    "title": "Account activity hidden: the trail stopped, changed or its logs altered"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-IAM-01",
+     "C-MON-02",
+     "C-AI-07"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "No root (Builder ID); tf.sh refuses root; root-use alarm; the local API gets a one-model role, never the signed-in session",
+    "owasp": "",
+    "phases": [
+     3
+    ],
+    "ref": "T-AWS-03",
+    "status": "mitigated",
+    "status_text": "Mitigated (P3)",
+    "stride": "E",
+    "title": "The root user or a full-access session used where less would do, including a session copied into a container"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-COST-01",
+     "C-AI-06"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 2,
+    "likelihood": 2,
+    "mitigation": "Credit ceiling (Free plan), budget alerts, nothing hourly at rest, one deploy window then destroy; AI quotas (C-AI-06)",
+    "owasp": "",
+    "phases": [
+     3
+    ],
+    "ref": "T-COST-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P3)",
+    "stride": "D",
+    "title": "Runaway spend (\"denial of wallet\"): a forgotten NAT, ALB or database, or abuse of a paid API"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-DNS-01",
+     "C-DNS-02"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "CAA allows only Amazon and no wildcards; exact-name certificates; a domain held by the owner; the zone is prevent_destroy and the teardown removes the delegation first",
+    "owasp": "",
+    "phases": [
+     3,
+     5
+    ],
+    "ref": "T-DNS-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P3, P5): CAA and records as code; every query logged (P5)",
+    "stride": "S",
+    "title": "A certificate issued for the platform's name by someone else, or the name taken over (including through a delegation left pointing at a deleted Route 53 zone)"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-WAF-04",
+     "C-GOV-02",
+     "C-GOV-03"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Terraform-only changes from reviewed plans, PR approval; rule tests in modules/waf",
+    "owasp": "",
+    "phases": [
+     5
+    ],
+    "ref": "T-WAF-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P5): Terraform-only, from reviewed plans; verified in the deploy window",
+    "stride": "T",
+    "title": "WAF rule disabled without review"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-WAF-04",
+     "C-IAM-01"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "The API's task role has no WAF permissions at all (ADR-0008, ADR-0026)",
+    "owasp": "",
+    "phases": [
+     5
+    ],
+    "ref": "T-WAF-02",
+    "status": "mitigated",
+    "status_text": "Mitigated (P5): the task role reads the WAF log and nothing else of WAF (ADR-0029)",
+    "stride": "E",
+    "title": "Compromised app used to weaken WAF"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-AUD-01",
+     "C-AUD-02",
+     "C-AUD-03"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 2,
+    "mitigation": "Hash chain, INSERT-only grants, triggers, Object Lock (ADR-0005)",
+    "owasp": "",
+    "phases": [
+     2,
+     4
+    ],
+    "ref": "T-AUD-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P2, P4): hash chain, plus hourly anchors of its head in S3 Object Lock; audit-anchor check verified in the deploy window",
+    "stride": "R",
+    "title": "Audit records altered or deleted"
+   },
+   {
+    "boundaries": [
+     "TB6",
+     "TB7",
+     "TB8"
+    ],
+    "controls": [
+     "C-CNT-01"
+    ],
+    "group": "TB6 — CI/CD → AWS, TB7 — Operators, TB8 — Developer → repo",
+    "impact": 3,
+    "likelihood": 1,
+    "mitigation": "Non-root, read-only FS, cap_drop: ALL, no-new-privileges",
+    "owasp": "",
+    "phases": [
+     1
+    ],
+    "ref": "T-CNT-01",
+    "status": "mitigated",
+    "status_text": "Mitigated (P1, local)",
+    "stride": "E",
+    "title": "Container breakout / privilege escalation"
+   }
+  ],
+  "version": "0.15"
+ },
+ "requirements": [
+  {
+   "control_text": "AWS WAF SQLi rules + validation + parameterised queries + detection",
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_sql_injection_in_a_query_parameter_is_recorded"
+    },
+    {
+     "kind": "command",
+     "ref": "make smoke"
+    }
+   ],
+   "evidence_text": "Query-param validation tests; test_sql_injection_in_a_query_parameter_is_recorded; make smoke; WAF logs (P5)",
+   "implementation": "waf module; Pydantic schemas; SQLAlchemy ORM only; HTTP analysis and COR-003",
+   "phase_text": "P2 (app), P7 (detection), P5",
+   "ref": "REQ-01",
+   "threats": [
+    "T-API-07"
+   ],
+   "title": "SQL injection"
+  },
+  {
+   "control_text": "React escaping + strict CSP + lint bans + Semgrep rules + WAF XSS rules",
+   "evidence": [],
+   "evidence_text": "Lint in CI; header tests; ZAP active XSS rules passed (SCAN-0003)",
+   "implementation": "security-headers.conf; eslint.config.js; scanning/semgrep/frontend.yml; WAF",
+   "phase_text": "P1, P8, P5",
+   "ref": "REQ-02",
+   "threats": [
+    "T-ID-02",
+    "T-EDGE-06"
+   ],
+   "title": "XSS"
+  },
+  {
+   "control_text": "WAF rate rule + app limiter + lockout + MFA + detection",
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_account_locks_after_repeated_failures"
+    },
+    {
+     "kind": "test",
+     "ref": "test_login_is_limited_per_ip_with_retry_after"
+    },
+    {
+     "kind": "test",
+     "ref": "test_credential_stuffing_fires_at_threshold_and_not_before"
+    }
+   ],
+   "evidence_text": "test_account_locks_after_repeated_failures, test_login_is_limited_per_ip_with_retry_after, test_credential_stuffing_fires_at_threshold_and_not_before; WAF match counts (P5)",
+   "implementation": "WAF module; auth service; api_policy.LOGIN; COR-001, COR-007",
+   "phase_text": "P2, P6, P7, P5",
+   "ref": "REQ-03",
+   "threats": [
+    "T-ID-01"
+   ],
+   "title": "Credential stuffing"
+  },
+  {
+   "control_text": "Ownership checks in services; probing detected",
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_users_can_read_only_their_own_record"
+    },
+    {
+     "kind": "test",
+     "ref": "test_developers_see_only_their_own_applications"
+    }
+   ],
+   "evidence_text": "test_users_can_read_only_their_own_record, test_developers_see_only_their_own_applications",
+   "implementation": "UserService.get_user, ApplicationService; COR-004",
+   "phase_text": "P2, P7",
+   "ref": "REQ-04",
+   "threats": [
+    "T-API-01"
+   ],
+   "title": "Broken object authorization"
+  },
+  {
+   "control_text": "Append-only events, write-once links, timeline digests in the audit chain",
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_tampering_with_the_timeline_is_detected"
+    },
+    {
+     "kind": "test",
+     "ref": "test_evidence_links_are_write_once"
+    }
+   ],
+   "evidence_text": "test_tampering_with_the_timeline_is_detected, test_evidence_links_are_write_once",
+   "implementation": "ADR-0018",
+   "phase_text": "P7",
+   "ref": "REQ-05",
+   "threats": [
+    "T-SO-01"
+   ],
+   "title": "Tampered incident evidence"
+  },
+  {
+   "control_text": "Provenance partitioning, separate views, banner",
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_simulations_never_appear_in_the_live_view"
+    },
+    {
+     "kind": "command",
+     "ref": "make smoke"
+    }
+   ],
+   "evidence_text": "test_simulations_never_appear_in_the_live_view, make smoke",
+   "implementation": "ADR-0009, ADR-0019",
+   "phase_text": "P7",
+   "ref": "REQ-06",
+   "threats": [
+    "T-SO-02"
+   ],
+   "title": "Simulated data mistaken for real"
+  },
+  {
+   "control_text": "Role dependency on every route",
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_authz_matrix.py"
+    }
+   ],
+   "evidence_text": "test_authz_matrix.py",
+   "implementation": "core/authz.py",
+   "phase_text": "P2",
+   "ref": "REQ-07",
+   "threats": [
+    "T-API-02"
+   ],
+   "title": "Broken function authorization"
+  },
+  {
+   "control_text": "extra=\"forbid\"",
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_every_request_body_rejects_unknown_fields"
+    }
+   ],
+   "evidence_text": "test_every_request_body_rejects_unknown_fields (sweep)",
+   "implementation": "Request schemas",
+   "phase_text": "P1, P6",
+   "ref": "REQ-08",
+   "threats": [
+    "T-API-03"
+   ],
+   "title": "Mass assignment"
+  },
+  {
+   "control_text": "Explicit response models",
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_every_json_route_declares_a_response_model"
+    },
+    {
+     "kind": "test",
+     "ref": "test_no_response_model_exposes_secret_fields"
+    }
+   ],
+   "evidence_text": "test_every_json_route_declares_a_response_model, test_no_response_model_exposes_secret_fields",
+   "implementation": "ADR-0012",
+   "phase_text": "P1, P6",
+   "ref": "REQ-09",
+   "threats": [
+    "T-API-05"
+   ],
+   "title": "Excessive data exposure"
+  },
+  {
+   "control_text": "Generic envelope, internal logging",
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_error_handling.py"
+    }
+   ],
+   "evidence_text": "test_error_handling.py",
+   "implementation": "errors.py",
+   "phase_text": "P1",
+   "ref": "REQ-10",
+   "threats": [
+    "T-API-09"
+   ],
+   "title": "Information leakage in errors"
+  },
+  {
+   "control_text": "Internal ALB + VPC origin",
+   "evidence": [],
+   "evidence_text": "External connection test fails; Checkov",
+   "implementation": "alb, cloudfront modules",
+   "phase_text": "P4–5",
+   "ref": "REQ-11",
+   "threats": [
+    "T-EDGE-03"
+   ],
+   "title": "Origin bypass"
+  },
+  {
+   "control_text": "Isolated subnets, SG, publicly_accessible=false",
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make tf-check"
+    }
+   ],
+   "evidence_text": "make tf-check (data_tier_is_isolated); Checkov; plan review",
+   "implementation": "network, security-groups modules; rds module (P4)",
+   "phase_text": "P3, P4",
+   "ref": "REQ-12",
+   "threats": [
+    "T-DB-01"
+   ],
+   "title": "Public database"
+  },
+  {
+   "control_text": "Gitleaks + Secrets Manager",
+   "evidence": [],
+   "evidence_text": "Gitleaks report",
+   "implementation": ".gitleaks.toml; secrets-manager module",
+   "phase_text": "P1, P4",
+   "ref": "REQ-13",
+   "threats": [
+    "T-SEC-01"
+   ],
+   "title": "Secret leakage"
+  },
+  {
+   "control_text": "Pinned deps + SCA + SBOM + image scan + build-time OS fixes",
+   "evidence": [],
+   "evidence_text": "CI artifact security-scans-<run>; Vulnerabilities and SBOM pages",
+   "implementation": "Lock files; Syft; Trivy; Dockerfiles",
+   "phase_text": "P1, P8",
+   "ref": "REQ-14",
+   "threats": [
+    "T-SC-01"
+   ],
+   "title": "Supply chain"
+  },
+  {
+   "control_text": "Scan gate, findings lifecycle, SLA, risk acceptance",
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_scanning.py"
+    },
+    {
+     "kind": "test_file",
+     "ref": "test_vulnerabilities.py"
+    }
+   ],
+   "evidence_text": "test_scanning.py, test_vulnerabilities.py; [runbook](runbooks/vulnerability-remediation.md)",
+   "implementation": "ADR-0020, ADR-0021",
+   "phase_text": "P8",
+   "ref": "REQ-15",
+   "threats": [
+    "T-VM-03",
+    "T-VM-04"
+   ],
+   "title": "Known vulnerabilities shipped"
+  },
+  {
+   "control_text": "Separation of duties, expiry, immutable decisions, audited history",
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_whoever_asks_cannot_approve"
+    },
+    {
+     "kind": "test",
+     "ref": "test_the_database_refuses_self_approval_and_rewritten_decisions"
+    },
+    {
+     "kind": "test",
+     "ref": "test_an_approved_exception_expires_on_its_date"
+    }
+   ],
+   "evidence_text": "test_whoever_asks_cannot_approve, test_the_database_refuses_self_approval_and_rewritten_decisions, test_an_approved_exception_expires_on_its_date",
+   "implementation": "ADR-0023",
+   "phase_text": "P10",
+   "ref": "REQ-16",
+   "threats": [
+    "T-GOV-01",
+    "T-GOV-02",
+    "T-GOV-03"
+   ],
+   "title": "Risk accepted or changed without oversight"
+  },
+  {
+   "control_text": "Catalogue as code with a drift test; evidence must exist; explainable score",
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_the_shipped_catalogue_is_exactly_what_the_documents_produce"
+    },
+    {
+     "kind": "test",
+     "ref": "test_every_cited_piece_of_evidence_exists"
+    },
+    {
+     "kind": "test",
+     "ref": "test_the_method_is_published_with_the_score"
+    }
+   ],
+   "evidence_text": "test_the_shipped_catalogue_is_exactly_what_the_documents_produce, test_every_cited_piece_of_evidence_exists, test_the_method_is_published_with_the_score",
+   "implementation": "ADR-0022",
+   "phase_text": "P10",
+   "ref": "REQ-17",
+   "threats": [
+    "T-GOV-04",
+    "T-GOV-05"
+   ],
+   "title": "Threat model and controls drift from what is built"
+  },
+  {
+   "control_text": "Hash chain + grants + triggers + Object Lock",
+   "evidence": [
+    {
+     "kind": "test_file",
+     "ref": "test_audit_log.py"
+    },
+    {
+     "kind": "command",
+     "ref": "make verify-audit"
+    }
+   ],
+   "evidence_text": "test_audit_log.py, make verify-audit",
+   "implementation": "ADR-0005",
+   "phase_text": "P2, P4",
+   "ref": "REQ-18",
+   "threats": [
+    "T-AUD-01"
+   ],
+   "title": "Audit tampering"
+  },
+  {
+   "control_text": "Delimiting, scoring, verbatim-evidence contract",
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_injection_corpus_scores_high"
+    },
+    {
+     "kind": "test",
+     "ref": "test_a_compromised_model_cannot_act_or_lie_about_evidence"
+    }
+   ],
+   "evidence_text": "test_injection_corpus_scores_high, test_a_compromised_model_cannot_act_or_lie_about_evidence",
+   "implementation": "ADR-0007, ADR-0024",
+   "phase_text": "P9",
+   "ref": "REQ-19",
+   "threats": [
+    "T-AI-01",
+    "T-AI-02"
+   ],
+   "title": "Prompt injection"
+  },
+  {
+   "control_text": "Tighten-only proposals + lead approval",
+   "evidence": [
+    {
+     "kind": "test",
+     "ref": "test_a_lead_approves_proposals_and_the_actions_run"
+    },
+    {
+     "kind": "test",
+     "ref": "test_the_record_cannot_be_rewritten"
+    }
+   ],
+   "evidence_text": "test_a_lead_approves_proposals_and_the_actions_run, test_the_record_cannot_be_rewritten",
+   "implementation": "app/services/ai.py",
+   "phase_text": "P9",
+   "ref": "REQ-20",
+   "threats": [
+    "T-AI-05"
+   ],
+   "title": "Excessive AI agency"
+  },
+  {
+   "control_text": "Read-only WAF IAM; Terraform-only changes",
+   "evidence": [],
+   "evidence_text": "IAM policy; Access Analyzer",
+   "implementation": "ADR-0008; IAM module",
+   "phase_text": "P5",
+   "ref": "REQ-21",
+   "threats": [
+    "T-WAF-02"
+   ],
+   "title": "WAF weakened via app"
+  },
+  {
+   "control_text": "ACM managed renewal + expiry alerting",
+   "evidence": [],
+   "evidence_text": "CloudWatch alarm; dashboard",
+   "implementation": "ACM module; worker poller",
+   "phase_text": "P5",
+   "ref": "REQ-22",
+   "threats": [
+    "T-EDGE-02"
+   ],
+   "title": "Certificate expiry"
+  },
+  {
+   "control_text": "Per-stack roots, account and identity guards, saved-plan-only apply",
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make tf-plan"
+    }
+   ],
+   "evidence_text": "make tf-plan refuses another account and the root user",
+   "implementation": "ADR-0014; scripts/tf.sh",
+   "phase_text": "P3",
+   "ref": "REQ-23",
+   "threats": [
+    "T-IAC-01",
+    "T-IAC-03"
+   ],
+   "title": "Cross-environment change"
+  },
+  {
+   "control_text": "Credit ceiling, budget alerts, nothing hourly at rest, one window then destroy",
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "make tf-check"
+    }
+   ],
+   "evidence_text": "make tf-check; [runbook](runbooks/aws-cost-runaway.md)",
+   "implementation": "ADR-0016, ADR-0025",
+   "phase_text": "P3",
+   "ref": "REQ-24",
+   "threats": [
+    "T-COST-01"
+   ],
+   "title": "Runaway cloud spend"
+  }
+ ]
+}

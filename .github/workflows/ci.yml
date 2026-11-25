@@ -1,0 +1,203 @@
+# CI: secrets scanning, lint, type checks, tests, and (Phase 8) the application security scans
+# and gate: Semgrep, Bandit, Trivy, Gitleaks, Checkov, Syft SBOMs and a ZAP baseline against
+# the stack started in the runner. Terraform is checked statically (fmt, validate, TFLint; Checkov
+# in the security scans); deployment from CI arrives in Phase 11.
+# Nothing here touches AWS; no cloud credentials exist.
+name: ci
+
+on:
+  pull_request:
+  push:
+    # main, and every phase branch: each delivered part is checked by CI when it is pushed,
+    # not only when the phase's pull request opens.
+    branches: [main, "phase/**"]
+  workflow_dispatch:
+
+# Least privilege for the GITHUB_TOKEN: read-only. Jobs request more only if they need it.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets-scan:
+    name: Secret scan (Gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # scan full history, not just the tip
+          persist-credentials: false
+      - name: Gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git /repo --config /repo/.gitleaks.toml --redact --verbose --exit-code 1
+
+  backend:
+    name: Backend (lint, types, SAST, SCA, tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      # Ephemeral PostgreSQL for integration and security tests, bound to the runner only.
+      # The admin password is unique per run and the database is destroyed with the job.
+      postgres:
+        image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+        env:
+          POSTGRES_DB: sentineledge_test
+          POSTGRES_USER: sentinel_admin
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+        ports: ["127.0.0.1:5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U sentinel_admin -d sentineledge_test"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      SENTINEL_DB_HOST: 127.0.0.1
+      SENTINEL_DB_PORT: "5432"
+      SENTINEL_DB_NAME: sentineledge_test
+      # Database tests must run in CI: a missing database fails the job instead of skipping.
+      SENTINEL_REQUIRE_DB: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Install hash-pinned dependencies
+        run: python -m pip install --require-hashes -r requirements.txt -r requirements-dev.txt
+      - name: Ruff lint and format check (backend and scripts)
+        run: ruff check . ../scripts && ruff format --check . ../scripts
+      - name: mypy (strict)
+        run: mypy app
+      - name: Bandit (SAST)
+        run: bandit -c pyproject.toml -r app
+      - name: pip-audit (SCA)
+        run: pip-audit -r requirements.txt --require-hashes --strict
+      - name: Bootstrap database roles (same script as local and AWS)
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: sentinel_admin
+          PGPASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+          PGDATABASE: sentineledge_test
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          migrator="$(openssl rand -hex 24)"; app="$(openssl rand -hex 24)"
+          echo "::add-mask::$migrator"; echo "::add-mask::$app"
+          SENTINEL_DB_MIGRATOR_PASSWORD="$migrator" SENTINEL_DB_APP_PASSWORD="$app" ../db/bootstrap-roles.sh
+          {
+            echo "SENTINEL_DB_MIGRATOR_PASSWORD=$migrator"
+            echo "SENTINEL_DB_PASSWORD=$app"
+          } >> "$GITHUB_ENV"
+      - name: Tests (unit, API, security, database) with coverage gate
+        run: python -m pytest
+      - name: Schema drift check (ORM models must match migrations)
+        run: alembic upgrade head && alembic check
+
+  frontend:
+    name: Frontend (lint, types, tests, build, SCA)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install (lockfile only, no install scripts)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: ESLint (security + accessibility rules)
+        run: npm run lint
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: npm audit (SCA)
+        run: npm audit --audit-level=high
+
+  terraform:
+    name: Terraform (fmt, validate, module tests, TFLint)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.15.9
+          terraform_wrapper: false
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: v0.64.0
+      # No AWS credentials and no backend: validate uses init -backend=false. TFLint's --init
+      # downloads the pinned AWS ruleset; the read-only token only avoids GitHub rate limits.
+      - name: fmt, validate, module tests (mocked provider) and TFLint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./scripts/tf-check.sh
+
+  semgrep-rules:
+    name: Semgrep rule tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Each SentinelEdge rule must flag every `ruleid:` example and none of the `ok:` ones.
+      - name: Test the SentinelEdge Semgrep rules
+        run: make scan-test
+
+  security-scans:
+    name: Security scans and gate (SAST, SCA, secrets, IaC, containers, SBOM, DAST)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # Gitleaks scans the full history
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Install hash-pinned backend tooling (Bandit, the gate)
+        run: python -m pip install --require-hashes -r backend/requirements.txt -r backend/requirements-dev.txt
+      - name: SAST, SCA, secrets, IaC, container images and SBOMs
+        run: ./scripts/scan.sh sast sca secrets iac container sbom
+      - name: Start the stack for DAST
+        run: |
+          make env
+          docker compose up --build -d
+          for _ in $(seq 60); do
+            curl -fsS -o /dev/null http://localhost:8080/api/v1/health && exit 0
+            sleep 3
+          done
+          docker compose ps; docker compose logs --tail 50
+          exit 1
+      - name: DAST (ZAP baseline and authenticated API scan) and the gate
+        run: ./scripts/scan.sh dast gate
+      - name: Upload scan reports, findings and SBOMs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-scans-${{ github.run_id }}
+          path: reports/scan/
+          retention-days: 30
+          if-no-files-found: error
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
