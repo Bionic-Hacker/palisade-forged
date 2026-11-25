@@ -388,7 +388,7 @@ class AiService:
             raise ApiError(
                 503,
                 "ai_disabled",
-                "AI analysis is switched off (SENTINEL_AI_PROVIDER=disabled).",
+                "AI analysis is switched off (PALISADE_AI_PROVIDER=disabled).",
             )
         inp, provenance, app_id = self._subject(principal, body)
         known_titles = self._known_controls()

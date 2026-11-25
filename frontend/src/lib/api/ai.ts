@@ -14,7 +14,7 @@ const id = (value: string) => encodeURIComponent(value);
 
 export const getAiStatus = (signal?: AbortSignal) => apiGet("/api/v1/ai/status", isAiStatus, withSignal(signal));
 
-// A real model can take tens of seconds (the server allows SENTINEL_AI_TIMEOUT_SECONDS, 30 by
+// A real model can take tens of seconds (the server allows PALISADE_AI_TIMEOUT_SECONDS, 30 by
 // default, with one retry; nginx allows this endpoint 75 s): the client waits a little longer.
 const ANALYSIS_TIMEOUT_MS = 80_000;
 

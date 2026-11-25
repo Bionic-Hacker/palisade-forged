@@ -9,7 +9,7 @@ CI holds no AWS credential; deployment is a gated command on the owner's machine
 |---|---|---|
 | Unit, API, security and database tests (coverage ≥ 90%) | CI `backend` | any failure |
 | Lint and types (Ruff, mypy strict, ESLint, TypeScript) | CI `backend`, `frontend` | any finding |
-| SAST (Semgrep with SentinelEdge's rules, Bandit) | CI `backend`, `security-scans` | the gate |
+| SAST (Semgrep with Palisade Forged's rules, Bandit) | CI `backend`, `security-scans` | the gate |
 | SCA (pip-audit, npm audit, Trivy filesystem) | CI | the gate |
 | Secrets (Gitleaks over every branch's history) | CI `secrets-scan`, `security-scans` | any finding |
 | IaC (Checkov; Terraform fmt, validate, TFLint, module tests with a mocked provider) | CI `terraform`, `security-scans` | any failure; the gate |

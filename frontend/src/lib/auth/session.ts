@@ -13,7 +13,7 @@ import { apiRequest, ApiError, configureAuth } from "../api/client";
 import { isAuthenticated } from "../api/validators";
 import type { AuthenticatedResponse, UserProfile } from "../types";
 
-const REFRESH_LOCK = "sentineledge-refresh";
+const REFRESH_LOCK = "palisade-refresh";
 const REFRESH_EARLY_SECONDS = 60;
 
 let accessToken: string | null = null;

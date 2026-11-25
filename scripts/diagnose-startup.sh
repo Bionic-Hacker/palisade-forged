@@ -10,10 +10,10 @@ echo
 echo "Startup diagnosis"
 echo "-----------------"
 
-if grep -qE 'password authentication failed for user "sentinel_(migrator|app)"|role "sentinel_(migrator|app)" does not exist' <<<"$migrate_logs"; then
+if grep -qE 'password authentication failed for user "palisade_(migrator|app)"|role "palisade_(migrator|app)" does not exist' <<<"$migrate_logs"; then
   cat <<'EOF'
 The database volume was created with different credentials than your current .env.
-PostgreSQL creates the SentinelEdge roles only when its volume is first initialised, so
+PostgreSQL creates the Palisade Forged roles only when its volume is first initialised, so
 a volume from an earlier .env (or an earlier phase) keeps the old passwords.
 
 Fix (deletes the LOCAL database only; keep your current .env):

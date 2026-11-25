@@ -1,15 +1,15 @@
 # NIST SP 800-53 Rev. 5 crosswalk
 
-How SentinelEdge's control catalogue (`docs/security-controls.md`, generated into
+How Palisade Forged's control catalogue (`docs/security-controls.md`, generated into
 `backend/app/governance/catalogue.json`) maps to NIST SP 800-53 Rev. 5. It is written for an
 assessor (an ISSO or an auditor) who works in 800-53 terms.
 
 **What this is.** A mapping of where each 800-53 control is implemented in this system, citing the
-SentinelEdge control IDs that carry the evidence. It is not an authorization package: there is no
+Palisade Forged control IDs that carry the evidence. It is not an authorization package: there is no
 system security plan, no categorisation under FIPS 199, no selected baseline and no assessment by
 an independent party. The system holds synthetic data only and runs in short deploy windows.
 
-**How it is kept honest.** `test_nist_crosswalk` checks on every build that every SentinelEdge
+**How it is kept honest.** `test_nist_crosswalk` checks on every build that every Palisade Forged
 control ID cited here exists in the catalogue, and that every implemented control is cited at
 least once, so the mapping cannot drift from what is built.
 
@@ -24,7 +24,7 @@ least once, so the mapping cannot drift from what is built.
 
 ## Access control (AC)
 
-| 800-53 | Control | SentinelEdge controls | Coverage |
+| 800-53 | Control | Palisade Forged controls | Coverage |
 |---|---|---|---|
 | AC-2 | Account management | C-ID-07, C-ID-08 | Implemented: administrators create accounts (no self-registration, no email path); generated temporary passwords; forced change and MFA enrollment |
 | AC-3 | Access enforcement | C-API-01, C-API-02, C-API-11, C-SO-05 | Implemented: every route declares one access class, enforced on the server and swept as every role |
@@ -41,7 +41,7 @@ Organisational. The runbooks (`docs/runbooks/`) and `INTERVIEW_DEMO.md` are the 
 
 ## Audit and accountability (AU)
 
-| 800-53 | Control | SentinelEdge controls | Coverage |
+| 800-53 | Control | Palisade Forged controls | Coverage |
 |---|---|---|---|
 | AU-2 | Event logging | C-SO-01, C-LOG-01, C-LOG-04, C-DNS-02, C-NET-04 | Implemented: security events, structured logs, CloudTrail, DNS query and VPC flow logs |
 | AU-3 | Content of audit records | C-AUD-01, C-LOG-01 | Implemented: actor, action, target, time and correlation ID |
@@ -53,7 +53,7 @@ Organisational. The runbooks (`docs/runbooks/`) and `INTERVIEW_DEMO.md` are the 
 
 ## Assessment, authorization and monitoring (CA)
 
-| 800-53 | Control | SentinelEdge controls | Coverage |
+| 800-53 | Control | Palisade Forged controls | Coverage |
 |---|---|---|---|
 | CA-2 | Control assessments | C-GOV-05, C-GOV-06 | Partial: self-assessment (`SECURITY_ASSESSMENT.md`) with evidence checked on every build; no independent assessor |
 | CA-5 | Plan of action and milestones | C-GOV-04, C-VM-02 | Partial: exceptions and remediation SLAs serve the purpose; no formal POA&M |
@@ -62,7 +62,7 @@ Organisational. The runbooks (`docs/runbooks/`) and `INTERVIEW_DEMO.md` are the 
 
 ## Configuration management (CM)
 
-| 800-53 | Control | SentinelEdge controls | Coverage |
+| 800-53 | Control | Palisade Forged controls | Coverage |
 |---|---|---|---|
 | CM-2 | Baseline configuration | C-IAC-01, C-IAC-04 | Implemented: all infrastructure in Terraform, tested and scanned |
 | CM-3 | Configuration change control | C-IAC-03, C-GOV-02, C-GOV-03, C-WAF-04 | Implemented: saved plans applied after review; code-owner review; WAF only through Terraform |
@@ -72,14 +72,14 @@ Organisational. The runbooks (`docs/runbooks/`) and `INTERVIEW_DEMO.md` are the 
 
 ## Contingency planning (CP)
 
-| 800-53 | Control | SentinelEdge controls | Coverage |
+| 800-53 | Control | Palisade Forged controls | Coverage |
 |---|---|---|---|
 | CP-9 | System backup | C-DB-04, C-IAC-02 | Partial: automated backups (one day in dev); versioned state; synthetic data only |
 | CP-10 | System recovery and reconstitution | C-IAC-01 | Implemented: the whole environment is rebuilt from code; RTO and RPO in `docs/disaster-recovery.md` |
 
 ## Identification and authentication (IA)
 
-| 800-53 | Control | SentinelEdge controls | Coverage |
+| 800-53 | Control | Palisade Forged controls | Coverage |
 |---|---|---|---|
 | IA-2 | Identification and authentication | C-ID-01, C-ID-02 | Implemented |
 | IA-2(1), IA-2(2) | MFA for privileged and non-privileged accounts | C-ID-04, C-ID-08 | Partial: TOTP required for ADMIN and SECURITY_ENGINEER; optional for other roles |
@@ -90,7 +90,7 @@ Organisational. The runbooks (`docs/runbooks/`) and `INTERVIEW_DEMO.md` are the 
 
 ## Incident response (IR)
 
-| 800-53 | Control | SentinelEdge controls | Coverage |
+| 800-53 | Control | Palisade Forged controls | Coverage |
 |---|---|---|---|
 | IR-4 | Incident handling | C-SO-04, C-SO-05, C-SO-07 | Implemented: detection to closure with server-enforced workflow |
 | IR-5 | Incident monitoring | C-SO-06, C-SO-01 | Implemented: tamper-evident timeline |
@@ -113,7 +113,7 @@ and accounts before any data reaches a model.
 
 ## Risk assessment (RA)
 
-| 800-53 | Control | SentinelEdge controls | Coverage |
+| 800-53 | Control | Palisade Forged controls | Coverage |
 |---|---|---|---|
 | RA-3 | Risk assessment | C-GOV-06, C-GOV-07 | Implemented: STRIDE threat model maintained as code; application threat models |
 | RA-5 | Vulnerability monitoring and scanning | C-CICD-01, C-CICD-02, C-CICD-06, C-VM-01, C-VM-05 | Implemented |
@@ -121,7 +121,7 @@ and accounts before any data reaches a model.
 
 ## System and services acquisition (SA)
 
-| 800-53 | Control | SentinelEdge controls | Coverage |
+| 800-53 | Control | Palisade Forged controls | Coverage |
 |---|---|---|---|
 | SA-8 | Security and privacy engineering principles | C-GOV-01, C-API-13 | Implemented: provenance register; enumerations kept consistent across tiers |
 | SA-10 | Developer configuration management | C-CICD-05, C-GOV-02 | Implemented |
@@ -130,7 +130,7 @@ and accounts before any data reaches a model.
 
 ## System and communications protection (SC)
 
-| 800-53 | Control | SentinelEdge controls | Coverage |
+| 800-53 | Control | Palisade Forged controls | Coverage |
 |---|---|---|---|
 | SC-5 | Denial-of-service protection | C-WAF-01, C-WAF-03, C-API-03, C-COST-01 | Partial: WAF and application rate limits, spend ceiling; no AWS Shield Advanced or Bot Control |
 | SC-7 | Boundary protection | C-EDGE-02, C-LB-01, C-NET-01, C-NET-02, C-WAF-01, C-WAF-02 | Implemented |
@@ -144,7 +144,7 @@ and accounts before any data reaches a model.
 
 ## System and information integrity (SI)
 
-| 800-53 | Control | SentinelEdge controls | Coverage |
+| 800-53 | Control | Palisade Forged controls | Coverage |
 |---|---|---|---|
 | SI-2 | Flaw remediation | C-VM-02, C-CICD-10 | Implemented: remediation SLAs; OS fixes at image build |
 | SI-3 | Malicious code protection | C-CICD-06 | Partial: image and dependency scanning; no runtime anti-malware |
@@ -157,7 +157,7 @@ and accounts before any data reaches a model.
 
 ## Supply chain risk management (SR)
 
-| 800-53 | Control | SentinelEdge controls | Coverage |
+| 800-53 | Control | Palisade Forged controls | Coverage |
 |---|---|---|---|
 | SR-3 | Supply chain controls and processes | C-CICD-03, C-CICD-09 | Implemented: pinned actions and scanner images |
 | SR-4 | Provenance | C-VM-06, C-GOV-01 | Implemented: SBOMs with SHA-256 per artifact |
@@ -168,7 +168,7 @@ and accounts before any data reaches a model.
 800-53 has no AI family. These map to NIST AI RMF and the OWASP Top 10 for LLM Applications
 instead; listed here so every catalogue control is cited.
 
-| Concern | SentinelEdge controls |
+| Concern | Palisade Forged controls |
 |---|---|
 | Prompt injection and untrusted data (LLM01) | C-AI-01, C-AI-04 |
 | Output handling (LLM05) | C-AI-02, C-AI-03 |

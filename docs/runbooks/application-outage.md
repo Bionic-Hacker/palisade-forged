@@ -9,7 +9,7 @@
 The `no healthy API task` or server-error alarm fires (security-alerts topic); `make edge-check` fails at "the API is ready"; users see 502 or 503.
 
 ## 2. Triage (first 15 minutes)
-Which layer? `curl -sI https://<domain>/api/v1/health` (edge), ALB target health in the console, `aws logs tail /ecs/sentineledge-dev/api --since 30m`. Locally: `docker compose ps`, `make logs`.
+Which layer? `curl -sI https://<domain>/api/v1/health` (edge), ALB target health in the console, `aws logs tail /ecs/palisade-dev/api --since 30m`. Locally: `docker compose ps`, `make logs`.
 
 ## 3. Investigation
 Common causes, from the windows so far: the task refuses its settings in a deployed environment (log says which); the database is unreachable or refuses TLS (`/api/v1/ready` 503); an image older than a fix (health checks 400); a stopped Spot task the service is replacing.

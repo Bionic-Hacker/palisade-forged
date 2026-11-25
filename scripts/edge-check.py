@@ -2,7 +2,7 @@
 """Check the deployed edge from the internet, as a visitor or an attacker would (make edge-check;
 Phase 5, ADR-0027). Standard library only. Every check prints PASS or FAIL; any FAIL exits 1.
 
-    scripts/edge-check.py --url https://sentineledge.example.com \\
+    scripts/edge-check.py --url https://palisade.example.com \\
         --alb internal-….elb.amazonaws.com --cloudfront d111111abcdef8.cloudfront.net
 
 Checks:
@@ -33,7 +33,7 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 HEADERS_FILE = ROOT / "frontend" / "security-headers.conf"
-UA = "SentinelEdge-edge-check/1"
+UA = "Palisade Forged-edge-check/1"
 failures = 0
 
 
@@ -100,7 +100,7 @@ def nginx_headers() -> dict[str, str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "--url", required=True, help="the platform, e.g. https://sentineledge.example.com"
+        "--url", required=True, help="the platform, e.g. https://palisade.example.com"
     )
     parser.add_argument("--alb", required=True, help="the internal ALB's DNS name")
     parser.add_argument(
@@ -111,7 +111,7 @@ def main() -> int:
     if not host or urlsplit(args.url).scheme != "https":
         sys.exit("edge-check: --url must be https://<host>")
 
-    print(f"SentinelEdge edge check against {args.url}\n")
+    print(f"Palisade Forged edge check against {args.url}\n")
 
     print("Transport")
     status, headers, _, _ = request(host, "/", https=False)

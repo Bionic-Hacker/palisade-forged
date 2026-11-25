@@ -1,5 +1,5 @@
 variable "repository_name" {
-  description = "Repository name, e.g. sentineledge/api."
+  description = "Repository name, e.g. palisade/api."
   type        = string
 }
 

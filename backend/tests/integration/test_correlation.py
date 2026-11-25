@@ -306,7 +306,7 @@ def stuffing_client(db_app: FastAPI) -> TestClient:
         db_app,
         base_url=TEST_ORIGIN,
         raise_server_exceptions=False,
-        headers={"Origin": TEST_ORIGIN, "X-SentinelEdge-CSRF": "1"},
+        headers={"Origin": TEST_ORIGIN, "X-Palisade-CSRF": "1"},
         client=(ATTACKER, 40000),
     )
 

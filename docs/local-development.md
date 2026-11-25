@@ -42,7 +42,7 @@ simulations (switching the simulated WAF's SQL injection rules to count and back
 missing a secret the current phase needs, and tells you how to regenerate it.
 
 Start-up order: `db` initialises and runs `db/bootstrap-roles.sh` on first start → `migrate` applies
-Alembic migrations as `sentinel_migrator` and exits → `api` starts as `sentinel_app` → `web`.
+Alembic migrations as `palisade_migrator` and exits → `api` starts as `palisade_app` → `web`.
 
 ## Upgrading from v0.10.1 to v0.11.0 (Phase 11)
 
@@ -88,11 +88,11 @@ migration and no new Python dependency. Two things to check:
 
 - **The AWS Region and model.** The account's home Region is us-east-2, now the default, and Nova
   Micro is offered there only through its US inference profile. If your `.env` (copied from an
-  older `.env.example`) says `SENTINEL_AWS_REGION=us-east-1` or
-  `SENTINEL_AI_MODEL=amazon.nova-micro-v1:0`, change them to `us-east-2` and
+  older `.env.example`) says `PALISADE_AWS_REGION=us-east-1` or
+  `PALISADE_AI_MODEL=amazon.nova-micro-v1:0`, change them to `us-east-2` and
   `us.amazon.nova-micro-v1:0` before using Bedrock.
 - **Bedrock credentials** now come from the account's one-model role
-  ([bedrock-setup.md](bedrock-setup.md)): `make bedrock-credentials` with `AWS_PROFILE=sentineledge`
+  ([bedrock-setup.md](bedrock-setup.md)): `make bedrock-credentials` with `AWS_PROFILE=palisade`
   after `aws login`. The old IAM-user setup still works for other accounts.
 
 ```bash
@@ -123,7 +123,7 @@ docker compose logs migrate | grep "Running upgrade"   # 0013 -> 0014
 AI stays off until you choose a provider in `.env`:
 
 ```bash
-SENTINEL_AI_PROVIDER=offline   # free, deterministic, local; or bedrock (docs/bedrock-setup.md)
+PALISADE_AI_PROVIDER=offline   # free, deterministic, local; or bedrock (docs/bedrock-setup.md)
 docker compose up -d api
 make ai-check                  # one synthetic analysis through the provider and the contract
 ```
@@ -143,7 +143,7 @@ docker compose logs migrate | grep "Running upgrade"   # 0009 -> 0010 ... 0012 -
 
 | Migration | Adds |
 |---|---|
-| `0010_governance_catalogue` | Controls, requirements, threat models with their elements and threats, and the links between them. SentinelEdge's own model is loaded from `backend/app/governance/catalogue.json` on the first governance request |
+| `0010_governance_catalogue` | Controls, requirements, threat models with their elements and threats, and the links between them. Palisade Forged's own model is loaded from `backend/app/governance/catalogue.json` on the first governance request |
 | `0011_exceptions_and_changes` | Security exceptions and change requests (approver never the requester, decisions final, nothing deletable by the app role); EXC-0001 and EXC-0002 imported from the old register |
 | `0012_posture_snapshots` | Daily posture snapshots (insert-only) |
 | `0013_threat_model_deletion` | Lets the app role delete application threat models, their elements and threats (permanent deletion, leads only) |
@@ -185,7 +185,7 @@ Then scan and import, so the Vulnerabilities, SBOM and dashboard views have data
 ```bash
 make scan          # SAST, SCA, secrets, IaC, containers, SBOMs, then the gate
 make dast          # ZAP baseline + authenticated API scan of the running stack, then the gate
-make scan-import   # store the results in SentinelEdge
+make scan-import   # store the results in Palisade Forged
 ```
 
 The scanner images are pinned by digest and downloaded on first use (a few GB in all). `make dast`
@@ -212,7 +212,7 @@ docker compose logs migrate | grep "Running upgrade"   # 0005 -> 0006 -> 0007 ->
 |---|---|
 | `0006_security_events` | Append-only security events (the app role may INSERT and SELECT only) |
 | `0007_incidents` | Incidents, the append-only timeline, and the write-once `incident_id` trigger on events |
-| `0008_applications_and_simulator` | Application inventory (seeded with SentinelEdge itself), simulation runs, simulated WAF rule modes |
+| `0008_applications_and_simulator` | Application inventory (seeded with Palisade Forged itself), simulation runs, simulated WAF rule modes |
 
 **Expect one live incident from your own testing.** On one machine every request comes from the
 same address (the Docker gateway, or `127.0.0.1` outside Docker). `make smoke` deliberately replays
@@ -275,8 +275,8 @@ make create-admin EMAIL=you@example.com
 - Ports are bound to `127.0.0.1` only. Do not change them to `0.0.0.0`; the local stack has no
   WAF, TLS, or (until Phase 2) authentication.
 - The database has no published port and sits on an internal-only network. For a shell, use
-  `docker compose exec db psql -U sentinel_admin sentineledge` (admin) or
-  `docker compose exec db psql -h 127.0.0.1 -U sentinel_app sentineledge` (app role; password in `.env`).
+  `docker compose exec db psql -U palisade_admin palisade` (admin) or
+  `docker compose exec db psql -h 127.0.0.1 -U palisade_app palisade` (app role; password in `.env`).
 - Use synthetic data only (spec §48).
 
 ## Troubleshooting
@@ -291,7 +291,7 @@ make create-admin EMAIL=you@example.com
 | Sign-in loops back to the login page | Refresh cookie blocked | Use `http://localhost:8080` (not an IP) so the `__Host-` cookie is accepted |
 | Lost your authenticator and recovery codes | — | Another admin uses Settings → Users → Reset 2FA; if you're the only admin, `make clean` and start over (local data is synthetic) |
 | UI shows "The API could not be reached" | API container down | `docker compose ps`, then `make logs` |
-| API returns 400 for every request | Host not in `SENTINEL_TRUSTED_HOSTS` | Add the host to `.env` and restart |
+| API returns 400 for every request | Host not in `PALISADE_TRUSTED_HOSTS` | Add the host to `.env` and restart |
 | Error shows a reference ID | Expected: errors are generic | Search API logs for that `correlation_id` |
 | A "likely token theft" or "credential-stuffing source" incident appears | `make smoke` triggers them on purpose from your own address | Expected; see "Upgrading from v0.3.0" |
 | `make scan` stops with `missing reports: ...` | A scanner failed (often a network error downloading its image or database) | Fix the cause and rerun; the gate never passes on a partial scan |
@@ -301,6 +301,6 @@ make create-admin EMAIL=you@example.com
 | `test_the_shipped_catalogue_is_exactly_what_the_documents_produce` fails | The threat model or controls document changed without regenerating | `make governance-catalogue` and commit the JSON |
 | No Approve button on your own exception or change request | Separation of duties: whoever asks cannot approve | A different lead decides |
 | `ModuleNotFoundError: No module named 'boto3'` (or another package) in `make check` | The local virtual environment predates a new dependency | `make install` with the virtual environment active |
-| `AI analysis is switched off` | `SENTINEL_AI_PROVIDER=disabled` (the default) | Set `offline` or `bedrock` in `.env`, then `docker compose up -d api` |
+| `AI analysis is switched off` | `PALISADE_AI_PROVIDER=disabled` (the default) | Set `offline` or `bedrock` in `.env`, then `docker compose up -d api` |
 | `AI quota reached` | A daily AI limit was reached | Wait, or raise the limit in `.env` deliberately |
 | `make ai-check` says `No AWS credentials` or `expired` | No Bedrock session, or it ended | `make bedrock-credentials`, then `docker compose up -d api` |

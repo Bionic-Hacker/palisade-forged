@@ -22,7 +22,7 @@ export function AutomationPage() {
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">Automation</h1>
         <p className="mt-1 max-w-prose text-ink-muted">
-          The attack simulator runs labelled attack scenarios against SentinelEdge itself. The five interview demo
+          The attack simulator runs labelled attack scenarios against Palisade Forged itself. The five interview demo
           scenarios (INTERVIEW_DEMO.md) each start here.
         </p>
       </header>
@@ -90,7 +90,7 @@ function Simulator({ canRun }: { canRun: boolean }) {
       </div>
       <SimulatedBanner>
         Scenarios send no network traffic and take no target: they build synthetic requests in memory and run them through
-        SentinelEdge's real detection rules, a simulated WAF and the correlation engine. Addresses come from the IETF
+        Palisade Forged's real detection rules, a simulated WAF and the correlation engine. Addresses come from the IETF
         documentation ranges and names from the reserved .example domain. Everything produced is labelled simulated and
         never mixes with live data.
       </SimulatedBanner>

@@ -25,7 +25,7 @@ make dev         # DAST needs the stack
 make dast        # ZAP baseline + authenticated API scan, then the gate over every report
 make scan-gate   # re-apply the gate after editing accepted-findings.toml
 make sbom        # SBOMs only
-make scan-test   # test the SentinelEdge Semgrep rules
+make scan-test   # test the Palisade Forged Semgrep rules
 make scan-import # store reports/scan in vulnerability management (the stack must be running)
 ```
 
@@ -61,7 +61,7 @@ critical 7 days, high 30, medium 90, low 180. Risk acceptance (leads only) needs
 justification, a compensating control and an expiry within the severity's limit (critical 30
 days, high 90, others 365); an expired acceptance reopens its finding.
 
-## SentinelEdge Semgrep rules
+## Palisade Forged Semgrep rules
 
 `semgrep/python.yml` and `semgrep/frontend.yml` encode this project's own rules: SQL never built
 from strings, outbound HTTP only through the egress guard, no unsafe deserialisation, JWTs always
@@ -72,7 +72,7 @@ computed URLs. Each rule has annotated examples (`python.py`, `frontend.tsx`) th
 ## Accepted risks
 
 `accepted-findings.toml` is the register the gate reads, and since Phase 10 it is generated, not
-edited: request a `scan_finding` exception in SentinelEdge (Compliance, Exceptions), have a
+edited: request a `scan_finding` exception in Palisade Forged (Compliance, Exceptions), have a
 different lead approve it, then run `make accepted-risks` with the stack up and commit the file.
 Each entry names the finding (fingerprint, or tool and rule with an optional component pattern),
 the justification, the compensating control, the approver and an expiry date; an expired

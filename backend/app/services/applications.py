@@ -48,7 +48,7 @@ def _planned(phase: int, what: str) -> Measure:
 NOT_CONNECTED = Measure(
     status="not_connected",
     value=None,
-    note="No telemetry connected: SentinelEdge monitors itself today.",
+    note="No telemetry connected: Palisade Forged monitors itself today.",
 )
 
 
@@ -273,7 +273,7 @@ class ApplicationService:
         elif body.clear_owner:
             changes["owner_id"] = None
         if app.is_platform and changes.get("status") is AppStatus.RETIRED:
-            raise ApiError(409, "platform_application", "SentinelEdge itself cannot be retired.")
+            raise ApiError(409, "platform_application", "Palisade Forged itself cannot be retired.")
         changed = {k: v for k, v in changes.items() if getattr(app, k) != v}
         if not changed:
             return self._out(app)

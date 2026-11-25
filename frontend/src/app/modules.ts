@@ -161,7 +161,7 @@ export const MODULES: readonly ModuleDef[] = [
     path: "/automation",
     label: "Automation",
     purpose:
-      "Security automation, attack simulations against SentinelEdge only, and demo scenarios.",
+      "Security automation, attack simulations against Palisade Forged only, and demo scenarios.",
     phase: 11,
     capabilityKeys: [
       "automation.tools",

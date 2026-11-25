@@ -5,7 +5,7 @@ Grants (each line is the complete privilege set for that table):
 * simulation_runs: SELECT, INSERT. A run's record is evidence of what was simulated, and when.
 * simulated_waf_rules: SELECT, INSERT, UPDATE. The modes of the SIMULATED WAF only.
 
-Seeds SentinelEdge itself as the first protected application.
+Seeds Palisade Forged itself as the first protected application.
 
 Revision ID: 0008
 Revises: 0007
@@ -27,7 +27,7 @@ down_revision: str | None = "0007"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-S = "sentinel"
+S = "palisade"
 TS = sa.DateTime(timezone=True)
 # A fixed ID, so the platform application is the same row in every environment.
 PLATFORM_APP_ID = UUID("5e7e1ed6-0000-4000-8000-000000000001")
@@ -94,8 +94,8 @@ def upgrade() -> None:
         [
             {
                 "id": PLATFORM_APP_ID,
-                "slug": "sentineledge",
-                "name": "SentinelEdge",
+                "slug": "palisade",
+                "name": "Palisade Forged",
                 "description": (
                     "This platform: the first protected workload. Every control it reports on "
                     "also protects it."

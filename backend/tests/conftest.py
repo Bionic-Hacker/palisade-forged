@@ -23,10 +23,10 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 # Database tests need a real PostgreSQL prepared by db/bootstrap-roles.sh (`make test-backend`
 # provides a throwaway one; CI uses a service container). Locally, without one, they are skipped
-# with a clear reason. With SENTINEL_REQUIRE_DB=1 (CI, make), a missing database is a FAILURE:
+# with a clear reason. With PALISADE_REQUIRE_DB=1 (CI, make), a missing database is a FAILURE:
 # security tests must never pass by being silently skipped.
-HAS_TEST_DB = bool(os.environ.get("SENTINEL_DB_PASSWORD"))
-REQUIRE_DB = os.environ.get("SENTINEL_REQUIRE_DB") == "1"
+HAS_TEST_DB = bool(os.environ.get("PALISADE_DB_PASSWORD"))
+REQUIRE_DB = os.environ.get("PALISADE_REQUIRE_DB") == "1"
 
 
 # Per-run test keys: random, never written anywhere, and different on every run.
@@ -137,9 +137,9 @@ def migrator_engine() -> Iterator[Engine]:
 
 
 PLATFORM_APP_SQL = """
-INSERT INTO sentinel.applications (id, slug, name, description, owner_id, environment,
+INSERT INTO palisade.applications (id, slug, name, description, owner_id, environment,
     criticality, domain, status, is_platform, created_at, updated_at, version)
-VALUES ('5e7e1ed6-0000-4000-8000-000000000001', 'sentineledge', 'SentinelEdge',
+VALUES ('5e7e1ed6-0000-4000-8000-000000000001', 'palisade', 'Palisade Forged',
     'This platform: the first protected workload.', NULL, 'local', 'high', 'localhost',
     'active', true, now(), now(), 1)
 """
@@ -151,9 +151,9 @@ def _truncate_all(engine: Engine) -> None:
     owner rights would need (and which the hash chain would still expose)."""
     tables = ", ".join(f"{t.schema}.{t.name}" for t in Base.metadata.sorted_tables)
     with engine.begin() as conn:
-        conn.execute(text("ALTER TABLE sentinel.audit_log DISABLE TRIGGER audit_log_no_truncate"))
+        conn.execute(text("ALTER TABLE palisade.audit_log DISABLE TRIGGER audit_log_no_truncate"))
         conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
-        conn.execute(text("ALTER TABLE sentinel.audit_log ENABLE TRIGGER audit_log_no_truncate"))
+        conn.execute(text("ALTER TABLE palisade.audit_log ENABLE TRIGGER audit_log_no_truncate"))
         # The platform application is seeded by migration 0008; restore it for the next test.
         conn.execute(text(PLATFORM_APP_SQL))
 
@@ -175,6 +175,6 @@ def db_client(db_app: FastAPI) -> Iterator[TestClient]:
         db_app,
         base_url=TEST_ORIGIN,
         raise_server_exceptions=False,
-        headers={"Origin": TEST_ORIGIN, "X-SentinelEdge-CSRF": "1"},
+        headers={"Origin": TEST_ORIGIN, "X-Palisade-CSRF": "1"},
     ) as c:
         yield c

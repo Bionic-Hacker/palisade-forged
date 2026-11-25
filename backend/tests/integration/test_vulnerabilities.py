@@ -46,7 +46,7 @@ ALL_REPORTS = [
 SBOM = {
     "bomFormat": "CycloneDX",
     "specVersion": "1.6",
-    "metadata": {"component": {"name": "sentineledge-api:scan", "version": "sha256:abc"}},
+    "metadata": {"component": {"name": "palisade-api:scan", "version": "sha256:abc"}},
     "components": [
         {
             "name": "fastapi",
@@ -71,7 +71,7 @@ def finding(key: str, severity: str = "high", **overrides: Any) -> dict[str, Any
     base = {
         "tool": "semgrep",
         "category": "sast",
-        "rule_id": f"sentineledge-rule-{key}",
+        "rule_id": f"palisade-rule-{key}",
         "title": f"Weakness {key}",
         "severity": severity,
         "component": f"backend/app/{key}.py",
@@ -93,7 +93,7 @@ def package(
         rule_id=f"CVE-2099-{key}",
         cve=f"CVE-2099-{key}",
         component=f"lib{key}@1.0",
-        location="sentineledge-api:scan (debian 13.7)",
+        location="palisade-api:scan (debian 13.7)",
         fixed_version=fixed,
         **kw,
     )
@@ -121,7 +121,7 @@ def run_import(
     with db_app.state.session_factory() as db:
         run = import_scan(
             db,
-            application_slug="sentineledge",
+            application_slug="palisade",
             report=scan,
             sboms=sboms or {},
             source=ScanSource.LOCAL,
@@ -184,17 +184,17 @@ def test_import_deduplicates_and_records_the_scan(db_app: FastAPI) -> None:
     second = run_import(db_app, report(finding("a"), finding("b", "low")))
     assert (second["new"], second["unchanged"]) == (0, 2)
     found = vulns(db_app)
-    assert set(found) == {"sentineledge-rule-a", "sentineledge-rule-b"}
-    a = found["sentineledge-rule-a"]
+    assert set(found) == {"palisade-rule-a", "palisade-rule-b"}
+    a = found["palisade-rule-a"]
     assert a.status is VulnStatus.OPEN
     assert a.first_scan_id != a.last_scan_id
     assert a.sla_due_at is not None
     assert a.sla_due_at - a.first_seen_at == timedelta(days=30)
-    assert found["sentineledge-rule-b"].sla_due_at - found["sentineledge-rule-b"].first_seen_at == (
+    assert found["palisade-rule-b"].sla_due_at - found["palisade-rule-b"].first_seen_at == (
         timedelta(days=180)
     )
     (entry, _) = audit_entries(db_app, "scan.imported")
-    assert entry.details["application"] == "sentineledge"
+    assert entry.details["application"] == "palisade"
     assert entry.details["new"] == 2
 
 
@@ -202,14 +202,14 @@ def test_a_finding_no_longer_reported_is_fixed_and_comes_back_reopened(db_app: F
     run_import(db_app, report(finding("a"), package("1")))
     summary = run_import(db_app, report(package("1")))
     assert summary["fixed"] == 1
-    fixed = vulns(db_app)["sentineledge-rule-a"]
+    fixed = vulns(db_app)["palisade-rule-a"]
     assert fixed.status is VulnStatus.FIXED
     assert fixed.resolved_at is not None
 
     later = datetime.now(UTC) + timedelta(days=3)
     summary = run_import(db_app, report(finding("a"), package("1")), now=later)
     assert summary["reopened"] == 1
-    back = vulns(db_app)["sentineledge-rule-a"]
+    back = vulns(db_app)["palisade-rule-a"]
     assert (back.status, back.resolved_at, back.times_reopened) == (VulnStatus.OPEN, None, 1)
     assert back.sla_due_at == later + timedelta(days=30)  # the SLA clock restarts
 
@@ -222,16 +222,16 @@ def test_a_scan_without_a_report_never_fixes_that_reports_findings(db_app: FastA
     assert summary["fixed"] == 0
     summary = run_import(db_app, report(reports=[*ALL_REPORTS, "zap-baseline.json"]))
     assert summary["fixed"] == 0  # the baseline alone cannot vouch for the API scan's findings
-    assert vulns(db_app)["sentineledge-rule-z"].status is VulnStatus.OPEN
+    assert vulns(db_app)["palisade-rule-z"].status is VulnStatus.OPEN
     summary = run_import(db_app, report(reports=dast))
     assert summary["fixed"] == 1
 
 
 def test_severity_change_keeps_the_original_sla_clock(db_app: FastAPI) -> None:
     run_import(db_app, report(finding("a", "medium")))
-    before = vulns(db_app)["sentineledge-rule-a"]
+    before = vulns(db_app)["palisade-rule-a"]
     run_import(db_app, report(finding("a", "critical")))
-    after = vulns(db_app)["sentineledge-rule-a"]
+    after = vulns(db_app)["palisade-rule-a"]
     assert after.severity == "critical"
     assert after.sla_due_at == before.first_seen_at + timedelta(days=7)
 
@@ -255,7 +255,7 @@ def test_new_critical_findings_are_security_events_and_fixable_ones_open_an_inci
             "exposed_secret",
             "vulnerable_dependency",
         ]
-        assert all(e.evidence["application"] == "sentineledge" for e in events)
+        assert all(e.evidence["application"] == "palisade" for e in events)
         unfixable = next(e for e in events if e.category == "vulnerable_dependency")
         assert unfixable.evidence["fixable"] is False
         assert unfixable.incident_id is None
@@ -310,7 +310,7 @@ def test_risk_acceptance_lifecycle(
     db_app: FastAPI, db_client: TestClient, people: dict[str, Any]
 ) -> None:
     run_import(db_app, report(finding("a", "critical")))
-    v = vulns(db_app)["sentineledge-rule-a"]
+    v = vulns(db_app)["palisade-rule-a"]
     lead = people["lead"]["h"]
 
     too_long = _accept(
@@ -347,7 +347,7 @@ def test_an_expired_acceptance_reopens_its_finding(
     db_app: FastAPI, db_client: TestClient, people: dict[str, Any]
 ) -> None:
     run_import(db_app, report(finding("a")))
-    v = vulns(db_app)["sentineledge-rule-a"]
+    v = vulns(db_app)["palisade-rule-a"]
     assert _accept(db_client, people["lead"]["h"], v.id, v.version).status_code == 201
     with db_app.state.session_factory() as db:
         assert expire_acceptances(db, datetime.now(UTC) + timedelta(days=21)) == 1
@@ -355,7 +355,7 @@ def test_an_expired_acceptance_reopens_its_finding(
         acceptance = db.scalar(select(RiskAcceptance))
         assert acceptance is not None
         assert acceptance.end_reason is AcceptanceEnd.EXPIRED
-    assert vulns(db_app)["sentineledge-rule-a"].status is VulnStatus.OPEN
+    assert vulns(db_app)["palisade-rule-a"].status is VulnStatus.OPEN
     assert audit_entries(db_app, "vulnerability.acceptance_expired")
 
 
@@ -363,10 +363,10 @@ def test_fixing_an_accepted_finding_ends_the_acceptance(
     db_app: FastAPI, db_client: TestClient, people: dict[str, Any]
 ) -> None:
     run_import(db_app, report(finding("a")))
-    v = vulns(db_app)["sentineledge-rule-a"]
+    v = vulns(db_app)["palisade-rule-a"]
     assert _accept(db_client, people["lead"]["h"], v.id, v.version).status_code == 201
     run_import(db_app, report())
-    assert vulns(db_app)["sentineledge-rule-a"].status is VulnStatus.FIXED
+    assert vulns(db_app)["palisade-rule-a"].status is VulnStatus.FIXED
     with db_app.state.session_factory() as db:
         acceptance = db.scalar(select(RiskAcceptance))
         assert acceptance is not None
@@ -390,7 +390,7 @@ def test_status_workflow_rules(
     db_app: FastAPI, db_client: TestClient, people: dict[str, Any]
 ) -> None:
     run_import(db_app, report(finding("a")))
-    v = vulns(db_app)["sentineledge-rule-a"]
+    v = vulns(db_app)["palisade-rule-a"]
     admin = people["admin"]["h"]
 
     fixed = _status(db_client, admin, v.id, "fixed", v.version)
@@ -410,14 +410,14 @@ def test_status_workflow_rules(
 
     # A false positive stays one when the scanner reports it again.
     run_import(db_app, report(finding("a")))
-    assert vulns(db_app)["sentineledge-rule-a"].status is VulnStatus.FALSE_POSITIVE
+    assert vulns(db_app)["palisade-rule-a"].status is VulnStatus.FALSE_POSITIVE
 
 
 def test_developers_work_only_on_their_own_applications(
     db_app: FastAPI, db_client: TestClient, people: dict[str, Any]
 ) -> None:
     run_import(db_app, report(finding("a")))
-    v = vulns(db_app)["sentineledge-rule-a"]
+    v = vulns(db_app)["palisade-rule-a"]
     dev = people["dev"]["h"]
 
     assert db_client.get("/api/v1/vulnerabilities", headers=dev).json()["items"] == []
@@ -455,7 +455,7 @@ def test_viewers_and_analysts_read_but_cannot_act(
     db_app: FastAPI, db_client: TestClient, people: dict[str, Any]
 ) -> None:
     run_import(db_app, report(finding("a")))
-    v = vulns(db_app)["sentineledge-rule-a"]
+    v = vulns(db_app)["palisade-rule-a"]
     for who in ("viewer", "analyst"):
         h = people[who]["h"]
         detail = db_client.get(f"/api/v1/vulnerabilities/{v.id}", headers=h).json()
@@ -480,10 +480,10 @@ def test_list_filters_and_overview(
         assert page.status_code == 200, page.text
         return sorted(item["rule_id"] for item in page.json()["items"])
 
-    assert refs(min_severity="high") == ["CVE-2099-1", "sentineledge-rule-a"]
+    assert refs(min_severity="high") == ["CVE-2099-1", "palisade-rule-a"]
     assert refs(fixable="false") == ["CVE-2099-1"]
     assert refs(category="container") == ["CVE-2099-1"]
-    assert refs(q="rule-c") == ["sentineledge-rule-c"]
+    assert refs(q="rule-c") == ["palisade-rule-c"]
     assert refs(q="100%_") == []  # LIKE wildcards are literal
     assert len(refs(status=["open", "in_progress"])) == 3
 
@@ -519,7 +519,7 @@ def test_scans_and_sboms(db_app: FastAPI, db_client: TestClient, people: dict[st
 
     (sbom,) = db_client.get("/api/v1/sboms", headers=h).json()["items"]
     assert (sbom["artifact"], sbom["component_count"]) == ("api", 3)
-    assert sbom["subject"] == "sentineledge-api:scan"
+    assert sbom["subject"] == "palisade-api:scan"
     detail = db_client.get(f"/api/v1/sboms/{sbom['id']}", params={"q": "zlib"}, headers=h).json()
     assert detail["components_total"] == 1
     assert detail["components"][0]["licenses"] == ["Zlib"]
@@ -557,7 +557,7 @@ def test_cli_import(db_app: FastAPI) -> None:
         stdin=io.StringIO(json.dumps(bundle)),
     )
     assert code == 0, out.getvalue()
-    assert "Imported SCAN-0001 for sentineledge: 1 findings (1 new" in out.getvalue()
+    assert "Imported SCAN-0001 for palisade: 1 findings (1 new" in out.getvalue()
 
     for argv, payload in [
         (["import-scan", "--commit", "short"], bundle),
@@ -579,14 +579,14 @@ def test_cli_import(db_app: FastAPI) -> None:
 @pytest.mark.parametrize(
     "statement",
     [
-        "UPDATE sentinel.scan_runs SET gate_passed = true",
-        "DELETE FROM sentinel.scan_runs",
-        "DELETE FROM sentinel.vulnerabilities",
-        "DELETE FROM sentinel.risk_acceptances",
-        "UPDATE sentinel.risk_acceptances SET justification = 'rewritten'",
-        "UPDATE sentinel.risk_acceptances SET expires_at = now() + interval '10 years'",
-        "UPDATE sentinel.sboms SET document_sha256 = 'x'",
-        "DELETE FROM sentinel.sboms",
+        "UPDATE palisade.scan_runs SET gate_passed = true",
+        "DELETE FROM palisade.scan_runs",
+        "DELETE FROM palisade.vulnerabilities",
+        "DELETE FROM palisade.risk_acceptances",
+        "UPDATE palisade.risk_acceptances SET justification = 'rewritten'",
+        "UPDATE palisade.risk_acceptances SET expires_at = now() + interval '10 years'",
+        "UPDATE palisade.sboms SET document_sha256 = 'x'",
+        "DELETE FROM palisade.sboms",
     ],
 )
 def test_the_app_role_cannot_rewrite_the_record(db_app: FastAPI, statement: str) -> None:
@@ -619,7 +619,7 @@ def test_dashboard_vulnerability_control_is_measured_once_a_scan_exists(
     # Scanner rule IDs are findings, not detection rules: they stay out of "most matched rules".
     overview = db_client.get("/api/v1/security/overview", params={"view": "live"}, headers=h).json()
     rules = [r["rule_id"] for r in overview["top_rules"]]
-    assert not [r for r in rules if r.startswith(("CVE-", "sentineledge-rule"))]
+    assert not [r for r in rules if r.startswith(("CVE-", "palisade-rule"))]
 
 
 def test_api_inventory_reports_the_last_authenticated_dast_scan(

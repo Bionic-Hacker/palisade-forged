@@ -1,5 +1,5 @@
 variable "name" {
-  description = "Instance identifier and name prefix, e.g. sentineledge-dev."
+  description = "Instance identifier and name prefix, e.g. palisade-dev."
   type        = string
 }
 
@@ -49,16 +49,16 @@ variable "allocated_storage_gb" {
 variable "db_name" {
   description = "Application database name."
   type        = string
-  default     = "sentineledge"
+  default     = "palisade"
 }
 
 variable "master_username" {
   description = "The administrative role. It must not be one of the application's roles (db/bootstrap-roles.sh refuses them)."
   type        = string
-  default     = "sentinel_admin"
+  default     = "palisade_admin"
 
   validation {
-    condition     = !contains(["sentinel_app", "sentinel_migrator", "postgres", "rdsadmin"], var.master_username)
+    condition     = !contains(["palisade_app", "palisade_migrator", "postgres", "rdsadmin"], var.master_username)
     error_message = "master_username must be a separate administrative role, not an application role or a reserved name."
   }
 }

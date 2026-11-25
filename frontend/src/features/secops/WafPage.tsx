@@ -28,7 +28,7 @@ export function WafPage() {
         <p className="mt-1 max-w-prose text-ink-muted">
           AWS WAF protects the platform on CloudFront, with rules changed only through reviewed Terraform pull requests;
           what it blocks is read back here. A simulated WAF runs inside the attack simulator everywhere, using
-          SentinelEdge's own detection rules.
+          Palisade Forged's own detection rules.
         </p>
       </header>
       {READERS.includes(user.role) && <AwsWafSection canSync={OPERATORS.includes(user.role)} />}
@@ -111,7 +111,7 @@ function SimulatedWaf({ canChange }: { canChange: boolean }) {
         <>
           <p className="text-sm text-ink-muted">
             Web ACL <code className="font-mono text-xs">{rules.web_acl}</code>. A rule in block mode stops a matching request
-            at the edge; in count mode it is logged and the request continues to SentinelEdge, where the application's own
+            at the edge; in count mode it is logged and the request continues to Palisade Forged, where the application's own
             detection records it too. Run a simulation after a change to see the difference.
           </p>
           <div className="overflow-x-auto rounded-md border border-line">

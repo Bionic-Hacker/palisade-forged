@@ -34,7 +34,7 @@ export function ThreatModelingPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Threat Modeling</h1>
         <p className="mt-1 max-w-prose text-ink-muted">
           Assets, trust boundaries, data flows and threats (STRIDE or PASTA), each threat linked to the controls that mitigate
-          it. SentinelEdge's own model is maintained as code and loaded from the reviewed threat model; models for other
+          it. Palisade Forged's own model is maintained as code and loaded from the reviewed threat model; models for other
           applications are built here.
         </p>
       </header>

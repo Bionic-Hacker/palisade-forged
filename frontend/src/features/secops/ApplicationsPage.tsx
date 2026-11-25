@@ -74,7 +74,7 @@ export function ApplicationsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Applications</h1>
           <p className="mt-1 max-w-prose text-ink-muted">
-            The applications SentinelEdge protects, with their owners and criticality. SentinelEdge is the first: its
+            The applications Palisade Forged protects, with their owners and criticality. Palisade Forged is the first: its
             figures are measured live. Values that need a later phase say so rather than show a made-up number.
           </p>
         </div>
@@ -429,7 +429,7 @@ function RegisterForm({
         <textarea name="description" maxLength={500} rows={2} className="w-full rounded border border-line bg-canvas px-3 py-2 text-sm" />
       </label>
       <p className="text-xs text-ink-muted">
-        The domain is recorded only. SentinelEdge never connects to it, and it starts monitoring an application only when
+        The domain is recorded only. Palisade Forged never connects to it, and it starts monitoring an application only when
         its telemetry is connected in a later phase.
       </p>
       <FormError error={error} />

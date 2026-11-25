@@ -19,7 +19,7 @@
 | Simulated WAF events (simulations only) | WAF page; real WAF logs arrive in Phase 5 |
 
 HTTP analysis is **detect-only**: it records the attempt and the application handles the request
-normally. SentinelEdge uses the ORM with bound parameters everywhere, so a recorded payload is an
+normally. Palisade Forged uses the ORM with bound parameters everywhere, so a recorded payload is an
 attempt, not proof of injection. The question is whether anything reached a vulnerable path.
 
 Rule out false positives: open the event and read **What matched**. Text like `O'Brien` or

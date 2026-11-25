@@ -17,7 +17,7 @@ from app.models.application import AppEnvironment, AppStatus, Criticality
 from app.schemas.auth import StrictModel
 from app.schemas.incidents import Person
 
-# A DNS hostname (no scheme, port, path or credentials). SentinelEdge never connects to it.
+# A DNS hostname (no scheme, port, path or credentials). Palisade Forged never connects to it.
 _HOSTNAME = re.compile(r"^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))*$")
 _LINE_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _TEXT_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")

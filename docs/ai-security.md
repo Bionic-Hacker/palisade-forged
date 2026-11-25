@@ -17,7 +17,7 @@ reasons are in [ADR-0006](adr/0006-amazon-bedrock-ai-provider.md),
 
 ## Providers
 
-| `SENTINEL_AI_PROVIDER` | What answers | Cost | Provenance shown |
+| `PALISADE_AI_PROVIDER` | What answers | Cost | Provenance shown |
 |---|---|---|---|
 | `disabled` (default) | Nothing: analyses are refused (503 `ai_disabled`) | None | — |
 | `offline` | A deterministic analyser that answers from the platform's verdict, never from the text | None | LOCAL |
@@ -29,10 +29,10 @@ reasons are in [ADR-0006](adr/0006-amazon-bedrock-ai-provider.md),
 
 | Setting | Default | Checked |
 |---|---|---|
-| `SENTINEL_AI_REQUESTS_PER_USER_PER_DAY` | 20 | Before the call (429 `ai_quota_exceeded`) |
-| `SENTINEL_AI_TOKENS_PER_DAY` | 200,000 (all users) | Before the call |
-| `SENTINEL_AI_MAX_OUTPUT_TOKENS` | 800 | Sent as the model's limit; a cut-off answer is a failure |
-| `SENTINEL_AI_TIMEOUT_SECONDS` | 30 | Bedrock read timeout, one retry; nginx allows the endpoint 75 s |
+| `PALISADE_AI_REQUESTS_PER_USER_PER_DAY` | 20 | Before the call (429 `ai_quota_exceeded`) |
+| `PALISADE_AI_TOKENS_PER_DAY` | 200,000 (all users) | Before the call |
+| `PALISADE_AI_MAX_OUTPUT_TOKENS` | 800 | Sent as the model's limit; a cut-off answer is a failure |
+| `PALISADE_AI_TIMEOUT_SECONDS` | 30 | Bedrock read timeout, one retry; nginx allows the endpoint 75 s |
 
 ## Who may do what
 

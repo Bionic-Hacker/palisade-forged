@@ -1,6 +1,6 @@
 # Terraform
 
-SentinelEdge's AWS infrastructure. Writing and checking it costs nothing; only `apply` creates
+Palisade Forged's AWS infrastructure. Writing and checking it costs nothing; only `apply` creates
 billable resources, and only from a plan that has been saved and reviewed. Setup, credentials and
 the deploy window are in [docs/aws-setup.md](../docs/aws-setup.md). The decisions are in
 [ADR-0014](../docs/adr/0014-terraform-state-and-environment-isolation.md) (state and isolation)

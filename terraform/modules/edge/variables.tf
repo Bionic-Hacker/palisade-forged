@@ -1,10 +1,10 @@
 variable "name" {
-  description = "Name prefix, e.g. sentineledge-dev."
+  description = "Name prefix, e.g. palisade-dev."
   type        = string
 }
 
 variable "domain" {
-  description = "The platform's name (the zone apex), e.g. sentineledge.bionichacker.dev."
+  description = "The platform's name (the zone apex), e.g. palisade.bionichacker.dev."
   type        = string
 }
 

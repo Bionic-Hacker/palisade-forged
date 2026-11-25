@@ -250,8 +250,8 @@ const measure = (status: "measured" | "not_connected" | "planned", value: number
 function application(over: Partial<Application> = {}): Application {
   return {
     id: "5e7e1ed6-0000-4000-8000-000000000001",
-    slug: "sentineledge",
-    name: "SentinelEdge",
+    slug: "palisade",
+    name: "Palisade Forged",
     description: "This platform.",
     owner: null,
     environment: "local",
@@ -275,7 +275,7 @@ function application(over: Partial<Application> = {}): Application {
 }
 
 const WAF_RULES: WafRuleList = {
-  web_acl: "sentineledge-simulated-acl",
+  web_acl: "palisade-simulated-acl",
   note: "Changing a rule here affects simulations only.",
   items: [
     {
@@ -680,7 +680,7 @@ describe("applications", () => {
 
   it("shows planned measures as planned, not as numbers", async () => {
     await renderAs("VIEWER", "/applications", { "/api/v1/applications": () => jsonResponse({ items: [application()] }) });
-    expect(await screen.findByRole("heading", { name: /SentinelEdge/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Palisade Forged/ })).toBeInTheDocument();
     expect(tile("API endpoints")).toHaveTextContent("45");
     expect(tile("Security score")).toHaveTextContent("Phase 10");
   });
@@ -718,7 +718,7 @@ describe("simulated WAF", () => {
         "/api/v1/edge/status": () =>
           jsonResponse({
             waf_logs_enabled: true,
-            waf_log_group: "aws-waf-logs-sentineledge-dev-edge",
+            waf_log_group: "aws-waf-logs-palisade-dev-edge",
             certificate_regions: ["us-east-1", "us-east-2"],
             sync_interval_seconds: 300,
             last_sync: {
@@ -736,7 +736,7 @@ describe("simulated WAF", () => {
       }),
     );
     expect(await screen.findByRole("heading", { name: "AWS WAF on CloudFront" })).toBeInTheDocument();
-    expect(await screen.findByText("aws-waf-logs-sentineledge-dev-edge")).toBeInTheDocument();
+    expect(await screen.findByText("aws-waf-logs-palisade-dev-edge")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "AWS WAF blocks by rule, last 24 hours" })).toHaveTextContent("SQLi_QUERYARGUMENTS");
     // Viewers read; only leads can sync.
     expect(screen.queryByRole("button", { name: "Sync now" })).not.toBeInTheDocument();
@@ -864,13 +864,13 @@ describe("certificates", () => {
           regions: ["us-east-1", "us-east-2"],
           error: null,
           items: [
-            cert("origin.sentineledge.example.com", "us-east-2", 10, "expiring", "high"),
-            cert("sentineledge.example.com", "us-east-1", 380, null, null),
+            cert("origin.palisade.example.com", "us-east-2", 10, "expiring", "high"),
+            cert("palisade.example.com", "us-east-1", 380, null, null),
           ],
         }),
     });
     const table = await screen.findByRole("table", { name: "Certificates in AWS Certificate Manager" });
-    expect(within(table).getByText("origin.sentineledge.example.com")).toBeInTheDocument();
+    expect(within(table).getByText("origin.palisade.example.com")).toBeInTheDocument();
     expect(within(table).getByText("Expiring")).toBeInTheDocument();
     expect(within(table).getByText("Issued")).toBeInTheDocument();
     expect(within(table).getByText("380 days left")).toBeInTheDocument();

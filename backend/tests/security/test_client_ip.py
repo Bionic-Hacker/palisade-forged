@@ -76,7 +76,7 @@ def test_rate_limiting_cannot_be_disabled_when_deployed() -> None:
             environment="production",
             rate_limit_enabled=False,
             db_sslmode="verify-full",
-            public_origins=["https://sentinel.example.com"],
+            public_origins=["https://palisade.example.com"],
             password_hash_memory_kib=19456,
             password_hash_time_cost=2,
         )

@@ -94,7 +94,7 @@ function SecurityOverview() {
             Security dashboard
           </h1>
           <p className="mt-1 max-w-prose text-ink-muted">
-            Incidents, attack activity and traffic for SentinelEdge itself. Live and simulated data are never combined:
+            Incidents, attack activity and traffic for Palisade Forged itself. Live and simulated data are never combined:
             switch views to see the attack simulator's output.
           </p>
         </div>
@@ -456,7 +456,7 @@ function PlatformStatus() {
           Platform status
         </h2>
         <p className="mt-1 max-w-prose text-ink-muted">
-          What SentinelEdge does today, and what is real, local, simulated, or demo data.
+          What Palisade Forged does today, and what is real, local, simulated, or demo data.
         </p>
       </header>
 
@@ -507,7 +507,7 @@ function PlatformStatus() {
         {caps.state === "error" && <ErrorPanel error={caps.error} />}
         {caps.state === "ready" && (
           <CapabilityTable
-            caption="All SentinelEdge capabilities with provenance, status, and delivery phase"
+            caption="All Palisade Forged capabilities with provenance, status, and delivery phase"
             items={[...caps.data].sort((a, b) => a.phase - b.phase || a.name.localeCompare(b.name))}
           />
         )}

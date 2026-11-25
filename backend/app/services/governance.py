@@ -6,7 +6,7 @@ first governance request after a new catalogue arrives loads it into the databas
 advisory lock so concurrent requests load it once:
 * controls and requirements are upserted by reference; one dropped from the documents is
   retired, never deleted;
-* SentinelEdge's own threat model (origin `catalogue`) is upserted the same way, with its
+* Palisade Forged's own threat model (origin `catalogue`) is upserted the same way, with its
   elements, threats and the links between threats, controls and requirements.
 The catalogue model is read-only here: it changes through a reviewed pull request to the
 documents. Every sync is audited with the catalogue's digest.
@@ -140,12 +140,12 @@ def sync_catalogue(db: Session, catalogue: dict[str, Any] | None = None) -> bool
     model = current or ThreatModel(
         id=uuid.uuid4(),
         application_id=app.id,
-        name="SentinelEdge",
+        name="Palisade Forged",
         method=ModelMethod.STRIDE,
         origin=ModelOrigin.CATALOGUE,
         status=ModelStatus.ACTIVE,
         scope=(
-            "SentinelEdge itself: the SPA, the API, its database and its delivery pipeline. "
+            "Palisade Forged itself: the SPA, the API, its database and its delivery pipeline. "
             "Maintained as code in docs/threat-model.md and changed only by reviewed pull request."
         ),
         pasta={},
@@ -371,7 +371,7 @@ class GovernanceService:
             raise ApiError(
                 409,
                 "maintained_as_code",
-                "SentinelEdge's own threat model is maintained as code in docs/threat-model.md "
+                "Palisade Forged's own threat model is maintained as code in docs/threat-model.md "
                 "and changes only through a reviewed pull request.",
             )
         return model, app
@@ -955,7 +955,7 @@ class GovernanceService:
 
     def delete_model(self, principal: Principal, model_id: uuid.UUID) -> None:
         """Delete an application model with its elements and threats. The audit record keeps a
-        summary of what was removed; SentinelEdge's own model refuses (maintained as code)."""
+        summary of what was removed; Palisade Forged's own model refuses (maintained as code)."""
         model, app = self._editable(principal, model_id)
         threats = list(
             self.db.scalars(select(Threat).where(Threat.model_id == model.id).order_by(Threat.ref))

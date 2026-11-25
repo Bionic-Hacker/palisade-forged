@@ -435,7 +435,7 @@ def test_tampering_with_the_timeline_is_detected(
     # Someone with table-owner rights edits the note directly in the database.
     with owner_engine.begin() as conn:
         conn.execute(
-            text("UPDATE sentinel.incident_timeline SET body = 'Rewritten' WHERE id = :id"),
+            text("UPDATE palisade.incident_timeline SET body = 'Rewritten' WHERE id = :id"),
             {"id": note["id"]},
         )
     detail = db_client.get(f"/api/v1/incidents/{incident['id']}", headers=lead).json()
@@ -451,7 +451,7 @@ def test_deleting_a_timeline_entry_is_detected(
     created = incident["timeline"][0]
     with owner_engine.begin() as conn:
         conn.execute(
-            text("DELETE FROM sentinel.incident_timeline WHERE id = :id"), {"id": created["id"]}
+            text("DELETE FROM palisade.incident_timeline WHERE id = :id"), {"id": created["id"]}
         )
     detail = db_client.get(f"/api/v1/incidents/{incident['id']}", headers=lead).json()
     assert detail["integrity"] == {
@@ -471,10 +471,10 @@ def app_engine(migrator_engine: Engine) -> Iterator[Engine]:
 @pytest.mark.parametrize(
     "statement",
     [
-        "UPDATE sentinel.incident_timeline SET body = 'x'",
-        "DELETE FROM sentinel.incident_timeline",
-        "DELETE FROM sentinel.incidents",
-        "UPDATE sentinel.security_events SET severity = 'info'",
+        "UPDATE palisade.incident_timeline SET body = 'x'",
+        "DELETE FROM palisade.incident_timeline",
+        "DELETE FROM palisade.incidents",
+        "UPDATE palisade.security_events SET severity = 'info'",
     ],
 )
 def test_app_role_cannot_rewrite_incident_records(
@@ -494,10 +494,10 @@ def test_evidence_links_are_write_once(
     second = create(db_client, people["lead"]["h"]).json()
     for statement, params in (
         (
-            "UPDATE sentinel.security_events SET incident_id = :other WHERE id = :e",
+            "UPDATE palisade.security_events SET incident_id = :other WHERE id = :e",
             {"other": second["id"]},
         ),
-        ("UPDATE sentinel.security_events SET incident_id = NULL WHERE id = :e", {}),
+        ("UPDATE palisade.security_events SET incident_id = NULL WHERE id = :e", {}),
     ):
         with app_engine.connect() as conn, pytest.raises(DBAPIError) as excinfo:
             conn.execute(text(statement), {"e": str(e), **params})

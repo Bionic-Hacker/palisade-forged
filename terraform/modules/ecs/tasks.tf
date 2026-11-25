@@ -29,18 +29,18 @@ locals {
   # environment = dev makes the app refuse unverified database TLS, plain-HTTP origins and
   # debug logging (deployed defaults).
   app_environment = [
-    { name = "SENTINEL_ENVIRONMENT", value = var.environment },
-    { name = "SENTINEL_LOG_LEVEL", value = "INFO" },
-    { name = "SENTINEL_DB_HOST", value = var.db_host },
-    { name = "SENTINEL_DB_PORT", value = tostring(var.db_port) },
-    { name = "SENTINEL_DB_NAME", value = var.db_name },
-    { name = "SENTINEL_DB_SSLMODE", value = "verify-full" },
-    { name = "SENTINEL_DB_SSLROOTCERT", value = local.rds_ca_path },
+    { name = "PALISADE_ENVIRONMENT", value = var.environment },
+    { name = "PALISADE_LOG_LEVEL", value = "INFO" },
+    { name = "PALISADE_DB_HOST", value = var.db_host },
+    { name = "PALISADE_DB_PORT", value = tostring(var.db_port) },
+    { name = "PALISADE_DB_NAME", value = var.db_name },
+    { name = "PALISADE_DB_SSLMODE", value = "verify-full" },
+    { name = "PALISADE_DB_SSLROOTCERT", value = local.rds_ca_path },
     # Every app task validates these at start (a deployed environment refuses a plain-HTTP origin),
     # so migrations and the anchor task need them as much as the API does.
-    { name = "SENTINEL_TRUSTED_HOSTS", value = var.host_name },
-    { name = "SENTINEL_PUBLIC_ORIGINS", value = "https://${var.host_name}" },
-    { name = "SENTINEL_AWS_REGION", value = var.region },
+    { name = "PALISADE_TRUSTED_HOSTS", value = var.host_name },
+    { name = "PALISADE_PUBLIC_ORIGINS", value = "https://${var.host_name}" },
+    { name = "PALISADE_AWS_REGION", value = var.region },
   ]
 }
 
@@ -72,21 +72,21 @@ resource "aws_ecs_task_definition" "api" {
     environment = concat(local.app_environment, [
       # The ALB (and, in Phase 5, CloudFront's VPC origin) connect from the app subnets; the
       # API trusts X-Forwarded-For from those addresses only.
-      { name = "SENTINEL_TRUSTED_PROXY_CIDRS", value = join(",", var.trusted_proxy_cidrs) },
-      { name = "SENTINEL_AI_PROVIDER", value = var.ai_provider },
-      { name = "SENTINEL_AI_MODEL", value = "us.${var.bedrock_model_id}" },
+      { name = "PALISADE_TRUSTED_PROXY_CIDRS", value = join(",", var.trusted_proxy_cidrs) },
+      { name = "PALISADE_AI_PROVIDER", value = var.ai_provider },
+      { name = "PALISADE_AI_MODEL", value = "us.${var.bedrock_model_id}" },
       # Two attempts must fit inside CloudFront's 60-second origin timeout (Phase 5).
-      { name = "SENTINEL_AI_TIMEOUT_SECONDS", value = "25" },
+      { name = "PALISADE_AI_TIMEOUT_SECONDS", value = "25" },
       # The edge read back (ADR-0029): real WAF blocks and ACM certificates, read-only.
-      { name = "SENTINEL_WAF_LOG_REGION", value = var.waf_log_region },
-      { name = "SENTINEL_CERTIFICATE_REGIONS", value = join(",", var.certificate_regions) },
+      { name = "PALISADE_WAF_LOG_REGION", value = var.waf_log_region },
+      { name = "PALISADE_CERTIFICATE_REGIONS", value = join(",", var.certificate_regions) },
       ], var.waf_log_group == null ? [] : [
-      { name = "SENTINEL_WAF_LOG_GROUP", value = var.waf_log_group },
+      { name = "PALISADE_WAF_LOG_GROUP", value = var.waf_log_group },
     ])
     secrets = [
-      { name = "SENTINEL_DB_PASSWORD", valueFrom = var.secret_arns["db_app_password"] },
-      { name = "SENTINEL_JWT_SIGNING_KEY", valueFrom = var.secret_arns["jwt_signing_key"] },
-      { name = "SENTINEL_MFA_ENCRYPTION_KEY", valueFrom = var.secret_arns["mfa_encryption_key"] },
+      { name = "PALISADE_DB_PASSWORD", valueFrom = var.secret_arns["db_app_password"] },
+      { name = "PALISADE_JWT_SIGNING_KEY", valueFrom = var.secret_arns["jwt_signing_key"] },
+      { name = "PALISADE_MFA_ENCRYPTION_KEY", valueFrom = var.secret_arns["mfa_encryption_key"] },
     ]
     healthCheck = {
       command     = ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:${var.app_port}/api/v1/health', timeout=2).status == 200 else 1)"]
@@ -125,7 +125,7 @@ resource "aws_ecs_task_definition" "migrate" {
     command     = ["alembic", "upgrade", "head"]
     environment = local.app_environment
     secrets = [
-      { name = "SENTINEL_DB_MIGRATOR_PASSWORD", valueFrom = var.secret_arns["db_migrator_password"] },
+      { name = "PALISADE_DB_MIGRATOR_PASSWORD", valueFrom = var.secret_arns["db_migrator_password"] },
     ]
     logConfiguration = { logDriver = "awslogs", options = local.log_options["migrate"] }
   })])
@@ -166,8 +166,8 @@ resource "aws_ecs_task_definition" "dbadmin" {
     secrets = [
       { name = "PGUSER", valueFrom = "${var.master_secret_arn}:username::" },
       { name = "PGPASSWORD", valueFrom = "${var.master_secret_arn}:password::" },
-      { name = "SENTINEL_DB_APP_PASSWORD", valueFrom = var.secret_arns["db_app_password"] },
-      { name = "SENTINEL_DB_MIGRATOR_PASSWORD", valueFrom = var.secret_arns["db_migrator_password"] },
+      { name = "PALISADE_DB_APP_PASSWORD", valueFrom = var.secret_arns["db_app_password"] },
+      { name = "PALISADE_DB_MIGRATOR_PASSWORD", valueFrom = var.secret_arns["db_migrator_password"] },
     ]
     logConfiguration = { logDriver = "awslogs", options = local.log_options["dbadmin"] }
   })])
@@ -201,10 +201,10 @@ resource "aws_ecs_task_definition" "anchor" {
     user      = "10001:10001"
     command   = ["python", "-m", "app.cli", "audit-anchor", "export"]
     environment = concat(local.app_environment, [
-      { name = "SENTINEL_AUDIT_ANCHOR_BUCKET", value = var.audit_anchor_bucket },
+      { name = "PALISADE_AUDIT_ANCHOR_BUCKET", value = var.audit_anchor_bucket },
     ])
     secrets = [
-      { name = "SENTINEL_DB_PASSWORD", valueFrom = var.secret_arns["db_app_password"] },
+      { name = "PALISADE_DB_PASSWORD", valueFrom = var.secret_arns["db_app_password"] },
     ]
     logConfiguration = { logDriver = "awslogs", options = local.log_options["anchor"] }
   })])
@@ -238,10 +238,10 @@ resource "aws_ecs_task_definition" "admin" {
     user      = "10001:10001"
     command   = ["python", "-m", "app.cli", "create-admin", "--help"]
     environment = concat(local.app_environment, [
-      { name = "SENTINEL_ADMIN_OTP_SECRET", value = var.admin_otp_secret_arn },
+      { name = "PALISADE_ADMIN_OTP_SECRET", value = var.admin_otp_secret_arn },
     ])
     secrets = [
-      { name = "SENTINEL_DB_PASSWORD", valueFrom = var.secret_arns["db_app_password"] },
+      { name = "PALISADE_DB_PASSWORD", valueFrom = var.secret_arns["db_app_password"] },
     ]
     logConfiguration = { logDriver = "awslogs", options = local.log_options["admin"] }
   })])

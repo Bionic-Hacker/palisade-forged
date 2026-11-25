@@ -1,9 +1,9 @@
-# SentinelEdge developer entry points. `make help` lists targets.
+# Palisade Forged developer entry points. `make help` lists targets.
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
 
-.PHONY: book prune-rate-limits help env env-check dev down logs clean install test test-backend test-frontend lint \
+.PHONY: prune-rate-limits help env env-check dev down logs clean install test test-backend test-frontend lint \
         typecheck security secrets-scan lock-backend precommit check verify-hardening \
         create-admin verify-audit migrate smoke scan scan-test sbom dast scan-gate image-digests scan-import \
         governance-catalogue accepted-risks ai-check bedrock-credentials bedrock-credentials-clear \
@@ -34,7 +34,7 @@ env-check: # Refuse to start with a .env from an older phase (missing required s
 
 dev: env env-check ## Build and start the local stack (web :8080, api :8000)
 	@docker compose up --build -d || { ./scripts/diagnose-startup.sh; exit 1; }
-	@echo "SentinelEdge:  http://localhost:8080   API health: http://localhost:8000/api/v1/health"
+	@echo "Palisade Forged:  http://localhost:8080   API health: http://localhost:8000/api/v1/health"
 
 down: ## Stop the local stack
 	docker compose down
@@ -103,14 +103,10 @@ lock-backend: ## Re-resolve hash-pinned backend lock files
 	cd backend && pip-compile -q --generate-hashes --strip-extras --allow-unsafe -o requirements.txt requirements.in
 	cd backend && pip-compile -q --generate-hashes --strip-extras --allow-unsafe -o requirements-dev.txt requirements-dev.in
 
-book: ## Rebuild the engineering book PDF (docs/book/SentinelEdge-Engineering-Blueprint.pdf)
-	python -m pip install -q --require-hashes -r docs/book/requirements.txt
-	python docs/book/build.py
-
 scan: ## Application security scans (SAST, SCA, secrets, IaC, containers, SBOM), then the gate
 	./scripts/scan.sh
 
-scan-test: ## Test the SentinelEdge Semgrep rules against their annotated examples
+scan-test: ## Test the Palisade Forged Semgrep rules against their annotated examples
 	docker run --rm -u "$$(id -u):$$(id -g)" -e HOME=/tmp -v "$$PWD:/src:ro" -w /src \
 	  $$(grep -m1 -o 'semgrep/semgrep:[^}"]*' scripts/scan.sh) \
 	  semgrep --metrics=off --disable-version-check --test scanning/semgrep
@@ -127,7 +123,7 @@ scan-gate: ## Re-apply the gate to the existing reports (after editing accepted-
 scan-import: ## Import reports/scan into vulnerability management (FROM=dir SOURCE=ci for a CI artifact)
 	@test -d "$(or $(FROM),reports/scan)" || { echo "No reports at $(or $(FROM),reports/scan): run make scan first"; exit 2; }
 	set -o pipefail; python3 scripts/scan-bundle.py "$(or $(FROM),reports/scan)" | docker compose exec -T api \
-	  python -m app.cli import-scan --application "$(or $(APP),sentineledge)" --source "$(or $(SOURCE),local)" \
+	  python -m app.cli import-scan --application "$(or $(APP),palisade)" --source "$(or $(SOURCE),local)" \
 	  $(if $(COMMIT),--commit "$(COMMIT)",$(if $(FROM),,--commit "$$(git rev-parse HEAD)" --branch "$$(git rev-parse --abbrev-ref HEAD)")) \
 	  --actor "$$(git config user.email || echo operator)"
 
@@ -142,7 +138,7 @@ governance-catalogue: ## Regenerate the governance catalogue after editing docs/
 ai-check: ## Send one synthetic analysis to the configured AI provider and check the answer (SHOW=1 prints the raw answer)
 	docker compose exec -T api python -m app.cli ai-check $(if $(SHOW),--show-answer)
 
-bedrock-credentials: ## Write a one-model Bedrock session for the local API to .env.bedrock (AWS_PROFILE=sentineledge)
+bedrock-credentials: ## Write a one-model Bedrock session for the local API to .env.bedrock (AWS_PROFILE=palisade)
 	./scripts/bedrock-credentials.sh
 
 bedrock-credentials-clear: ## Remove the Bedrock session credentials and reload the API without them

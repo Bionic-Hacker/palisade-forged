@@ -112,7 +112,7 @@ def test_migration_imports_the_documented_exceptions(migrator_engine: Engine) ->
         rows = conn.execute(
             text(
                 "SELECT number, status, imported, approver_label, expires_on "
-                "FROM sentinel.exceptions ORDER BY number"
+                "FROM palisade.exceptions ORDER BY number"
             )
         ).all()
     assert [(r.number, r.status, r.imported) for r in rows] == [
@@ -163,7 +163,7 @@ def test_the_database_refuses_self_approval_and_rewritten_decisions(
     with migrator_engine.connect() as conn, pytest.raises(IntegrityError):
         conn.execute(
             text(
-                "UPDATE sentinel.exceptions SET approver_id = requester_id, "
+                "UPDATE palisade.exceptions SET approver_id = requester_id, "
                 "approver_label = 'x', status = 'approved' WHERE id = :id"
             ),
             {"id": e["id"]},
@@ -174,9 +174,9 @@ def test_the_database_refuses_self_approval_and_rewritten_decisions(
         headers=people["admin"]["h"],
     )
     for sql in (
-        "UPDATE sentinel.exceptions SET justification = 'rewritten afterwards' WHERE id = :id",
-        "UPDATE sentinel.exceptions SET expires_on = expires_on + 365 WHERE id = :id",
-        "UPDATE sentinel.exceptions SET approver_label = 'someone else' WHERE id = :id",
+        "UPDATE palisade.exceptions SET justification = 'rewritten afterwards' WHERE id = :id",
+        "UPDATE palisade.exceptions SET expires_on = expires_on + 365 WHERE id = :id",
+        "UPDATE palisade.exceptions SET approver_label = 'someone else' WHERE id = :id",
     ):
         # Not even the table owner can rewrite a decided exception.
         with (
@@ -307,7 +307,7 @@ def test_approved_scan_finding_exceptions_become_the_gate_register(
         lead,
         title='Accept a base-image "curl" CVE until the fix lands',
         scope="scan_finding",
-        scope_ref="sentineledge-api image: curl",
+        scope_ref="palisade-api image: curl",
         gate_match={"tool": "trivy", "rule": "CVE-2026-0001", "component": "curl@*"},
     )
     db_client.post(
@@ -380,7 +380,7 @@ def test_developers_raise_requests_only_for_their_own_applications(
     assert audit_entries(db_app, "authz.denied")[-1].resource_type == "application"
 
     mine = request_exception(db_client, dev, application_id=created.json()["id"])
-    request_exception(db_client, people["lead"]["h"])  # SentinelEdge's: not visible to dev
+    request_exception(db_client, people["lead"]["h"])  # Palisade Forged's: not visible to dev
     listed = db_client.get("/api/v1/exceptions", headers=dev).json()["items"]
     assert [e["id"] for e in listed] == [mine["id"]]
     decide = db_client.post(
@@ -505,7 +505,7 @@ def test_a_cancelled_change_cannot_be_revived_or_rewritten(
     assert move(db_client, people["admin"]["h"], c, "approved").status_code == 409
     with migrator_engine.connect() as conn, pytest.raises(DBAPIError, match="cannot be rewritten"):
         conn.execute(
-            text("UPDATE sentinel.change_requests SET rollback_plan = 'none' WHERE id = :id"),
+            text("UPDATE palisade.change_requests SET rollback_plan = 'none' WHERE id = :id"),
             {"id": c["id"]},
         )
 
@@ -531,4 +531,4 @@ def test_the_app_role_cannot_delete_governance_decisions(
     submit_change(db_client, people["lead"]["h"])
     for table in ("exceptions", "change_requests"):
         with db_app.state.session_factory() as db, pytest.raises(ProgrammingError):
-            db.execute(text(f"DELETE FROM sentinel.{table}"))  # noqa: S608 - constant names
+            db.execute(text(f"DELETE FROM palisade.{table}"))  # noqa: S608 - constant names

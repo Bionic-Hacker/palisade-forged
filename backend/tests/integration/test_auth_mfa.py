@@ -126,7 +126,7 @@ def test_valid_code_completes_login(
     response = _verify(db_client, _challenge(db_client), _next_code(secret))
     assert response.status_code == 200  # type: ignore[attr-defined]
     assert response.json()["status"] == "authenticated"  # type: ignore[attr-defined]
-    assert "__Host-sentinel_refresh" in response.headers["set-cookie"]  # type: ignore[attr-defined]
+    assert "__Host-palisade_refresh" in response.headers["set-cookie"]  # type: ignore[attr-defined]
     (entry,) = [e for e in audit_entries(db_app, AuditAction.LOGIN_MFA) if e.result == "success"]
     assert entry.details["method"] == "totp"
 
@@ -176,8 +176,8 @@ def test_expired_challenge_rejected(
     past = utcnow() - timedelta(minutes=10)
     expired = jwt.encode(
         {
-            "iss": "sentineledge",
-            "aud": "sentineledge-api",
+            "iss": "palisade",
+            "aud": "palisade-api",
             "typ": "mfa_challenge",
             "sub": str(user.id),
             "jti": "x",

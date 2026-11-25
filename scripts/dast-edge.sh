@@ -15,7 +15,7 @@ OUT="$ROOT/reports/edge"
 
 die() { printf 'dast-edge: %s\n' "$*" >&2; exit 2; }
 outputs="$("$ROOT/scripts/tf.sh" dev output-json)" \
-  || die "could not read the dev stack: sign in first (aws login --profile sentineledge)"
+  || die "could not read the dev stack: sign in first (aws login --profile palisade)"
 url="$(printf '%s' "$outputs" | python3 -c '
 import json, sys
 try:

@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 pytestmark = pytest.mark.security
 
-SECRET_MARKER = "postgresql://sentinel:hunter2@db.internal:5432/prod"
+SECRET_MARKER = "postgresql://palisade:hunter2@db.internal:5432/prod"
 
 
 class Probe(BaseModel):
@@ -45,7 +45,7 @@ def test_unhandled_exception_is_logged_internally(
     test_client: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     test_client.get("/api/v1/_test/leak")
-    assert any(r.name == "sentineledge.errors" and r.exc_info for r in caplog.records)
+    assert any(r.name == "palisade.errors" and r.exc_info for r in caplog.records)
 
 
 def test_validation_error_does_not_echo_input(test_client: TestClient) -> None:

@@ -42,7 +42,7 @@ EXPECTED_APP_PRIVILEGES: dict[str, set[str]] = {
     # Loaded from the reviewed catalogue; retired, never deleted (0010).
     "controls": {"SELECT", "INSERT", "UPDATE"},
     "requirements": {"SELECT", "INSERT", "UPDATE"},
-    # Leads delete application models; the service refuses SentinelEdge's own (0010, 0013).
+    # Leads delete application models; the service refuses Palisade Forged's own (0010, 0013).
     "threat_models": {"SELECT", "INSERT", "UPDATE", "DELETE"},
     "model_elements": {"SELECT", "INSERT", "UPDATE", "DELETE"},
     "threats": {"SELECT", "INSERT", "UPDATE", "DELETE"},
@@ -81,7 +81,7 @@ def _actual_app_privileges(migrator_engine: Engine) -> dict[str, set[str]]:
         .execute(
             text(
                 "SELECT table_name, privilege_type FROM information_schema.role_table_grants "
-                "WHERE grantee = 'sentinel_app' AND table_schema = 'sentinel'"
+                "WHERE grantee = 'palisade_app' AND table_schema = 'palisade'"
             )
         )
         .all()
@@ -103,7 +103,7 @@ def test_app_role_column_privileges_match_the_intended_matrix(migrator_engine: E
             text(
                 "SELECT c.table_name, c.column_name, c.privilege_type "
                 "FROM information_schema.column_privileges c "
-                "WHERE c.grantee = 'sentinel_app' AND c.table_schema = 'sentinel' "
+                "WHERE c.grantee = 'palisade_app' AND c.table_schema = 'palisade' "
                 "AND NOT EXISTS (SELECT 1 FROM information_schema.role_table_grants t "
                 "  WHERE t.grantee = c.grantee AND t.table_schema = c.table_schema "
                 "  AND t.table_name = c.table_name AND t.privilege_type = c.privilege_type)"
@@ -118,12 +118,12 @@ def test_app_role_column_privileges_match_the_intended_matrix(migrator_engine: E
 @pytest.mark.parametrize(
     "statement",
     [
-        "CREATE TABLE sentinel.attacker_table (id int)",
+        "CREATE TABLE palisade.attacker_table (id int)",
         "CREATE TABLE public.attacker_table (id int)",
         "CREATE SCHEMA attacker",
         "CREATE ROLE attacker",
         "CREATE DATABASE attacker",
-        "ALTER ROLE sentinel_app SUPERUSER",
+        "ALTER ROLE palisade_app SUPERUSER",
     ],
 )
 def test_app_role_cannot_change_schema_or_roles(app_engine: Engine, statement: str) -> None:
@@ -139,7 +139,7 @@ def test_app_role_cannot_change_schema_or_roles(app_engine: Engine, statement: s
 
 def test_app_role_cannot_read_alembic_history(app_engine: Engine) -> None:
     with app_engine.connect() as conn, pytest.raises(ProgrammingError):
-        conn.execute(text("SELECT * FROM sentinel.alembic_version"))
+        conn.execute(text("SELECT * FROM palisade.alembic_version"))
 
 
 def test_roles_are_not_privileged(migrator_engine: Engine) -> None:
@@ -149,7 +149,7 @@ def test_roles_are_not_privileged(migrator_engine: Engine) -> None:
             text(
                 "SELECT rolname, rolsuper, rolcreaterole, rolcreatedb, rolbypassrls, "
                 "rolreplication FROM pg_roles WHERE rolname IN "
-                "('sentinel_app', 'sentinel_migrator')"
+                "('palisade_app', 'palisade_migrator')"
             )
         )
         .all()
@@ -163,11 +163,11 @@ def test_app_role_has_query_timeouts(app_engine: Engine) -> None:
     with app_engine.connect() as conn:
         assert conn.execute(text("SHOW statement_timeout")).scalar() == "15s"
         assert conn.execute(text("SHOW idle_in_transaction_session_timeout")).scalar() == "30s"
-        assert conn.execute(text("SHOW search_path")).scalar() == "sentinel"
+        assert conn.execute(text("SHOW search_path")).scalar() == "palisade"
 
 
 def test_migrations_are_reversible(migrator_engine: Engine) -> None:
     run_migrations(migrator_engine, "base", downgrade=True)
     run_migrations(migrator_engine, "head")
     with migrator_engine.connect() as conn:
-        assert conn.execute(text("SELECT version_num FROM sentinel.alembic_version")).scalar()
+        assert conn.execute(text("SELECT version_num FROM palisade.alembic_version")).scalar()

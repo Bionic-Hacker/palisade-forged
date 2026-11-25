@@ -1,15 +1,15 @@
 # Feature classification: real, local, simulated, demo
 
 Spec §43 requires every feature to be classified, and forbids presenting simulated functionality
-as a real AWS control. SentinelEdge enforces this in code (ADR-0009), not only here.
+as a real AWS control. Palisade Forged enforces this in code (ADR-0009), not only here.
 
 ## The four classes
 
 | Class | Meaning | Example | UI badge |
 |---|---|---|---|
 | **REAL_AWS** | Backed by a live, Terraform-managed AWS resource or a real AWS API response | WAF rule state read via `wafv2:GetWebACL` | Real AWS (green) |
-| **LOCAL** | Real functionality running inside SentinelEdge | Authentication, RBAC, incident workflow, header middleware | Local (blue) |
-| **SIMULATED** | Safe simulation of an attack or security control, against SentinelEdge only | Simulated SQL injection event; in-dashboard WAF toggle | Simulated (amber) |
+| **LOCAL** | Real functionality running inside Palisade Forged | Authentication, RBAC, incident workflow, header middleware | Local (blue) |
+| **SIMULATED** | Safe simulation of an attack or security control, against Palisade Forged only | Simulated SQL injection event; in-dashboard WAF toggle | Simulated (amber) |
 | **DEMO** | Synthetic seed data for demonstrations | Scenario datasets for interview demo mode | Demo data (violet) |
 
 ## Rules
@@ -38,12 +38,12 @@ as a real AWS control. SentinelEdge enforces this in code (ADR-0009), not only h
 | Security operations | Security events, HTTP attack analysis (detect-only), correlation rules, incident workflow, security dashboard, application inventory (P7) | Retention policy (P12) | WAF log ingestion (P5) | **Implemented (P7):** attack simulator, simulated WAF rule toggling |
 | AppSec / DevSecOps | Pre-commit + CI gates; scanning (Semgrep, Bandit, Trivy, Gitleaks, Checkov), scan gate, SBOMs, authenticated DAST against the local stack; vulnerability management with SLAs and risk acceptance (P8) | Automation tools (P11) | GitHub OIDC to AWS, scans of deployed environments (P11) | — |
 | AI security | Analyses of events, incidents, findings and threat models with guardrails, a verbatim-evidence output contract and lead-approved, tighten-only proposals; the deterministic `offline` analyser (P9) | — | Amazon Bedrock calls when enabled (P9; no infrastructure); task-role access from the deployed API (P4) | — |
-| Governance | Provenance register, tamper-evident audit log (P2); threat modeling (STRIDE, PASTA) with SentinelEdge's model loaded from the reviewed documents, control catalogue and requirement matrix, explainable posture score with snapshots, security exceptions and change management with separation of duties (P10) | — | Audit archive to S3 Object Lock (P4) | **Implemented (P10):** a `waf_rule` change request drives the simulated WAF |
+| Governance | Provenance register, tamper-evident audit log (P2); threat modeling (STRIDE, PASTA) with Palisade Forged's model loaded from the reviewed documents, control catalogue and requirement matrix, explainable posture score with snapshots, security exceptions and change management with separation of duties (P10) | — | Audit archive to S3 Object Lock (P4) | **Implemented (P10):** a `waf_rule` change request drives the simulated WAF |
 | Demo | — | — | — | Demo mode, five scenarios (P12) |
 
 After Phase 3 there are **two** REAL_AWS capabilities, the account foundation and the network
 (ADR-0025); nothing that serves traffic is deployed yet.
-The AI engine is LOCAL: it runs in the local API. With `SENTINEL_AI_PROVIDER=bedrock` its model
+The AI engine is LOCAL: it runs in the local API. With `PALISADE_AI_PROVIDER=bedrock` its model
 calls go to Amazon Bedrock (the status shows REAL_AWS for them), but nothing is deployed and the
 default is `disabled`; `offline` answers deterministically and says so.
 Governance records are LOCAL. A change request of type `waf_rule` changes only the simulated

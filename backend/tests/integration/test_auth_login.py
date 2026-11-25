@@ -50,7 +50,7 @@ def test_login_returns_access_token_and_secure_refresh_cookie(
     assert "password_hash" not in response.text
 
     cookie = response.headers["set-cookie"]
-    assert cookie.startswith("__Host-sentinel_refresh=")
+    assert cookie.startswith("__Host-palisade_refresh=")
     for attribute in ("HttpOnly", "Secure", "SameSite=strict", "Path=/"):
         assert attribute.lower() in cookie.lower()
     assert "domain=" not in cookie.lower()  # __Host- cookies must be host-only
@@ -162,8 +162,8 @@ def test_malformed_login_rejected_without_echo(db_client: TestClient, body: dict
 def _forge(claims: dict[str, object], key: str = TEST_JWT_KEY, alg: str = "HS256") -> str:
     now = utcnow()
     base: dict[str, object] = {
-        "iss": "sentineledge",
-        "aud": "sentineledge-api",
+        "iss": "palisade",
+        "aud": "palisade-api",
         "typ": "access",
         "jti": "x",
         "iat": now,
@@ -240,10 +240,10 @@ def test_token_rejected_once_session_expired(db_app: FastAPI, db_client: TestCli
 @pytest.mark.parametrize(
     "headers",
     [
-        {"Origin": "https://evil.example", "X-SentinelEdge-CSRF": "1"},
-        {"X-SentinelEdge-CSRF": "1"},  # no Origin
+        {"Origin": "https://evil.example", "X-Palisade-CSRF": "1"},
+        {"X-Palisade-CSRF": "1"},  # no Origin
         {"Origin": TEST_ORIGIN},  # no custom header (a cross-site form cannot add one)
-        {"Origin": TEST_ORIGIN, "X-SentinelEdge-CSRF": "0"},
+        {"Origin": TEST_ORIGIN, "X-Palisade-CSRF": "0"},
     ],
 )
 @pytest.mark.parametrize("path", ["/api/v1/auth/login", "/api/v1/auth/refresh"])

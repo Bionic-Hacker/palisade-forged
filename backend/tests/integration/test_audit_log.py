@@ -58,10 +58,10 @@ def app_engine(db_app: FastAPI) -> Iterator[Engine]:
 @pytest.mark.parametrize(
     "statement",
     [
-        "UPDATE sentinel.audit_log SET actor_label = 'someone-else'",
-        "DELETE FROM sentinel.audit_log",
-        "TRUNCATE sentinel.audit_log",
-        "ALTER TABLE sentinel.audit_log DISABLE TRIGGER audit_log_no_update_delete",
+        "UPDATE palisade.audit_log SET actor_label = 'someone-else'",
+        "DELETE FROM palisade.audit_log",
+        "TRUNCATE palisade.audit_log",
+        "ALTER TABLE palisade.audit_log DISABLE TRIGGER audit_log_no_update_delete",
     ],
 )
 def test_app_role_cannot_alter_audit_history(
@@ -80,9 +80,9 @@ def test_app_role_cannot_alter_audit_history(
 @pytest.mark.parametrize(
     "statement",
     [
-        "UPDATE sentinel.audit_log SET actor_label = 'someone-else'",
-        "DELETE FROM sentinel.audit_log",
-        "TRUNCATE sentinel.audit_log",
+        "UPDATE palisade.audit_log SET actor_label = 'someone-else'",
+        "DELETE FROM palisade.audit_log",
+        "TRUNCATE palisade.audit_log",
     ],
 )
 def test_trigger_blocks_even_the_table_owner(
@@ -117,11 +117,11 @@ def _as_owner_bypassing_trigger(
     """Simulate an attacker with owner rights: disable the guard, edit history, re-enable."""
     with engine.begin() as conn:
         conn.execute(
-            text("ALTER TABLE sentinel.audit_log DISABLE TRIGGER audit_log_no_update_delete")
+            text("ALTER TABLE palisade.audit_log DISABLE TRIGGER audit_log_no_update_delete")
         )
         conn.execute(text(statement), params or {})
         conn.execute(
-            text("ALTER TABLE sentinel.audit_log ENABLE TRIGGER audit_log_no_update_delete")
+            text("ALTER TABLE palisade.audit_log ENABLE TRIGGER audit_log_no_update_delete")
         )
 
 
@@ -129,19 +129,19 @@ def _as_owner_bypassing_trigger(
     ("statement", "problem"),
     [
         (
-            "UPDATE sentinel.audit_log SET actor_label = 'innocent@example.com' WHERE seq = 4",
+            "UPDATE palisade.audit_log SET actor_label = 'innocent@example.com' WHERE seq = 4",
             "content does not match hash",
         ),
         (
-            "UPDATE sentinel.audit_log SET details = '{\"i\": 99}' WHERE seq = 4",
+            "UPDATE palisade.audit_log SET details = '{\"i\": 99}' WHERE seq = 4",
             "content does not match hash",
         ),
         (
-            "UPDATE sentinel.audit_log SET result = 'success', "
+            "UPDATE palisade.audit_log SET result = 'success', "
             "occurred_at = occurred_at - interval '1 hour' WHERE seq = 4",
             "content does not match hash",
         ),
-        ("DELETE FROM sentinel.audit_log WHERE seq = 4", "broken link to previous"),
+        ("DELETE FROM palisade.audit_log WHERE seq = 4", "broken link to previous"),
     ],
 )
 def test_tampering_is_detected_at_the_altered_record(
@@ -170,7 +170,7 @@ def test_recomputing_one_hash_still_breaks_the_next_link(
         db.rollback()
     _as_owner_bypassing_trigger(
         migrator_engine,
-        "UPDATE sentinel.audit_log SET actor_label = 'innocent@example.com', "
+        "UPDATE palisade.audit_log SET actor_label = 'innocent@example.com', "
         "record_hash = :forged WHERE seq = 4",
         {"forged": forged},
     )

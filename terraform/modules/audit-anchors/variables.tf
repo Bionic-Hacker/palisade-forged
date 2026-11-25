@@ -1,5 +1,5 @@
 variable "name" {
-  description = "Bucket name prefix, e.g. sentineledge-dev."
+  description = "Bucket name prefix, e.g. palisade-dev."
   type        = string
 }
 

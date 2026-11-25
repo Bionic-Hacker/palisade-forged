@@ -41,7 +41,7 @@ from tests.conftest import make_settings
         "a" * (MIN_LENGTH - 1),
         "x" * (MAX_LENGTH + 1),
         "Password1234",  # on the common list, case-insensitively
-        "sentineledge123",
+        "palisade123",
         "abababababababab",  # too few distinct characters
         "my-alice.smith-passphrase",  # contains the email's local part
     ],
@@ -207,8 +207,8 @@ def test_totp_rejects_malformed_codes(mfa: MfaService, code: str) -> None:
 
 def test_provisioning_uri_names_issuer_and_account(mfa: MfaService) -> None:
     uri = mfa.provisioning_uri(mfa.new_secret(), "eng@example.com")
-    assert uri.startswith("otpauth://totp/SentinelEdge:eng%40example.com?")
-    assert "issuer=SentinelEdge" in uri
+    assert uri.startswith("otpauth://totp/Palisade%20Forged:eng%40example.com?")
+    assert "issuer=Palisade%20Forged" in uri
 
 
 # --- Recovery codes -------------------------------------------------------------------------

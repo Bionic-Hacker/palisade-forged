@@ -26,7 +26,7 @@ from app.security.http_analysis import MAX_BODY, InspectedRequest, analyze
 from app.security.rate_limit import RateLimiter
 from app.services.security_events import EventContext, record_http_analysis
 
-logger = logging.getLogger("sentineledge.http_analysis")
+logger = logging.getLogger("palisade.http_analysis")
 
 # Inspection exclusions, the application-layer equivalent of WAF rule exclusions: free-text
 # fields where analysts legitimately write attack strings (quoting a payload in an incident

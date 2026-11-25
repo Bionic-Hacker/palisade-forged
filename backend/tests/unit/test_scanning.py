@@ -45,16 +45,16 @@ def by_rule(findings: list[Finding]) -> dict[str, Finding]:
 def test_semgrep_uses_the_rules_declared_severity_and_short_ids() -> None:
     findings = by_rule(parse_semgrep(load("semgrep.json")))  # type: ignore[arg-type]
     assert set(findings) == {
-        "sentineledge-sql-built-from-strings",
-        "sentineledge-secret-in-log",
-        "sentineledge-shell-command",
+        "palisade-sql-built-from-strings",
+        "palisade-secret-in-log",
+        "palisade-shell-command",
     }
-    sql = findings["sentineledge-sql-built-from-strings"]
+    sql = findings["palisade-sql-built-from-strings"]
     assert (sql.severity, sql.category, sql.tool) == ("critical", "sast", "semgrep")
     assert sql.component == "backend/app/example.py"
     assert sql.location.startswith("backend/app/example.py:")
-    assert findings["sentineledge-secret-in-log"].severity == "medium"
-    assert findings["sentineledge-shell-command"].severity == "high"
+    assert findings["palisade-secret-in-log"].severity == "medium"
+    assert findings["palisade-shell-command"].severity == "high"
 
 
 def test_semgrep_fingerprint_survives_code_moving(tmp_path: Path) -> None:
@@ -102,7 +102,7 @@ def test_trivy_image_scan_is_a_container_finding() -> None:
     assert (unfixed.category, unfixed.severity) == ("container", "critical")
     assert not unfixed.fixable
     # Scanned from a tarball: the location names the image, not /cache/api.tar.
-    assert unfixed.location == "sentineledge-api:scan (debian 12.13)"
+    assert unfixed.location == "palisade-api:scan (debian 12.13)"
     assert findings["CVE-2099-1001"].fixable
 
 
@@ -205,7 +205,7 @@ def test_policy_blocks_fixable_critical_and_high_only() -> None:
     decision = evaluate(all_findings(), [], TODAY)
     blocking = {f.rule_id for f in decision.blocking}
     assert {
-        "sentineledge-sql-built-from-strings",
+        "palisade-sql-built-from-strings",
         "B602",
         "CVE-2099-0001",
         "CVE-2099-1001",
@@ -215,7 +215,7 @@ def test_policy_blocks_fixable_critical_and_high_only() -> None:
     assert all(f.severity in {"critical", "high"} for f in decision.blocking)
     # A critical package vulnerability with no published fix is reported, not blocking.
     assert [f.rule_id for f in decision.awaiting_fix] == ["CVE-2099-1000"]
-    assert {"sentineledge-secret-in-log", "B403", "CVE-2099-0002", "10038"} <= {
+    assert {"palisade-secret-in-log", "B403", "CVE-2099-0002", "10038"} <= {
         f.rule_id for f in decision.other
     }
     assert not decision.passed

@@ -1,4 +1,4 @@
-"""Attack simulator API (spec §23). Everything here is SIMULATED and targets SentinelEdge only:
+"""Attack simulator API (spec §23). Everything here is SIMULATED and targets Palisade Forged only:
 requests name a scenario, never a target."""
 
 from __future__ import annotations

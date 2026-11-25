@@ -67,7 +67,7 @@ export function AiSecurityPage() {
 
       {status && !status.enabled && (
         <p role="status" className="rounded-md border border-line bg-surface px-4 py-3 text-sm">
-          AI analysis is switched off. Set <code className="font-mono">SENTINEL_AI_PROVIDER=offline</code> for the free,
+          AI analysis is switched off. Set <code className="font-mono">PALISADE_AI_PROVIDER=offline</code> for the free,
           deterministic local analyser, or <code className="font-mono">bedrock</code> for Amazon Bedrock (see{" "}
           <code className="font-mono">docs/bedrock-setup.md</code>).
         </p>

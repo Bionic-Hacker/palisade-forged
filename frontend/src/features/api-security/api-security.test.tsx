@@ -153,7 +153,7 @@ describe("API Security Center", () => {
 
     await user.click(within(table).getByRole("button", { name: "Show details for POST /api/v1/auth/login" }));
     expect(within(table).getByText("API2, API4, API6")).toBeInTheDocument();
-    expect(within(table).getByText(/Origin check and X-SentinelEdge-CSRF header/)).toBeInTheDocument();
+    expect(within(table).getByText(/Origin check and X-Palisade-CSRF header/)).toBeInTheDocument();
     expect(within(table).getByText(/3 throttled/)).toBeInTheDocument();
   });
 

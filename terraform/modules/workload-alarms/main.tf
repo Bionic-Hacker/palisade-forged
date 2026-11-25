@@ -71,7 +71,7 @@ resource "aws_cloudwatch_log_metric_filter" "api_errors" {
 
   metric_transformation {
     name          = "ApiErrorLogs"
-    namespace     = "SentinelEdge/Workload"
+    namespace     = "Palisade Forged/Workload"
     value         = "1"
     default_value = "0"
   }
@@ -80,7 +80,7 @@ resource "aws_cloudwatch_log_metric_filter" "api_errors" {
 resource "aws_cloudwatch_metric_alarm" "api_errors" {
   alarm_name          = "${var.name}-api-error-logs"
   alarm_description   = "The API logged errors."
-  namespace           = "SentinelEdge/Workload"
+  namespace           = "Palisade Forged/Workload"
   metric_name         = aws_cloudwatch_log_metric_filter.api_errors.metric_transformation[0].name
   statistic           = "Sum"
   period              = 300

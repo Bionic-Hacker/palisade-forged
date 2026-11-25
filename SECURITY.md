@@ -1,6 +1,6 @@
 # Security policy
 
-SentinelEdge is a portfolio project. It uses synthetic data only and is not offered as a
+Palisade Forged is a portfolio project. It uses synthetic data only and is not offered as a
 service.
 
 ## Reporting a vulnerability

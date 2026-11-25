@@ -37,8 +37,8 @@ from app.services.auth import AuthService, IssuedSession
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-REFRESH_COOKIE = "__Host-sentinel_refresh"
-CSRF_HEADER = "X-SentinelEdge-CSRF"
+REFRESH_COOKIE = "__Host-palisade_refresh"
+CSRF_HEADER = "X-Palisade-CSRF"
 
 
 def get_auth_service(

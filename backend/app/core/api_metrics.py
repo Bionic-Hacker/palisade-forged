@@ -21,14 +21,14 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.models.api_metrics import UNMATCHED_ROUTE
 
-logger = logging.getLogger("sentineledge.metrics")
+logger = logging.getLogger("palisade.metrics")
 
 RETENTION_DAYS = 30
 PRUNE_PROBABILITY = 0.001
 
 _RECORD = text(
     """
-    INSERT INTO sentinel.api_endpoint_stats AS s
+    INSERT INTO palisade.api_endpoint_stats AS s
         (method, route, hour, requests, client_errors, server_errors,
          unauthenticated, forbidden, throttled)
     VALUES (:method, :route, date_trunc('hour', now()), 1, :c4, :c5, :c401, :c403, :c429)
@@ -41,14 +41,14 @@ _RECORD = text(
         throttled = s.throttled + :c429
     """
 )
-_PRUNE = text("DELETE FROM sentinel.api_endpoint_stats WHERE hour < now() - interval '30 days'")
+_PRUNE = text("DELETE FROM palisade.api_endpoint_stats WHERE hour < now() - interval '30 days'")
 _TOTALS = text(
     """
     SELECT method, route,
            sum(requests) AS requests, sum(client_errors) AS client_errors,
            sum(server_errors) AS server_errors, sum(unauthenticated) AS unauthenticated,
            sum(forbidden) AS forbidden, sum(throttled) AS throttled
-    FROM sentinel.api_endpoint_stats
+    FROM palisade.api_endpoint_stats
     WHERE hour >= :since
     GROUP BY method, route
     """

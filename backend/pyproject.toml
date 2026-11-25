@@ -1,7 +1,7 @@
 [project]
-name = "sentineledge-api"
+name = "palisade-api"
 version = "0.2.0"
-description = "SentinelEdge API — Application, API & Edge Security platform (portfolio project)"
+description = "Palisade Forged API — Application, API & Edge Security platform (portfolio project)"
 requires-python = ">=3.12"
 
 # Dependencies are hash-pinned in requirements.txt / requirements-dev.txt.

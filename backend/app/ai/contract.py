@@ -8,7 +8,7 @@ checks what a schema cannot:
 * every proposed action is of a type allowed for this subject, at most one of each, and a WAF
   change request may only target the rule named by the platform and only to BLOCK (the AI can
   propose tightening a control, never loosening one);
-* every control ID exists in SentinelEdge's catalogue.
+* every control ID exists in Palisade Forged's catalogue.
 
 Anything else is rejected with the reason, stored as a rejected analysis and shown as such.
 Nothing is repaired: a "fixed up" answer is an answer nobody actually gave. The only tolerance

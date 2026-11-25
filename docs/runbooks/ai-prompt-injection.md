@@ -52,8 +52,8 @@ answer or a proposal looks steered.
 | An incident was opened from a proposal | The incident workflow: close it as false positive with the reason |
 | A WAF change request was raised | It still needs a second lead: reject it, or cancel it if you raised it |
 | A threat was added to a model | The threat model page: set the threat's status, or retire it |
-| The provider looks compromised or misbehaves | `SENTINEL_AI_PROVIDER=disabled` and `docker compose up -d api` (and `make bedrock-credentials-clear`) |
-| Unexpected Bedrock spend | `make bedrock-credentials-clear`; check the AWS budget alert and lower `SENTINEL_AI_TOKENS_PER_DAY` |
+| The provider looks compromised or misbehaves | `PALISADE_AI_PROVIDER=disabled` and `docker compose up -d api` (and `make bedrock-credentials-clear`) |
+| Unexpected Bedrock spend | `make bedrock-credentials-clear`; check the AWS budget alert and lower `PALISADE_AI_TOKENS_PER_DAY` |
 
 ## 5. Remediation
 - A new injection technique the scoring missed: add a signal to `SIGNALS` in

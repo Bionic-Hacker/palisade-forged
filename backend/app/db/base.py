@@ -1,6 +1,6 @@
 """Declarative base for all ORM models.
 
-Every table lives in the dedicated ``sentinel`` schema (owned by the migrator role, ADR-0015),
+Every table lives in the dedicated ``palisade`` schema (owned by the migrator role, ADR-0015),
 and constraint names follow a fixed convention so migrations are deterministic and reviewable.
 """
 
@@ -9,7 +9,7 @@ from __future__ import annotations
 from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase
 
-SCHEMA = "sentinel"
+SCHEMA = "palisade"
 
 NAMING_CONVENTION = {
     "ix": "ix_%(table_name)s_%(column_0_name)s",

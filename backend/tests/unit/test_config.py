@@ -11,7 +11,7 @@ from tests.conftest import TEST_JWT_KEY, TEST_MFA_KEY, make_settings
 # The minimum a deployed environment accepts; tests prove anything weaker is refused.
 DEPLOYABLE: dict[str, object] = {
     "db_sslmode": "verify-full",
-    "public_origins": ["https://sentineledge.example.com"],
+    "public_origins": ["https://palisade.example.com"],
     "password_hash_memory_kib": 19456,
     "password_hash_time_cost": 2,
 }
@@ -59,7 +59,7 @@ def test_database_url_never_exposes_password_in_string_form() -> None:
         assert "s3cr3t" not in str(url)
         assert "m1gr8" not in str(url)
         assert url.query["sslmode"] == "prefer"
-    assert s.database_url(DbRole.MIGRATOR).username == "sentinel_migrator"
+    assert s.database_url(DbRole.MIGRATOR).username == "palisade_migrator"
     assert "s3cr3t" not in repr(s)
 
 
@@ -78,13 +78,13 @@ def test_database_identifiers_validated(name: str) -> None:
 def test_wildcard_or_empty_trusted_hosts_rejected(
     monkeypatch: pytest.MonkeyPatch, hosts: str
 ) -> None:
-    monkeypatch.setenv("SENTINEL_TRUSTED_HOSTS", hosts)
+    monkeypatch.setenv("PALISADE_TRUSTED_HOSTS", hosts)
     with pytest.raises(ValidationError):
         Settings()
 
 
 def test_trusted_hosts_parsed_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SENTINEL_TRUSTED_HOSTS", "localhost, api ,127.0.0.1")
+    monkeypatch.setenv("PALISADE_TRUSTED_HOSTS", "localhost, api ,127.0.0.1")
     assert Settings().trusted_hosts == ["localhost", "api", "127.0.0.1"]
 
 
@@ -106,7 +106,7 @@ def test_unknown_environment_rejected() -> None:
 
 
 def test_app_refuses_to_start_without_auth_keys() -> None:
-    with pytest.raises(RuntimeError, match="SENTINEL_JWT_SIGNING_KEY"):
+    with pytest.raises(RuntimeError, match="PALISADE_JWT_SIGNING_KEY"):
         create_app(Settings(trusted_hosts=["testserver"]))
 
 
@@ -149,7 +149,7 @@ def test_malformed_origins_rejected(origin: str) -> None:
 
 
 def test_origins_parsed_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SENTINEL_PUBLIC_ORIGINS", "http://localhost:8080, http://127.0.0.1:5173")
+    monkeypatch.setenv("PALISADE_PUBLIC_ORIGINS", "http://localhost:8080, http://127.0.0.1:5173")
     s = Settings()
     assert s.public_origins == ["http://localhost:8080", "http://127.0.0.1:5173"]
     assert s.canonical_origin == "http://localhost:8080"

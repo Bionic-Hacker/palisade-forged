@@ -1,5 +1,5 @@
 # The edge (Phase 5, ADR-0001, ADR-0011, ADR-0027): one CloudFront distribution for
-# sentineledge.bionichacker.dev.
+# palisade.bionichacker.dev.
 #
 #   /api/*   → a CloudFront VPC origin → the internal ALB (HTTPS, Host forwarded so the ALB's
 #              host rule and the origin certificate both match the platform's name)
@@ -142,7 +142,7 @@ resource "aws_s3_bucket_policy" "spa" {
 
 resource "aws_cloudfront_origin_access_control" "spa" {
   name                              = "${var.name}-spa"
-  description                       = "SentinelEdge SPA bucket: signed requests from CloudFront only"
+  description                       = "Palisade Forged SPA bucket: signed requests from CloudFront only"
   origin_access_control_origin_type = "s3"
   signing_behavior                  = "always"
   signing_protocol                  = "sigv4"
@@ -262,7 +262,7 @@ resource "aws_cloudfront_distribution" "this" {
   # checkov:skip=CKV2_AWS_47: The attached web ACL (module waf) includes AWSManagedRulesKnownBadInputsRuleSet, which covers Log4j; Checkov cannot follow web_acl_id across modules, and the waf module's tests assert the group.
   # checkov:skip=CKV_AWS_374: No geographic restriction: a portfolio is meant to be reachable from anywhere; WAF's IP reputation list blocks known-bad sources.
   enabled             = true
-  comment             = "SentinelEdge ${var.domain}"
+  comment             = "Palisade Forged ${var.domain}"
   aliases             = [var.domain]
   is_ipv6_enabled     = true
   http_version        = "http2and3"

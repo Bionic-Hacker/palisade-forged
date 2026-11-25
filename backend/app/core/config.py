@@ -1,6 +1,6 @@
 """Application configuration.
 
-All configuration comes from environment variables (prefix ``SENTINEL_``). There are no
+All configuration comes from environment variables (prefix ``PALISADE_``). There are no
 hardcoded secrets and no insecure defaults: anything that weakens security must be
 explicitly enabled, and some options are forcibly disabled outside local/test.
 """
@@ -68,7 +68,7 @@ _IDENTIFIER = r"^[a-z_][a-z0-9_]{0,62}$"
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="SENTINEL_", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="PALISADE_", extra="ignore")
 
     environment: Environment = Environment.LOCAL
     app_version: str = Field(default="1.0.0", pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
@@ -85,10 +85,10 @@ class Settings(BaseSettings):
     # special characters in passwords never need URL-escaping by hand.
     db_host: str = "localhost"
     db_port: int = Field(default=5432, ge=1, le=65535)
-    db_name: str = Field(default="sentineledge", pattern=_IDENTIFIER)
-    db_user: str = Field(default="sentinel_app", pattern=_IDENTIFIER)
+    db_name: str = Field(default="palisade", pattern=_IDENTIFIER)
+    db_user: str = Field(default="palisade_app", pattern=_IDENTIFIER)
     db_password: SecretStr | None = None
-    db_migrator_user: str = Field(default="sentinel_migrator", pattern=_IDENTIFIER)
+    db_migrator_user: str = Field(default="palisade_migrator", pattern=_IDENTIFIER)
     db_migrator_password: SecretStr | None = None
     db_sslmode: DbSslMode = DbSslMode.PREFER
     db_sslrootcert: str | None = None
@@ -283,7 +283,7 @@ class Settings(BaseSettings):
         """Fail closed at start-up if authentication secrets are missing."""
         if self.jwt_signing_key is None or self.mfa_encryption_key is None:
             raise RuntimeError(
-                "SENTINEL_JWT_SIGNING_KEY and SENTINEL_MFA_ENCRYPTION_KEY must be set "
+                "PALISADE_JWT_SIGNING_KEY and PALISADE_MFA_ENCRYPTION_KEY must be set "
                 "(run `make env` locally; Secrets Manager when deployed)"
             )
         return self.jwt_signing_key, self.mfa_encryption_key
@@ -298,14 +298,14 @@ class Settings(BaseSettings):
         )
         query: dict[str, str] = {
             "sslmode": self.db_sslmode.value,
-            "application_name": f"sentineledge-{role.value}",
+            "application_name": f"palisade-{role.value}",
             "connect_timeout": "5",
         }
         if self.db_sslrootcert:
             query["sslrootcert"] = self.db_sslrootcert
         if role == DbRole.MIGRATOR:
             # Migrations are fully schema-qualified. A neutral search_path, set at connect time,
-            # stops Alembic treating `sentinel` as the default schema and reflecting our tables
+            # stops Alembic treating `palisade` as the default schema and reflecting our tables
             # as schema-less (which makes `alembic check` report phantom differences).
             query["options"] = "-c search_path=pg_catalog"
         return URL.create(

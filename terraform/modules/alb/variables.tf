@@ -1,5 +1,5 @@
 variable "name" {
-  description = "Name prefix, e.g. sentineledge-dev (32 characters at most with suffixes)."
+  description = "Name prefix, e.g. palisade-dev (32 characters at most with suffixes)."
   type        = string
 
   validation {

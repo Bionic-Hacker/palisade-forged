@@ -58,7 +58,7 @@ function status(over: Partial<AiStatus> = {}): AiStatus {
   return {
     enabled: true,
     provider: "offline",
-    model: "sentineledge-offline-1",
+    model: "palisade-offline-1",
     provenance: "LOCAL",
     can_analyse: true,
     requests_today: 3,
@@ -103,7 +103,7 @@ function analysis(over: Partial<AiAnalysisDetail> = {}): AiAnalysisDetail {
     provenance: "LOCAL",
     status: "completed",
     provider: "offline",
-    model: "sentineledge-offline-1",
+    model: "palisade-offline-1",
     prompt_risk: 65,
     risk_level: "high",
     classification: "sql_injection",

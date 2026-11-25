@@ -64,7 +64,7 @@ def _source_line(root: Path | None, path: str, line: int) -> str | None:
 
 def _short_rule(check_id: str) -> str:
     """Local Semgrep rules are reported with their file path prepended; keep the rule's own ID."""
-    match = re.search(r"(sentineledge-[a-z0-9-]+)$", check_id)
+    match = re.search(r"(palisade-[a-z0-9-]+)$", check_id)
     return match.group(1) if match else check_id
 
 
@@ -79,7 +79,7 @@ def parse_semgrep(doc: dict[str, Any], root: Path | None = None) -> list[Finding
         rule = _short_rule(r["check_id"])
         path = relative_path(r["path"], root)
         line = int(r.get("start", {}).get("line", 0))
-        declared = str(meta.get("sentineledge-severity", "")).lower()
+        declared = str(meta.get("palisade-severity", "")).lower()
         severity = (
             declared
             if declared in _SEVERITY_WORDS
@@ -307,8 +307,8 @@ def parse_zap(doc: dict[str, Any], root: Path | None = None) -> list[Finding]:
                 severity = "info"
                 recommendation = (
                     "Every match is exactly 12 digits, the length of a UUID's last group: a random "
-                    "ID that happens to be all digits, read as a Maestro card number. SentinelEdge "
-                    "holds no card data; a 13-digit or longer match still blocks."
+                    "ID that happens to be all digits, read as a Maestro card number. Palisade "
+                    "Forged holds no card data; a 13-digit or longer match still blocks."
                 )
             findings.append(
                 Finding(

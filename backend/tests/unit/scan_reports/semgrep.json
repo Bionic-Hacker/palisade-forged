@@ -2,7 +2,7 @@
  "version": "1.180.0",
  "results": [
   {
-   "check_id": "home.claude.sentineledge.scanning.semgrep.sentineledge-sql-built-from-strings",
+   "check_id": "home.claude.palisade.scanning.semgrep.palisade-sql-built-from-strings",
    "path": "/src/backend/app/example.py",
    "start": {
     "line": 19,
@@ -17,7 +17,7 @@
    "extra": {
     "message": "SQL text built from a formatted string. Every query must use the ORM or bound parameters (sqlalchemy.text with :name placeholders and a parameters mapping), never string building.",
     "metadata": {
-     "sentineledge-severity": "critical",
+     "palisade-severity": "critical",
      "cwe": "CWE-89: SQL Injection",
      "owasp": "A03:2021 Injection; API8:2023"
     },
@@ -29,7 +29,7 @@
    }
   },
   {
-   "check_id": "home.claude.sentineledge.scanning.semgrep.sentineledge-secret-in-log",
+   "check_id": "home.claude.palisade.scanning.semgrep.palisade-secret-in-log",
    "path": "/src/backend/app/example.py",
    "start": {
     "line": 71,
@@ -44,7 +44,7 @@
    "extra": {
     "message": "A value that looks like a credential is passed to a logger. Log identifiers and outcomes, never passwords, tokens, codes or secrets (redaction is a safety net, not a licence).",
     "metadata": {
-     "sentineledge-severity": "medium",
+     "palisade-severity": "medium",
      "cwe": "CWE-532: Insertion of Sensitive Information into Log File"
     },
     "severity": "WARNING",
@@ -55,7 +55,7 @@
    }
   },
   {
-   "check_id": "home.claude.sentineledge.scanning.semgrep.sentineledge-shell-command",
+   "check_id": "home.claude.palisade.scanning.semgrep.palisade-shell-command",
    "path": "/src/backend/app/example.py",
    "start": {
     "line": 62,
@@ -70,7 +70,7 @@
    "extra": {
     "message": "Command run through a shell. Pass an argument list without shell=True, so input can never be interpreted by a shell.",
     "metadata": {
-     "sentineledge-severity": "high",
+     "palisade-severity": "high",
      "cwe": "CWE-78: OS Command Injection"
     },
     "severity": "ERROR",

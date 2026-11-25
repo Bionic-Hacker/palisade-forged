@@ -51,7 +51,7 @@ export function ThreatsPage() {
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">Threats</h1>
         <p className="mt-1 max-w-prose text-ink-muted">
-          Every security event SentinelEdge recorded: attack patterns found in requests, failed and suspicious sign-ins,
+          Every security event Palisade Forged recorded: attack patterns found in requests, failed and suspicious sign-ins,
           authorization denials, rate-limit trips, and the detections that correlate them. Select an event for its HTTP
           analysis and evidence.
         </p>
@@ -423,7 +423,7 @@ function EventDetail({ eventId, canInvestigate }: { eventId: string; canInvestig
             ))}
           </ul>
           <p className="text-xs text-ink-muted">
-            Detect-only: SentinelEdge recorded the attempt; the request was handled by the application's own controls.
+            Detect-only: Palisade Forged recorded the attempt; the request was handled by the application's own controls.
           </p>
         </section>
       )}

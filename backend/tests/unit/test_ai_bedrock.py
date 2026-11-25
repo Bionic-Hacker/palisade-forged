@@ -111,7 +111,7 @@ def test_an_answer_cut_off_at_the_token_limit_is_a_failure(client: Any) -> None:
         ("AccessDeniedException", "model access is not enabled"),
         ("ThrottlingException", "throttling"),
         ("ExpiredTokenException", "make bedrock-credentials"),
-        ("ValidationException", "SENTINEL_AI_MODEL"),
+        ("ValidationException", "PALISADE_AI_MODEL"),
         ("SomethingNew", "an error \\(SomethingNew\\)"),
     ],
 )

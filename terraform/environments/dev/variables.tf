@@ -17,7 +17,7 @@ variable "region" {
 variable "project" {
   description = "Prefix for resource names. Must match the bootstrap and account stacks'."
   type        = string
-  default     = "sentineledge"
+  default     = "palisade"
 }
 
 variable "environment" {
@@ -47,11 +47,11 @@ variable "nat_mode" {
 variable "app_domain" {
   description = "Public host name of the platform: the apex of a zone delegated from the owner's domain (ADR-0025). Empty requests no zone and no certificates."
   type        = string
-  default     = "sentineledge.bionichacker.dev"
+  default     = "palisade.bionichacker.dev"
 
   validation {
     condition     = var.app_domain == "" || can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.){2,}[a-z]{2,63}$", var.app_domain))
-    error_message = "app_domain must be empty or a lower-case name below a registered domain, such as sentineledge.example.com."
+    error_message = "app_domain must be empty or a lower-case name below a registered domain, such as palisade.example.com."
   }
 }
 

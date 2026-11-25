@@ -16,7 +16,7 @@ resource "aws_db_subnet_group" "this" {
 resource "aws_db_parameter_group" "this" {
   name        = "${var.name}-pg${var.engine_major_version}"
   family      = "postgres${var.engine_major_version}"
-  description = "SentinelEdge: TLS required, connections logged"
+  description = "Palisade Forged: TLS required, connections logged"
 
   # Static parameters: RDS reports them as pending-reboot. They take effect when the instance is
   # created with this group; saying so stops every plan from rewriting them.

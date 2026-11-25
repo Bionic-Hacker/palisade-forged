@@ -23,7 +23,7 @@ from app.core.correlation import (
 from app.core.errors import internal_error_response
 from app.core.security_headers import API_SECURITY_HEADERS
 
-access_log = logging.getLogger("sentineledge.access")
+access_log = logging.getLogger("palisade.access")
 HEALTH_PATH = "/api/v1/health"
 
 

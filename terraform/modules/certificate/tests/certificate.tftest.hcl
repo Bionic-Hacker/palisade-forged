@@ -6,8 +6,8 @@ mock_provider "aws" {
     defaults = {
       arn = "arn:aws:acm:us-east-2:123456789012:certificate/00000000-0000-0000-0000-000000000000"
       domain_validation_options = [{
-        domain_name           = "sentineledge.example.com"
-        resource_record_name  = "_abc.sentineledge.example.com."
+        domain_name           = "palisade.example.com"
+        resource_record_name  = "_abc.palisade.example.com."
         resource_record_type  = "CNAME"
         resource_record_value = "_def.acm-validations.aws."
       }]
@@ -16,7 +16,7 @@ mock_provider "aws" {
 }
 
 variables {
-  domain_name = "sentineledge.example.com"
+  domain_name = "palisade.example.com"
 }
 
 run "defaults_request_only_the_certificate" {
@@ -53,11 +53,11 @@ run "the_publishing_certificate_writes_one_validation_record" {
     error_message = "One name needs exactly one validation record."
   }
   assert {
-    condition     = aws_route53_record.validation["sentineledge.example.com"].name == "_abc.sentineledge.example.com." && aws_route53_record.validation["sentineledge.example.com"].type == "CNAME"
+    condition     = aws_route53_record.validation["palisade.example.com"].name == "_abc.palisade.example.com." && aws_route53_record.validation["palisade.example.com"].type == "CNAME"
     error_message = "The record must be the CNAME ACM asked for."
   }
   assert {
-    condition     = aws_route53_record.validation["sentineledge.example.com"].allow_overwrite == false
+    condition     = aws_route53_record.validation["palisade.example.com"].allow_overwrite == false
     error_message = "The validation record must never silently replace an existing one."
   }
 }

@@ -54,7 +54,7 @@ export interface RequestOptions {
   authenticated?: boolean;
 }
 
-export const CSRF_HEADER = "X-SentinelEdge-CSRF";
+export const CSRF_HEADER = "X-Palisade-CSRF";
 const DEFAULT_TIMEOUT_MS = 8000;
 const SAFE_PATH = /^\/api\/v\d+\/[A-Za-z0-9/_\-.]*$/;
 

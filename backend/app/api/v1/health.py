@@ -29,7 +29,7 @@ from app.db.session import get_db
 
 # Probes are deliberately public: orchestrators and load balancers call them unauthenticated.
 router = APIRouter(tags=["platform"], dependencies=[Depends(public_endpoint)])
-logger = logging.getLogger("sentineledge.health")
+logger = logging.getLogger("palisade.health")
 
 
 class HealthResponse(BaseModel):

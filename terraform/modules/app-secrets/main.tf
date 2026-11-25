@@ -5,8 +5,8 @@
 
 locals {
   secrets = {
-    db_app_password      = "Password of sentinel_app, the API's runtime role (ADR-0015)"
-    db_migrator_password = "Password of sentinel_migrator, the schema owner used only by migrations"
+    db_app_password      = "Password of palisade_app, the API's runtime role (ADR-0015)"
+    db_migrator_password = "Password of palisade_migrator, the schema owner used only by migrations"
     jwt_signing_key      = "HS256 signing key for access tokens"
     mfa_encryption_key   = "Fernet key that encrypts TOTP secrets at rest"
   }

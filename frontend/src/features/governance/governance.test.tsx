@@ -24,7 +24,7 @@ interface Call {
 }
 
 const NOW = "2026-10-08T12:00:00+00:00";
-const APP = { id: "5e7e1ed6-0000-4000-8000-000000000001", slug: "sentineledge", name: "SentinelEdge" };
+const APP = { id: "5e7e1ed6-0000-4000-8000-000000000001", slug: "palisade", name: "Palisade Forged" };
 const ME = "00000000-0000-4000-8000-000000000001";
 const MODEL_ID = "cccccccc-0000-4000-8000-000000000001";
 const EXC_ID = "dddddddd-0000-4000-8000-000000000001";
@@ -65,7 +65,7 @@ function summary(over: Partial<ThreatModelSummary> = {}): ThreatModelSummary {
   return {
     id: MODEL_ID,
     reference: "TM-0001",
-    name: "SentinelEdge",
+    name: "Palisade Forged",
     application: APP,
     method: "stride",
     origin: "catalogue",
@@ -110,12 +110,12 @@ function model(over: Partial<ThreatModelDetail> = {}): ThreatModelDetail {
   return {
     id: MODEL_ID,
     reference: "TM-0001",
-    name: "SentinelEdge",
+    name: "Palisade Forged",
     application: APP,
     method: "stride",
     origin: "catalogue",
     status: "active",
-    scope: "SentinelEdge itself.",
+    scope: "Palisade Forged itself.",
     version_label: "0.6",
     pasta: {},
     elements: [
@@ -258,12 +258,12 @@ describe("Threat Modeling", () => {
   it("lists models and offers a new one to leads only", async () => {
     const routes = { "/api/v1/threat-models": () => jsonResponse({ items: [summary()] }) };
     await renderAs("VIEWER", "/threat-modeling", routes);
-    expect(await screen.findByRole("link", { name: "TM-0001: SentinelEdge" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "TM-0001: Palisade Forged" })).toBeInTheDocument();
     expect(screen.getByText(/maintained as code, v0.6/)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "New threat model" })).not.toBeInTheDocument();
   });
 
-  it("shows SentinelEdge's own model read-only, with threats as text", async () => {
+  it("shows Palisade Forged's own model read-only, with threats as text", async () => {
     const routes = { [`/api/v1/threat-models/${MODEL_ID}`]: () => jsonResponse(model()) };
     await renderAs("ADMIN", `/threat-modeling/${MODEL_ID}`, routes);
     expect(await screen.findByText(/Maintained as code/)).toBeInTheDocument();

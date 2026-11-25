@@ -1,4 +1,4 @@
-"""The edge in AWS as SentinelEdge reads it back (ADR-0029)."""
+"""The edge in AWS as Palisade Forged reads it back (ADR-0029)."""
 
 from __future__ import annotations
 

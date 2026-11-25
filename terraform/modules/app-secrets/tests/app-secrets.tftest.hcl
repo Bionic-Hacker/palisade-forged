@@ -3,12 +3,12 @@
 
 mock_provider "aws" {
   mock_resource "aws_secretsmanager_secret" {
-    defaults = { arn = "arn:aws:secretsmanager:us-east-2:123456789012:secret:sentineledge-dev/x-AbCdEf" }
+    defaults = { arn = "arn:aws:secretsmanager:us-east-2:123456789012:secret:palisade-dev/x-AbCdEf" }
   }
 }
 
 variables {
-  name        = "sentineledge-dev"
+  name        = "palisade-dev"
   kms_key_arn = "arn:aws:kms:us-east-2:123456789012:key/00000000-0000-0000-0000-000000000000"
 }
 
@@ -24,7 +24,7 @@ run "four_secrets_under_the_platform_key" {
     error_message = "Every secret must be encrypted under the platform key, not the AWS-managed key."
   }
   assert {
-    condition     = toset([for s in aws_secretsmanager_secret.this : s.name]) == toset(["sentineledge-dev/db-app-password", "sentineledge-dev/db-migrator-password", "sentineledge-dev/jwt-signing-key", "sentineledge-dev/mfa-encryption-key"])
+    condition     = toset([for s in aws_secretsmanager_secret.this : s.name]) == toset(["palisade-dev/db-app-password", "palisade-dev/db-migrator-password", "palisade-dev/jwt-signing-key", "palisade-dev/mfa-encryption-key"])
     error_message = "Secret names must follow name/key."
   }
 }
@@ -33,7 +33,7 @@ run "the_admin_password_has_its_own_secret" {
   command = plan
 
   assert {
-    condition     = aws_secretsmanager_secret.admin_otp.name == "sentineledge-dev/admin-one-time-password" && aws_secretsmanager_secret.admin_otp.kms_key_id == var.kms_key_arn
+    condition     = aws_secretsmanager_secret.admin_otp.name == "palisade-dev/admin-one-time-password" && aws_secretsmanager_secret.admin_otp.kms_key_id == var.kms_key_arn
     error_message = "The one-time password is kept apart from the four application secrets, under the platform key."
   }
 }

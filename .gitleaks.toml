@@ -1,11 +1,11 @@
 # Gitleaks configuration: default ruleset plus project-specific rules.
-title = "SentinelEdge gitleaks config"
+title = "Palisade Forged gitleaks config"
 
 [extend]
 useDefault = true
 
 [[rules]]
-id = "sentineledge-env-assignment"
+id = "palisade-env-assignment"
 description = "Non-placeholder secret assigned in an env-style file"
 regex = '''(?i)(PASSWORD|SECRET|TOKEN|API_KEY)\s*=\s*(?P<secret>[^\s#]{12,})'''
 secretGroup = 2

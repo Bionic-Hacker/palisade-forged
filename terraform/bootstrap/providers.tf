@@ -6,7 +6,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project    = "SentinelEdge"
+      Project    = "Palisade Forged"
       Stack      = "bootstrap"
       ManagedBy  = "Terraform"
       Repository = "Bionic-Hacker/Sentinel-Edge"

@@ -17,7 +17,7 @@ variable "region" {
 variable "project" {
   description = "Prefix for resource names. Lower case, used in globally unique bucket names."
   type        = string
-  default     = "sentineledge"
+  default     = "palisade"
 
   validation {
     condition     = can(regex("^[a-z][a-z0-9-]{2,20}$", var.project))

@@ -56,7 +56,7 @@ echo "Network (C-NET-00, T-DB-01)"
 check "database port is not published to the host" \
   bash -c "! docker inspect -f '{{json .NetworkSettings.Ports}}' $(container_id db) | grep -q HostPort"
 check "database network is internal (no route out)" \
-  bash -c "[[ \$(docker network inspect -f '{{.Internal}}' sentineledge_data) == true ]]"
+  bash -c "[[ \$(docker network inspect -f '{{.Internal}}' palisade_data) == true ]]"
 check "API is bound to localhost only" \
   bash -c "docker compose port api 8000 | grep -q '^127.0.0.1:'"
 check "web is bound to localhost only" \

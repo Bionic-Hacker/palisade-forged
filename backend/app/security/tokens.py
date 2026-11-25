@@ -20,8 +20,8 @@ from app.core.clock import utcnow
 from app.core.config import Settings
 
 ALGORITHM = "HS256"
-ISSUER = "sentineledge"
-AUDIENCE = "sentineledge-api"
+ISSUER = "palisade"
+AUDIENCE = "palisade-api"
 LEEWAY_SECONDS = 10
 
 

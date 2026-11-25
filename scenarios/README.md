@@ -1,7 +1,7 @@
 # Demonstration scenarios (Phase 12)
 
 Each scenario documents attack, detection, control, evidence, investigation, remediation, and
-validation, and runs only against SentinelEdge itself. Simulated events are labelled SIMULATED.
+validation, and runs only against Palisade Forged itself. Simulated events are labelled SIMULATED.
 
 1. SQL injection
 2. Credential stuffing

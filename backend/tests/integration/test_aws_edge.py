@@ -27,7 +27,7 @@ from tests.conftest import TEST_ORIGIN, _truncate_all, make_settings
 from tests.helpers import audit_entries, bearer, create_user, session_token
 
 pytestmark = [pytest.mark.security, pytest.mark.db]
-LOG_GROUP = "aws-waf-logs-sentineledge-test-edge"
+LOG_GROUP = "aws-waf-logs-palisade-test-edge"
 EDGE_ARN = "arn:aws:acm:us-east-1:111122223333:certificate/edge"
 ORIGIN_ARN = "arn:aws:acm:us-east-2:111122223333:certificate/origin"
 
@@ -53,7 +53,7 @@ def waf_message(rule: str, managed: str | None, ip: str, uri: str, at: datetime)
                 "httpMethod": "GET",
                 "requestId": "req-1",
                 "headers": [
-                    {"name": "Host", "value": "sentineledge.example.com"},
+                    {"name": "Host", "value": "palisade.example.com"},
                     {"name": "User-Agent", "value": "sqlmap/1.8"},
                 ],
             },
@@ -156,8 +156,8 @@ def fakes(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, Any]]:
         ]
     )
     acm = {
-        "us-east-1": FakeAcm([certificate(EDGE_ARN, "sentineledge.example.com", 300)]),
-        "us-east-2": FakeAcm([certificate(ORIGIN_ARN, "origin.sentineledge.example.com", 10)]),
+        "us-east-1": FakeAcm([certificate(EDGE_ARN, "palisade.example.com", 300)]),
+        "us-east-2": FakeAcm([certificate(ORIGIN_ARN, "origin.palisade.example.com", 10)]),
     }
 
     def factory(service: str, region: str) -> Any:
@@ -189,7 +189,7 @@ def edge_client(edge_app: FastAPI) -> TestClient:
         edge_app,
         base_url=TEST_ORIGIN,
         raise_server_exceptions=False,
-        headers={"Origin": TEST_ORIGIN, "X-SentinelEdge-CSRF": "1"},
+        headers={"Origin": TEST_ORIGIN, "X-Palisade-CSRF": "1"},
     )
 
 
@@ -278,7 +278,7 @@ def test_certificates_are_listed_and_an_expiring_one_raises_one_event_a_day(
     assert body["enabled"] is True
     assert body["regions"] == ["us-east-1", "us-east-2"]
     origin, edge = body["items"]  # soonest expiry first
-    assert origin["domain"] == "origin.sentineledge.example.com"
+    assert origin["domain"] == "origin.palisade.example.com"
     assert origin["condition"] == "expiring"
     assert origin["severity"] == "high"
     assert origin["days_left"] in (9, 10)
@@ -293,7 +293,7 @@ def test_certificates_are_listed_and_an_expiring_one_raises_one_event_a_day(
         ).all()
     (alert,) = alerts
     assert alert.provenance == Provenance.REAL_AWS
-    assert alert.title.startswith("Certificate for origin.sentineledge.example.com expires in")
+    assert alert.title.startswith("Certificate for origin.palisade.example.com expires in")
     assert alert.evidence["certificate_arn"] == ORIGIN_ARN
 
 

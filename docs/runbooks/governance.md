@@ -64,7 +64,7 @@
 |---|---|
 | Scan-finding exception decided | `make accepted-risks` (stack running), review the diff, commit `scanning/accepted-findings.toml` |
 | Threat model or controls document edited | `make governance-catalogue`, commit `backend/app/governance/catalogue.json` with the documents |
-| New threat for SentinelEdge | Add it to `docs/threat-model.md` with control IDs; the app shows it after the next deploy |
+| New threat for Palisade Forged | Add it to `docs/threat-model.md` with control IDs; the app shows it after the next deploy |
 | New threat for another application | A lead adds it to that application's model in Threat Modeling |
 | Application model no longer needed | Archive it (kept, hidden); only a lead deletes permanently, and the audit log keeps a summary |
 | Change approved | Implement it with a reference (pull request or ticket), then validate with the evidence |

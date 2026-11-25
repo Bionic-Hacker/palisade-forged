@@ -24,7 +24,7 @@ from app.models.audit import AuditResult
 from app.services import audit
 from app.services.audit import AuditAction, RequestContext
 
-logger = logging.getLogger("sentineledge.ratelimit")
+logger = logging.getLogger("palisade.ratelimit")
 
 # Idle buckets refill to full; after a day untouched they carry no information. Pruned on a
 # small fraction of checks (and by `python -m app.cli prune-rate-limits`).
@@ -32,7 +32,7 @@ PRUNE_PROBABILITY = 0.002
 
 _CHECK = text(
     """
-    INSERT INTO sentinel.rate_limit_buckets AS b
+    INSERT INTO palisade.rate_limit_buckets AS b
         (bucket_key, tokens, updated_at, last_allowed, denied_since)
     VALUES (:key, :capacity - 1, now(), true, NULL)
     ON CONFLICT (bucket_key) DO UPDATE SET
@@ -52,7 +52,7 @@ _CHECK = text(
     RETURNING tokens, last_allowed, (denied_since = updated_at) AS first_denial
     """
 )
-_PRUNE = text("DELETE FROM sentinel.rate_limit_buckets WHERE updated_at < now() - interval '1 day'")
+_PRUNE = text("DELETE FROM palisade.rate_limit_buckets WHERE updated_at < now() - interval '1 day'")
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# SentinelEdge API image.
+# Palisade Forged API image.
 # - Multi-stage: build tooling never reaches the runtime image.
 # - Hash-pinned dependencies (pip --require-hashes).
 # - Non-root UID, no shell needed at runtime, read-only root FS compatible.
@@ -25,8 +25,8 @@ RUN apt-get update \
 ENV PATH="/opt/venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
-RUN groupadd --system --gid 10001 sentinel \
- && useradd --system --uid 10001 --gid sentinel --no-create-home --shell /usr/sbin/nologin sentinel
+RUN groupadd --system --gid 10001 palisade \
+ && useradd --system --uid 10001 --gid palisade --no-create-home --shell /usr/sbin/nologin palisade
 COPY --from=builder /opt/venv /opt/venv
 WORKDIR /srv
 COPY --chown=root:root app ./app
@@ -39,5 +39,5 @@ EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
   CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2).status == 200 else 1)"]
 # --no-server-header: don't advertise uvicorn. --no-proxy-headers: the app's own
-# ClientIpMiddleware decides which proxies to trust (SENTINEL_TRUSTED_PROXY_CIDRS, T-ORG-02).
+# ClientIpMiddleware decides which proxies to trust (PALISADE_TRUSTED_PROXY_CIDRS, T-ORG-02).
 CMD ["uvicorn", "--factory", "app.main:create_app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header", "--no-access-log", "--no-proxy-headers"]

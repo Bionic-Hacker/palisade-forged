@@ -72,7 +72,7 @@ resource "aws_cloudwatch_log_metric_filter" "security" {
 
   metric_transformation {
     name      = each.key
-    namespace = "SentinelEdge/Security"
+    namespace = "Palisade Forged/Security"
     value     = "1"
   }
 }
@@ -82,7 +82,7 @@ resource "aws_cloudwatch_metric_alarm" "security" {
 
   alarm_name          = "${var.project}-${each.key}"
   alarm_description   = each.value.description
-  namespace           = "SentinelEdge/Security"
+  namespace           = "Palisade Forged/Security"
   metric_name         = aws_cloudwatch_log_metric_filter.security[each.key].metric_transformation[0].name
   statistic           = "Sum"
   period              = 300

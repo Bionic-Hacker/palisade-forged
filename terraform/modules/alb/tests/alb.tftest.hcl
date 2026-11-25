@@ -3,16 +3,16 @@
 
 mock_provider "aws" {
   mock_resource "aws_lb" {
-    defaults = { arn = "arn:aws:elasticloadbalancing:us-east-2:123456789012:loadbalancer/app/sentineledge-dev/0123456789abcdef" }
+    defaults = { arn = "arn:aws:elasticloadbalancing:us-east-2:123456789012:loadbalancer/app/palisade-dev/0123456789abcdef" }
   }
   mock_resource "aws_lb_target_group" {
-    defaults = { arn = "arn:aws:elasticloadbalancing:us-east-2:123456789012:targetgroup/sentineledge-dev-api/0123456789abcdef" }
+    defaults = { arn = "arn:aws:elasticloadbalancing:us-east-2:123456789012:targetgroup/palisade-dev-api/0123456789abcdef" }
   }
   mock_resource "aws_lb_listener" {
-    defaults = { arn = "arn:aws:elasticloadbalancing:us-east-2:123456789012:listener/app/sentineledge-dev/0123456789abcdef/0123456789abcdef" }
+    defaults = { arn = "arn:aws:elasticloadbalancing:us-east-2:123456789012:listener/app/palisade-dev/0123456789abcdef/0123456789abcdef" }
   }
   mock_resource "aws_s3_bucket" {
-    defaults = { arn = "arn:aws:s3:::sentineledge-dev-alb-logs-0001", id = "sentineledge-dev-alb-logs-0001" }
+    defaults = { arn = "arn:aws:s3:::palisade-dev-alb-logs-0001", id = "palisade-dev-alb-logs-0001" }
   }
   override_data {
     target = data.aws_iam_policy_document.logs
@@ -25,13 +25,13 @@ mock_provider "aws" {
 }
 
 variables {
-  name              = "sentineledge-dev"
+  name              = "palisade-dev"
   account_id        = "123456789012"
   vpc_id            = "vpc-0123456789abcdef0"
   subnet_ids        = ["subnet-0aaaaaaaaaaaaaaaa", "subnet-0bbbbbbbbbbbbbbbb"]
   security_group_id = "sg-0aaaaaaaaaaaaaaaa"
   certificate_arn   = "arn:aws:acm:us-east-2:123456789012:certificate/00000000-0000-0000-0000-000000000000"
-  host_name         = "sentineledge.example.com"
+  host_name         = "palisade.example.com"
 }
 
 run "internal_and_strict" {
@@ -72,7 +72,7 @@ run "only_the_platform_name_reaches_the_api" {
     error_message = "Requests for any other host must be refused at the ALB."
   }
   assert {
-    condition     = one(one(aws_lb_listener_rule.api.condition).host_header).values == toset(["sentineledge.example.com"])
+    condition     = one(one(aws_lb_listener_rule.api.condition).host_header).values == toset(["palisade.example.com"])
     error_message = "Only the platform's host name is forwarded."
   }
   assert {
@@ -98,7 +98,7 @@ run "a_long_name_is_refused" {
   command = plan
 
   variables {
-    name = "sentineledge-development-environment"
+    name = "palisade-development-environment"
   }
 
   expect_failures = [var.name]

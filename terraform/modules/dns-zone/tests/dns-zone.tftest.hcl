@@ -4,14 +4,14 @@
 mock_provider "aws" {}
 
 variables {
-  zone_name = "sentineledge.example.com"
+  zone_name = "palisade.example.com"
 }
 
 run "caa_allows_only_amazon_and_no_wildcards" {
   command = plan
 
   assert {
-    condition     = aws_route53_zone.this.name == "sentineledge.example.com"
+    condition     = aws_route53_zone.this.name == "palisade.example.com"
     error_message = "The zone must be the delegated name itself."
   }
   assert {
@@ -19,7 +19,7 @@ run "caa_allows_only_amazon_and_no_wildcards" {
     error_message = "The zone must never be deleted with its records."
   }
   assert {
-    condition     = aws_route53_record.caa.name == "sentineledge.example.com" && aws_route53_record.caa.type == "CAA"
+    condition     = aws_route53_record.caa.name == "palisade.example.com" && aws_route53_record.caa.type == "CAA"
     error_message = "CAA belongs at the zone apex, so it covers every name below it."
   }
   assert {

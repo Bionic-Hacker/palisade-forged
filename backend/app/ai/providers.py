@@ -1,6 +1,6 @@
 """AI providers behind one interface (ADR-0006).
 
-`SENTINEL_AI_PROVIDER` selects one:
+`PALISADE_AI_PROVIDER` selects one:
 * `disabled` (the default): the engine refuses to run (503 `ai_disabled`); nothing is sent.
 * `offline`: the deterministic analyser in app.ai.offline. Free, local, refused in production.
 * `bedrock`: Amazon Bedrock (app.ai.bedrock), the only provider that costs money.
@@ -39,7 +39,7 @@ class Provider(Protocol):
 
 class OfflineProvider:
     name = "offline"
-    model = "sentineledge-offline-1"
+    model = "palisade-offline-1"
 
     def complete(self, prompt: Prompt, inp: AnalysisInput, max_tokens: int) -> Completion:
         text = offline.answer(inp)

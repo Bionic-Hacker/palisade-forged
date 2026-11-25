@@ -43,7 +43,7 @@ export function AuthCard({ title, children }: { title: string; children: ReactNo
       <div className="w-full max-w-sm">
         <div className="mb-6 flex items-center gap-2">
           <img src="/favicon.svg" alt="" className="size-7" />
-          <span className="text-lg font-semibold tracking-tight">SentinelEdge</span>
+          <span className="text-lg font-semibold tracking-tight">Palisade Forged</span>
         </div>
         <div className="rounded-md border border-line bg-surface p-6">
           <h1 className="mb-5 text-xl font-semibold tracking-tight">{title}</h1>

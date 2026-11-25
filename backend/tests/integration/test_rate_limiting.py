@@ -24,7 +24,7 @@ from tests.helpers import audit_entries, bearer, create_user, session_token
 
 pytestmark = [pytest.mark.security, pytest.mark.db]
 
-HEADERS = {"Origin": TEST_ORIGIN, "X-SentinelEdge-CSRF": "1"}
+HEADERS = {"Origin": TEST_ORIGIN, "X-Palisade-CSRF": "1"}
 UNKNOWN = {"email": "nobody@example.com", "password": "not a real password"}
 
 
@@ -127,7 +127,7 @@ def test_bucket_refills_over_time(
     with migrator_engine.begin() as conn:
         conn.execute(
             text(
-                "UPDATE sentinel.rate_limit_buckets SET updated_at = updated_at - "
+                "UPDATE palisade.rate_limit_buckets SET updated_at = updated_at - "
                 "make_interval(secs => :s) WHERE bucket_key = 'login|ip:203.0.113.13'"
             ),
             {"s": LOGIN.period_s / LOGIN.capacity},
@@ -222,13 +222,13 @@ def test_idle_buckets_are_pruned(limiter: RateLimiter, migrator_engine: Engine) 
     with migrator_engine.begin() as conn:
         conn.execute(
             text(
-                "UPDATE sentinel.rate_limit_buckets SET updated_at = now() - interval '2 days' "
+                "UPDATE palisade.rate_limit_buckets SET updated_at = now() - interval '2 days' "
                 "WHERE bucket_key = 'prune_test|ip:192.0.2.3'"
             )
         )
     assert limiter.prune() == 1
     with migrator_engine.connect() as conn:
-        keys = conn.execute(text("SELECT bucket_key FROM sentinel.rate_limit_buckets")).scalars()
+        keys = conn.execute(text("SELECT bucket_key FROM palisade.rate_limit_buckets")).scalars()
         assert set(keys) == {"prune_test|ip:192.0.2.4"}
 
 

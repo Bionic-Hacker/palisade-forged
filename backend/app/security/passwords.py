@@ -60,9 +60,9 @@ _COMMON = frozenset(
         "starwars1234",
         "passw0rd1234",
         "p@ssw0rd1234",
-        "sentineledge",
-        "sentineledge1",
-        "sentineledge123",
+        "palisade",
+        "palisade1",
+        "palisade123",
         "securitysecurity",
     }
 )

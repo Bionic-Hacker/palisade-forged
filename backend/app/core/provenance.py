@@ -11,7 +11,7 @@ from enum import StrEnum
 
 class Provenance(StrEnum):
     REAL_AWS = "REAL_AWS"  # backed by a live AWS API / resource managed by Terraform
-    LOCAL = "LOCAL"  # real functionality running inside SentinelEdge itself
+    LOCAL = "LOCAL"  # real functionality running inside Palisade Forged itself
     SIMULATED = "SIMULATED"  # safe simulation of a security control or attack
     DEMO = "DEMO"  # synthetic seed data for demonstration
 

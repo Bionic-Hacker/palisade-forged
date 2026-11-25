@@ -67,7 +67,7 @@ class GateMatch(StrictModel):
 
 
 class ExceptionCreate(StrictModel):
-    application_id: uuid.UUID | None = None  # defaults to SentinelEdge itself
+    application_id: uuid.UUID | None = None  # defaults to Palisade Forged itself
     title: Title
     scope: ExceptionScope
     scope_ref: Ref
@@ -164,7 +164,7 @@ class WafTarget(StrictModel):
 
 
 class ChangeCreate(StrictModel):
-    application_id: uuid.UUID | None = None  # defaults to SentinelEdge itself
+    application_id: uuid.UUID | None = None  # defaults to Palisade Forged itself
     title: Title
     change_type: ChangeType
     description: Reason

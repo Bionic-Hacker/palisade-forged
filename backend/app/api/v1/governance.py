@@ -1,6 +1,6 @@
 """Threat modeling and control catalogue API (spec §36, §37; ADR-0022).
 
-SentinelEdge's own threat model and the control catalogue are maintained as code and loaded
+Palisade Forged's own threat model and the control catalogue are maintained as code and loaded
 from the reviewed documents; here they are read-only. Leads create and edit threat models for
 registered applications. Nothing here deletes anything: elements and threats are retired.
 """
@@ -134,7 +134,7 @@ def delete_threat_model(
     principal: Principal = Depends(leads),  # noqa: B008
     service: GovernanceService = Depends(get_service),  # noqa: B008
 ) -> None:
-    """Permanently delete an application model (SentinelEdge's own refuses with 409). The audit
+    """Permanently delete an application model (Palisade Forged's own refuses with 409). The audit
     log keeps a summary of what was deleted."""
     service.delete_model(principal, model_id)
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SentinelEdge application security scans (Phase 8, ADR-0020).
+# Palisade Forged application security scans (Phase 8, ADR-0020).
 #
 #   scripts/scan.sh [sast] [sca] [secrets] [iac] [container] [sbom] [dast] [gate]
 #
@@ -27,13 +27,13 @@ GITLEAKS_IMAGE="${GITLEAKS_IMAGE:-ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6
 ZAP_IMAGE="${ZAP_IMAGE:-ghcr.io/zaproxy/zaproxy:2.17.0@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef}"
 
 # Semgrep registry rulesets (fetched from semgrep.dev). SEMGREP_RULESETS="" runs only the
-# SentinelEdge rules, for offline use; CI always uses the full set.
+# Palisade Forged rules, for offline use; CI always uses the full set.
 SEMGREP_RULESETS="${SEMGREP_RULESETS-p/python p/typescript p/react}"
 
 # The local stack's web entry point. DAST refuses any other target.
 DAST_TARGET="http://localhost:8080"
-API_IMAGE="sentineledge-api:scan"
-WEB_IMAGE="sentineledge-web:scan"
+API_IMAGE="palisade-api:scan"
+WEB_IMAGE="palisade-web:scan"
 
 USER_FLAGS=(-u "$(id -u):$(id -g)" -e HOME=/tmp)
 SRC=(-v "$ROOT:/src:ro")
@@ -51,7 +51,7 @@ tool() {
 }
 
 sast() {
-  log "SAST: Semgrep (${SEMGREP_RULESETS:-no registry rulesets} + SentinelEdge rules)"
+  log "SAST: Semgrep (${SEMGREP_RULESETS:-no registry rulesets} + Palisade Forged rules)"
   local rulesets=()
   for r in $SEMGREP_RULESETS; do rulesets+=(--config "$r"); done
   docker run --rm "${USER_FLAGS[@]}" "${SRC[@]}" "${OUTV[@]}" -w /src \

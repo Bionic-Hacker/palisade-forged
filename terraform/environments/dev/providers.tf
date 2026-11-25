@@ -1,6 +1,6 @@
 locals {
   default_tags = {
-    Project     = "SentinelEdge"
+    Project     = "Palisade Forged"
     Stack       = "dev"
     Environment = var.environment
     ManagedBy   = "Terraform"

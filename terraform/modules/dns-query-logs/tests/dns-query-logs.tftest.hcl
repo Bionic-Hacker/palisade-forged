@@ -2,13 +2,13 @@
 
 mock_provider "aws" {
   mock_resource "aws_cloudwatch_log_group" {
-    defaults = { arn = "arn:aws:logs:us-east-1:123456789012:log-group:/aws/route53/sentineledge.example.com" }
+    defaults = { arn = "arn:aws:logs:us-east-1:123456789012:log-group:/aws/route53/palisade.example.com" }
   }
 }
 
 variables {
   zone_id    = "Z0123456789ABCDEFGHIJ"
-  zone_name  = "sentineledge.example.com"
+  zone_name  = "palisade.example.com"
   account_id = "123456789012"
 }
 
@@ -16,7 +16,7 @@ run "every_query_is_logged_to_us_east_1_and_kept_a_year" {
   command = apply
 
   assert {
-    condition     = aws_cloudwatch_log_group.this.name == "/aws/route53/sentineledge.example.com"
+    condition     = aws_cloudwatch_log_group.this.name == "/aws/route53/palisade.example.com"
     error_message = "Route 53 query logs go to a log group named after the zone."
   }
   assert {

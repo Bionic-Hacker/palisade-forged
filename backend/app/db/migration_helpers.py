@@ -24,7 +24,7 @@ def grant_to_app(table: str, *privileges: str) -> None:
         raise ValueError(f"privileges must be a non-empty subset of {sorted(_ALLOWED)}")
     # DDL cannot take bind parameters; every identifier above matched _IDENT and the privileges
     # an allow-list, so nothing caller-controlled reaches the statement unchecked.
-    # nosemgrep: sentineledge-sql-built-from-strings
+    # nosemgrep: palisade-sql-built-from-strings
     op.execute(f"GRANT {', '.join(sorted(wanted))} ON TABLE {SCHEMA}.{table} TO {role}")
 
 
@@ -38,5 +38,5 @@ def grant_columns_to_app(table: str, privilege: str, *columns: str) -> None:
     if not columns or not all(_IDENT.fullmatch(c) for c in (table, role, *columns)):
         raise ValueError("invalid identifier")
     # As above: identifiers validated by _IDENT, privilege from an allow-list.
-    # nosemgrep: sentineledge-sql-built-from-strings
+    # nosemgrep: palisade-sql-built-from-strings
     op.execute(f"GRANT {wanted} ({', '.join(columns)}) ON TABLE {SCHEMA}.{table} TO {role}")

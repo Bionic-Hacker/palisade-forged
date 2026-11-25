@@ -2,8 +2,8 @@
 #
 #   dbadmin  run once per window: creates the application's database roles and schema with the
 #            RDS master credentials (db/bootstrap-roles.sh, the same script as locally and in CI)
-#   migrate  run once per release: Alembic as sentinel_migrator, the schema owner
-#   api      the service behind the internal ALB, as sentinel_app, which has only per-table grants
+#   migrate  run once per release: Alembic as palisade_migrator, the schema owner
+#   api      the service behind the internal ALB, as palisade_app, which has only per-table grants
 #   anchor   hourly: anchors the audit chain's head in an S3 Object Lock bucket (ADR-0005)
 #   admin    on demand: creates an administrator; the one-time password goes to Secrets Manager
 #

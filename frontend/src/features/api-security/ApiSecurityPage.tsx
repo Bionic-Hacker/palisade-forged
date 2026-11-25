@@ -323,7 +323,7 @@ function InventoryRow({ item, open, onToggle }: { item: InventoryItem; open: boo
                 </>
               )}
               <dt className="text-ink-muted">CSRF protection</dt>
-              <dd>{item.csrf_protected ? "Origin check and X-SentinelEdge-CSRF header" : "Not needed (bearer token)"}</dd>
+              <dd>{item.csrf_protected ? "Origin check and X-Palisade-CSRF header" : "Not needed (bearer token)"}</dd>
               <dt className="text-ink-muted">24-hour breakdown</dt>
               <dd className="tabular-nums">
                 {m.client_errors} client errors, {m.server_errors} server errors, {m.unauthenticated} unauthenticated,{" "}

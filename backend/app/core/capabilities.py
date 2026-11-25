@@ -1,4 +1,4 @@
-"""Capability register — the single source of truth for what SentinelEdge really does.
+"""Capability register — the single source of truth for what Palisade Forged really does.
 
 This is a machine-readable version of docs/feature-classification.md. It drives the UI's
 "what is real" view and is guarded by tests (tests/unit/test_capabilities.py):
@@ -252,7 +252,7 @@ CAPABILITIES: tuple[Capability, ...] = (
         L,
         DONE,
         10,
-        "SentinelEdge's model loaded from the reviewed docs; application models built in the app.",
+        "Palisade Forged's model loaded from the reviewed docs; app models built in the app.",
     ),
     _c(
         "governance.exceptions",

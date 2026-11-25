@@ -21,7 +21,7 @@ down_revision: str | None = "0005"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-S = "sentinel"
+S = "palisade"
 TS = sa.DateTime(timezone=True)
 
 # Values as of this migration (enums can grow later only through a new migration).

@@ -1,7 +1,7 @@
 # Where the audit chain's head is anchored (ADR-0005, Phase 4): an S3 bucket with Object Lock.
 #
 # Every anchor is retained in GOVERNANCE mode for `retention_days`: during that time no one can
-# overwrite or delete it without s3:BypassGovernanceRetention, which no SentinelEdge role has
+# overwrite or delete it without s3:BypassGovernanceRetention, which no Palisade Forged role has
 # (the anchor task can only put and read). The bucket stays between deploy windows: it costs
 # almost nothing and the anchors outlive the database they vouch for.
 #

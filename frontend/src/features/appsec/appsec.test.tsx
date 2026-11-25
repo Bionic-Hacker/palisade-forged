@@ -27,7 +27,7 @@ interface Call {
 }
 
 const NOW = "2026-10-08T12:00:00+00:00";
-const APP = { id: "5e7e1ed6-0000-4000-8000-000000000001", slug: "sentineledge", name: "SentinelEdge" };
+const APP = { id: "5e7e1ed6-0000-4000-8000-000000000001", slug: "palisade", name: "Palisade Forged" };
 const SCAN = { id: "aaaaaaaa-0000-4000-8000-000000000001", reference: "SCAN-0002", imported_at: NOW };
 const VID = "bbbbbbbb-0000-4000-8000-000000000001";
 
@@ -70,7 +70,7 @@ function finding(over: Partial<VulnerabilitySummary> = {}): VulnerabilitySummary
     application: APP,
     tool: "semgrep",
     category: "sast",
-    rule_id: "sentineledge-sql-built-from-strings",
+    rule_id: "palisade-sql-built-from-strings",
     title: "SQL text built from a formatted string",
     severity: "critical",
     component: "backend/app/services/example.py",
@@ -332,7 +332,7 @@ const sbomSummary = (over: Partial<SbomSummary> = {}): SbomSummary => ({
   artifact: "api",
   format: "CycloneDX",
   spec_version: "1.6",
-  subject: "sentineledge-api:scan",
+  subject: "palisade-api:scan",
   subject_version: "sha256:abc",
   component_count: 2,
   document_sha256: "f".repeat(64),
@@ -412,7 +412,7 @@ describe("Scan events on the Threats page", () => {
           ...event,
           user_agent: null,
           correlation_id: null,
-          evidence: { vulnerability: "VULN-0012", vulnerability_id: VID, application: "sentineledge" },
+          evidence: { vulnerability: "VULN-0012", vulnerability_id: VID, application: "palisade" },
         }),
     });
     await user.click(await screen.findByRole("button", { name: /libpatched1/ }));

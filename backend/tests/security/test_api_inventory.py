@@ -79,7 +79,7 @@ def mclient(metrics_app: FastAPI) -> Iterator[TestClient]:
         metrics_app,
         base_url=TEST_ORIGIN,
         raise_server_exceptions=False,
-        headers={"Origin": TEST_ORIGIN, "X-SentinelEdge-CSRF": "1"},
+        headers={"Origin": TEST_ORIGIN, "X-Palisade-CSRF": "1"},
     ) as c:
         yield c
 
@@ -189,7 +189,7 @@ def test_metrics_store_route_templates_never_raw_paths(
     mclient.get("/api/v1/users/0b3a7c52-9a2e-4c8e-9a7b-1d2e3f4a5b6c", headers=bearer(token))
     mclient.get("/api/v1/does-not-exist/<script>alert(1)</script>")
     with migrator_engine.connect() as conn:
-        routes = set(conn.execute(text("SELECT route FROM sentinel.api_endpoint_stats")).scalars())
+        routes = set(conn.execute(text("SELECT route FROM palisade.api_endpoint_stats")).scalars())
     assert routes == {"/api/v1/users/{user_id}", "(unmatched)"}
 
 

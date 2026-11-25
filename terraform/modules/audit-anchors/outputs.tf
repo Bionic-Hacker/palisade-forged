@@ -1,5 +1,5 @@
 output "bucket" {
-  description = "Bucket name (SENTINEL_AUDIT_ANCHOR_BUCKET)."
+  description = "Bucket name (PALISADE_AUDIT_ANCHOR_BUCKET)."
   value       = aws_s3_bucket.this.id
 }
 

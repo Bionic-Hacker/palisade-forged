@@ -7,16 +7,16 @@
 #   1  Core rule set (AWS managed)            OWASP-style generic protections
 #   2  Known bad inputs (AWS managed)         Log4Shell, Java deserialisation, bad paths
 #   3  SQL injection (AWS managed)
-#   10 Oversized body                         SentinelEdge's own cap: no API body is near 64 KB
+#   10 Oversized body                         Palisade Forged's own cap: no API body is near 64 KB
 #   20 Sign-in rate (per IP)                  /api/v1/auth/* tightly, ahead of the app's limiter
 #   21 API rate (per IP)                      /api/* generally
 #
-# The core rule set's own 8 KB body-size rule counts instead of blocking: SentinelEdge's
+# The core rule set's own 8 KB body-size rule counts instead of blocking: Palisade Forged's
 # legitimate bodies are small but not always under 8 KB, and rule 10 enforces the real cap.
 
 resource "aws_wafv2_web_acl" "this" {
   name        = var.name
-  description = "SentinelEdge edge protection: managed rules, body cap, per-IP rate limits"
+  description = "Palisade Forged edge protection: managed rules, body cap, per-IP rate limits"
   scope       = "CLOUDFRONT"
 
   default_action {

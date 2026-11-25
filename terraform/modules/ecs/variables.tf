@@ -1,10 +1,10 @@
 variable "name" {
-  description = "Name prefix, e.g. sentineledge-dev."
+  description = "Name prefix, e.g. palisade-dev."
   type        = string
 }
 
 variable "environment" {
-  description = "SENTINEL_ENVIRONMENT for the app (a deployed value: dev, staging or production)."
+  description = "PALISADE_ENVIRONMENT for the app (a deployed value: dev, staging or production)."
   type        = string
   default     = "dev"
 
@@ -61,7 +61,7 @@ variable "app_port" {
 }
 
 variable "api_image" {
-  description = "API image by digest: <account>.dkr.ecr.<region>.amazonaws.com/sentineledge/api@sha256:<64 hex>."
+  description = "API image by digest: <account>.dkr.ecr.<region>.amazonaws.com/palisade/api@sha256:<64 hex>."
   type        = string
 
   validation {
@@ -146,7 +146,7 @@ variable "use_spot" {
 }
 
 variable "ai_provider" {
-  description = "SENTINEL_AI_PROVIDER: disabled or bedrock in AWS (offline is a local test aid)."
+  description = "PALISADE_AI_PROVIDER: disabled or bedrock in AWS (offline is a local test aid)."
   type        = string
   default     = "bedrock"
 

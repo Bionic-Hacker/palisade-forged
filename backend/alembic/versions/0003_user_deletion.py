@@ -22,7 +22,7 @@ down_revision: str | None = "0002"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-S = "sentinel"
+S = "palisade"
 TABLES = ("users", "auth_sessions", "refresh_tokens", "password_reset_tokens")
 
 

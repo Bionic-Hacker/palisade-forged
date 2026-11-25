@@ -1,4 +1,4 @@
-"""Baseline: establishes the migration history in the sentinel schema.
+"""Baseline: establishes the migration history in the palisade schema.
 
 The schema itself and both roles are created by db/bootstrap-roles.sh (ADR-0015). Tables arrive
 in later revisions, each granting the app role only the privileges it needs.

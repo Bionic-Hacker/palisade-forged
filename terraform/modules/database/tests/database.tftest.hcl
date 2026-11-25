@@ -4,14 +4,14 @@
 mock_provider "aws" {
   mock_resource "aws_db_instance" {
     defaults = {
-      arn                = "arn:aws:rds:us-east-2:123456789012:db:sentineledge-dev"
+      arn                = "arn:aws:rds:us-east-2:123456789012:db:palisade-dev"
       master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:us-east-2:123456789012:secret:rds!db-0000-AbCdEf", kms_key_id = "k", secret_status = "active" }]
     }
   }
 }
 
 variables {
-  name              = "sentineledge-dev"
+  name              = "palisade-dev"
   data_subnet_ids   = ["subnet-0aaaaaaaaaaaaaaaa", "subnet-0bbbbbbbbbbbbbbbb"]
   security_group_id = "sg-0cccccccccccccccc"
   kms_key_arn       = "arn:aws:kms:us-east-2:123456789012:key/00000000-0000-0000-0000-000000000000"
@@ -89,7 +89,7 @@ run "an_application_role_cannot_be_the_master" {
   command = plan
 
   variables {
-    master_username = "sentinel_app"
+    master_username = "palisade_app"
   }
 
   expect_failures = [var.master_username]

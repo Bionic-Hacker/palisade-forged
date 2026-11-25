@@ -1,6 +1,6 @@
 # Security automation tools (Phase 11)
 
-Planned Python CLI tools, each calling the SentinelEdge REST API with a scoped token:
+Planned Python CLI tools, each calling the Palisade Forged REST API with a scoped token:
 
 ```
 python tools/security_report.py        # downloadable security assessment

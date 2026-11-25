@@ -36,7 +36,7 @@ from tests.helpers import bearer, create_user, login, session_token
 
 pytestmark = [pytest.mark.security, pytest.mark.db]
 
-HEADERS = {"Origin": TEST_ORIGIN, "X-SentinelEdge-CSRF": "1"}
+HEADERS = {"Origin": TEST_ORIGIN, "X-Palisade-CSRF": "1"}
 
 
 def events(app: FastAPI, **where: Any) -> list[SecurityEvent]:
@@ -175,9 +175,9 @@ def app_engine(migrator_engine: Engine) -> Iterator[Engine]:
 @pytest.mark.parametrize(
     "statement",
     [
-        "UPDATE sentinel.security_events SET severity = 'info'",
-        "DELETE FROM sentinel.security_events",
-        "TRUNCATE sentinel.security_events",
+        "UPDATE palisade.security_events SET severity = 'info'",
+        "DELETE FROM palisade.security_events",
+        "TRUNCATE palisade.security_events",
     ],
 )
 def test_app_role_cannot_alter_or_remove_events(

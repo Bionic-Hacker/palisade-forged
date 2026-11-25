@@ -1,6 +1,6 @@
 """Protected application inventory (spec §40).
 
-SentinelEdge is the first protected application (`is_platform`): its API count and live
+Palisade Forged is the first protected application (`is_platform`): its API count and live
 telemetry come from this platform. Other applications can be registered with an owner,
 criticality and domain; until their telemetry is connected the inventory says so instead of
 inventing values. Applications are retired, never deleted (migration 0008).
@@ -64,7 +64,7 @@ class Application(Base):
         StrEnumType(AppEnvironment, 16), nullable=False
     )
     criticality: Mapped[Criticality] = mapped_column(StrEnumType(Criticality, 16), nullable=False)
-    # A hostname only. SentinelEdge never connects to it (no outbound requests, SSRF-safe).
+    # A hostname only. Palisade Forged never connects to it (no outbound requests, SSRF-safe).
     domain: Mapped[str | None] = mapped_column(String(253))
     status: Mapped[AppStatus] = mapped_column(StrEnumType(AppStatus, 16), nullable=False)
     is_platform: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

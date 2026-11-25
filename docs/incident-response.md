@@ -1,6 +1,6 @@
 # Incident response
 
-How SentinelEdge detects, records and works security incidents, and how the evidence stays
+How Palisade Forged detects, records and works security incidents, and how the evidence stays
 trustworthy. Everything here is **LOCAL**; simulated incidents follow the same process and are
 labelled **SIMULATED**. The design decisions are in
 [ADR-0018](adr/0018-security-event-pipeline-and-incidents.md); scenario-specific steps are in the

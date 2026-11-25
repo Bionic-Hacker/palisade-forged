@@ -1,4 +1,4 @@
-# SentinelEdge local development environment (LOCAL provenance — no AWS resources).
+# Palisade Forged local development environment (LOCAL provenance — no AWS resources).
 #
 # Topology mirrors the AWS design (docs/architecture.md):
 #   browser -> web (edge stand-in, :8080) -> api -> db
@@ -11,7 +11,7 @@
 # - Secrets are scoped per container (ADR-0015): no service gets the whole .env file.
 #   The API receives only the app role's password; only `migrate` receives the migrator's.
 
-name: sentineledge
+name: palisade
 
 x-hardening: &hardening
   read_only: true
@@ -20,10 +20,10 @@ x-hardening: &hardening
   restart: unless-stopped
 
 x-app-config: &app-config
-  SENTINEL_ENVIRONMENT: ${SENTINEL_ENVIRONMENT:-local}
-  SENTINEL_LOG_LEVEL: ${SENTINEL_LOG_LEVEL:-INFO}
-  SENTINEL_DB_HOST: db
-  SENTINEL_DB_NAME: ${POSTGRES_DB:?set in .env}
+  PALISADE_ENVIRONMENT: ${PALISADE_ENVIRONMENT:-local}
+  PALISADE_LOG_LEVEL: ${PALISADE_LOG_LEVEL:-INFO}
+  PALISADE_DB_HOST: db
+  PALISADE_DB_NAME: ${POSTGRES_DB:?set in .env}
 
 services:
   db:
@@ -34,8 +34,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run `make env` to generate .env}
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
       # Consumed once, by db/bootstrap-roles.sh during first initialisation.
-      SENTINEL_DB_MIGRATOR_PASSWORD: ${SENTINEL_DB_MIGRATOR_PASSWORD:?.env predates Phase 2; see docs/local-development.md}
-      SENTINEL_DB_APP_PASSWORD: ${SENTINEL_DB_APP_PASSWORD:?.env predates Phase 2; see docs/local-development.md}
+      PALISADE_DB_MIGRATOR_PASSWORD: ${PALISADE_DB_MIGRATOR_PASSWORD:?.env predates Phase 2; see docs/local-development.md}
+      PALISADE_DB_APP_PASSWORD: ${PALISADE_DB_APP_PASSWORD:?.env predates Phase 2; see docs/local-development.md}
     # Postgres needs a few capabilities during init to chown its data dir; it then drops
     # to the unprivileged `postgres` user.
     read_only: true
@@ -63,7 +63,7 @@ services:
     command: ["alembic", "upgrade", "head"]
     environment:
       <<: *app-config
-      SENTINEL_DB_MIGRATOR_PASSWORD: ${SENTINEL_DB_MIGRATOR_PASSWORD:?.env predates Phase 2; see docs/local-development.md}
+      PALISADE_DB_MIGRATOR_PASSWORD: ${PALISADE_DB_MIGRATOR_PASSWORD:?.env predates Phase 2; see docs/local-development.md}
     tmpfs: [/tmp]
     depends_on:
       db:
@@ -75,22 +75,22 @@ services:
     build: ./backend
     environment:
       <<: *app-config
-      SENTINEL_ENABLE_API_DOCS: ${SENTINEL_ENABLE_API_DOCS:-false}
-      SENTINEL_TRUSTED_HOSTS: ${SENTINEL_TRUSTED_HOSTS:-localhost,127.0.0.1,api}
+      PALISADE_ENABLE_API_DOCS: ${PALISADE_ENABLE_API_DOCS:-false}
+      PALISADE_TRUSTED_HOSTS: ${PALISADE_TRUSTED_HOSTS:-localhost,127.0.0.1,api}
       # AI engine (Phase 9): disabled unless chosen. Only `bedrock` costs money; its bounds:
-      SENTINEL_AI_PROVIDER: ${SENTINEL_AI_PROVIDER:-disabled}
-      SENTINEL_AI_MODEL: ${SENTINEL_AI_MODEL:-us.amazon.nova-micro-v1:0}
-      SENTINEL_AI_MAX_OUTPUT_TOKENS: ${SENTINEL_AI_MAX_OUTPUT_TOKENS:-800}
-      SENTINEL_AI_REQUESTS_PER_USER_PER_DAY: ${SENTINEL_AI_REQUESTS_PER_USER_PER_DAY:-20}
-      SENTINEL_AI_TOKENS_PER_DAY: ${SENTINEL_AI_TOKENS_PER_DAY:-200000}
-      SENTINEL_AWS_REGION: ${SENTINEL_AWS_REGION:-us-east-2}
-      SENTINEL_DB_PASSWORD: ${SENTINEL_DB_APP_PASSWORD:?.env predates Phase 2; see docs/local-development.md}
-      SENTINEL_JWT_SIGNING_KEY: ${SENTINEL_JWT_SIGNING_KEY:?.env predates Phase 2; see docs/local-development.md}
-      SENTINEL_MFA_ENCRYPTION_KEY: ${SENTINEL_MFA_ENCRYPTION_KEY:?.env predates Phase 2; see docs/local-development.md}
-      SENTINEL_PUBLIC_ORIGINS: ${SENTINEL_PUBLIC_ORIGINS:-http://localhost:8080}
+      PALISADE_AI_PROVIDER: ${PALISADE_AI_PROVIDER:-disabled}
+      PALISADE_AI_MODEL: ${PALISADE_AI_MODEL:-us.amazon.nova-micro-v1:0}
+      PALISADE_AI_MAX_OUTPUT_TOKENS: ${PALISADE_AI_MAX_OUTPUT_TOKENS:-800}
+      PALISADE_AI_REQUESTS_PER_USER_PER_DAY: ${PALISADE_AI_REQUESTS_PER_USER_PER_DAY:-20}
+      PALISADE_AI_TOKENS_PER_DAY: ${PALISADE_AI_TOKENS_PER_DAY:-200000}
+      PALISADE_AWS_REGION: ${PALISADE_AWS_REGION:-us-east-2}
+      PALISADE_DB_PASSWORD: ${PALISADE_DB_APP_PASSWORD:?.env predates Phase 2; see docs/local-development.md}
+      PALISADE_JWT_SIGNING_KEY: ${PALISADE_JWT_SIGNING_KEY:?.env predates Phase 2; see docs/local-development.md}
+      PALISADE_MFA_ENCRYPTION_KEY: ${PALISADE_MFA_ENCRYPTION_KEY:?.env predates Phase 2; see docs/local-development.md}
+      PALISADE_PUBLIC_ORIGINS: ${PALISADE_PUBLIC_ORIGINS:-http://localhost:8080}
       # Trust X-Forwarded-For only from the edge network, where the web (nginx) container is
       # the only other member (T-ORG-02). nginx overwrites the header with the real client.
-      SENTINEL_TRUSTED_PROXY_CIDRS: 172.30.86.0/24
+      PALISADE_TRUSTED_PROXY_CIDRS: 172.30.86.0/24
     # Short-lived AWS session credentials for Bedrock, only if `make bedrock-credentials`
     # wrote them (git-ignored, mode 600). Without the file the API has no AWS credentials.
     env_file:

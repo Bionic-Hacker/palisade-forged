@@ -5,7 +5,7 @@ import { defineConfig } from "vite";
 
 // Same-origin architecture (ADR-0002): the SPA always calls relative `/api/*` paths.
 // Locally, Vite proxies them to the API container; in AWS, CloudFront routes them (Phase 5).
-const apiTarget = process.env.SENTINEL_API_PROXY_TARGET ?? "http://127.0.0.1:8000";
+const apiTarget = process.env.PALISADE_API_PROXY_TARGET ?? "http://127.0.0.1:8000";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],

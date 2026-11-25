@@ -77,7 +77,7 @@ export function Layout() {
         <div className="flex items-center gap-2 border-b border-line px-4 py-4">
           <img src="/favicon.svg" alt="" className="size-6" />
           <span className="text-base font-semibold tracking-tight">
-            SentinelEdge
+            Palisade Forged
           </span>
         </div>
         <nav

@@ -58,7 +58,7 @@ from it in either direction.
 | `GET /ai/analyses`, `/ai/analyses/{id}`, `/ai/proposals` | | | ✓ | ✓ | ✓ own⁵ | ✓ | ✓ |
 | `POST /ai/proposals/{id}/decision` | | | ✓¹⁰ | ✓¹⁰ | | | |
 
-1. Same-origin only: requires an allowed `Origin` and the `X-SentinelEdge-CSRF` header.
+1. Same-origin only: requires an allowed `Origin` and the `X-Palisade-CSRF` header.
 2. Object-level check (OWASP API1): any other ID returns the same 404 as a non-existent one, and
    the attempt is audited as `authz.denied`.
 3. An admin cannot demote, deactivate, delete or reset MFA on themselves, and the last active
@@ -69,7 +69,7 @@ from it in either direction.
    other ID returns 404, audited as
    `authz.denied`.
 6. Status rules apply on top of the role check; see the finding matrix below.
-7. Not on SentinelEdge's own threat model, which is maintained as code (409 `maintained_as_code`).
+7. Not on Palisade Forged's own threat model, which is maintained as code (409 `maintained_as_code`).
 8. Separation of duties and workflow rules apply on top of the role check; see the governance
    matrix below.
 9. The subject must be visible to the caller on its own page; developers analyse only findings
@@ -137,7 +137,7 @@ ADR-0023). "Requester" is whoever raised the record.
 | Create or edit an application threat model, its elements and threats | ✓ | | |
 | Archive an application threat model | ✓ | ✓ | |
 | Delete an application threat model permanently | ✓ | | |
-| Change SentinelEdge's own threat model | Nobody: a reviewed pull request to `docs/threat-model.md` | | |
+| Change Palisade Forged's own threat model | Nobody: a reviewed pull request to `docs/threat-model.md` | | |
 | Request an exception, submit a change request | ✓ | ✓ | |
 | Approve or reject an exception or change request | ✓, never their own | | |
 | Withdraw or close an exception (reason required) | ✓ | ✓ requester | |

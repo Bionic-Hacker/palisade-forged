@@ -1,6 +1,6 @@
 """Build the governance catalogue from the reviewed Markdown documents (Phase 10, ADR-0022).
 
-SentinelEdge's own threat model (`docs/threat-model.md`) and control catalogue
+Palisade Forged's own threat model (`docs/threat-model.md`) and control catalogue
 (`docs/security-controls.md`) are maintained as code: they change only through reviewed pull
 requests. `scripts/governance-catalogue.py` runs this parser and writes
 `app/governance/catalogue.json`, which ships with the API and is loaded into the database

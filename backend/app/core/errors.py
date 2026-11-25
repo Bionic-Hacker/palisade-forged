@@ -16,7 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.correlation import get_correlation_id
 
-logger = logging.getLogger("sentineledge.errors")
+logger = logging.getLogger("palisade.errors")
 
 
 class ApiError(Exception):

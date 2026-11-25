@@ -1,7 +1,7 @@
 """Threat modeling and the control catalogue (spec §36, §37; ADR-0022).
 
 Two kinds of threat model live here:
-* the **catalogue** model: SentinelEdge's own, maintained as code in `docs/threat-model.md` and
+* the **catalogue** model: Palisade Forged's own, maintained as code in `docs/threat-model.md` and
   loaded from `app/governance/catalogue.json` (app.services.governance.sync_catalogue). It is
   read-only in the application: it changes only through a reviewed pull request;
 * **application** models: created in the application by leads for registered applications,

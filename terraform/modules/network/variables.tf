@@ -1,5 +1,5 @@
 variable "name" {
-  description = "Name prefix for every resource, e.g. sentineledge-dev."
+  description = "Name prefix for every resource, e.g. palisade-dev."
   type        = string
 }
 

@@ -17,7 +17,7 @@ variable "region" {
 variable "project" {
   description = "Prefix for resource names. Must match the bootstrap stack's."
   type        = string
-  default     = "sentineledge"
+  default     = "palisade"
 
   validation {
     condition     = can(regex("^[a-z][a-z0-9-]{2,20}$", var.project))
@@ -47,7 +47,7 @@ variable "log_retention_days" {
 }
 
 variable "bedrock_model_id" {
-  description = "The one Bedrock model the local API may invoke, through its US inference profile (SENTINEL_AI_MODEL is us.<this>)."
+  description = "The one Bedrock model the local API may invoke, through its US inference profile (PALISADE_AI_MODEL is us.<this>)."
   type        = string
   default     = "amazon.nova-micro-v1:0"
 }

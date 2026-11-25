@@ -1,10 +1,10 @@
-# SentinelEdge threat model
+# Palisade Forged threat model
 
 - **Version:** 0.15 (Phase 12, v1.0.0: signing-key rotation, the live edge scanned with ZAP, runbooks and disaster recovery; the Phase 12 notes below closed. 0.14: Phase 11: CI holds no AWS credential, gated deploy, ADR-0030. 0.13: Phase 5 released: the edge applied and verified in the deploy window; account
   recovery through an administrator only, ADR-0028; the edge read back, ADR-0029)
 - **Method:** STRIDE per trust boundary, with OWASP Top 10 (2021), OWASP API Security Top 10
   (2023), and OWASP Top 10 for LLM Applications (2025) as threat catalogues. Since Phase 10
-  this document is loaded into the application as SentinelEdge's own threat model, read-only
+  this document is loaded into the application as Palisade Forged's own threat model, read-only
   there (ADR-0022); models for other applications, STRIDE or PASTA, are built in the app.
 - **Review trigger:** any change to a trust boundary, data flow, or role; at the end of every phase.
 
@@ -161,10 +161,10 @@ Out-of-band:  TB6 ── CI/CD → AWS     TB7 ── Operator/admin → platfor
 | T-GOV-01 | E/R | Whoever requests an exception or a change approves it themselves | 2×3 | Separation of duties in the service (409 `separation_of_duties`) and a database CHECK; a second lead account is required (ADR-0023) | C-GOV-03, C-GOV-04 | **Mitigated (P10, tested)** |
 | T-GOV-02 | T/R | A decision rewritten after the fact, or a rejected or cancelled request revived | 2×3 | Triggers make decisions final; the app role cannot delete governance records; history read from the hash-chained audit log | C-GOV-08, C-AUD-01 | **Mitigated (P10, tested)** |
 | T-GOV-03 | R | An accepted risk outlives its justification | 2×2 | Expiry within the risk's limit; expiry on the date without a scheduler; the gate's register generated from approved exceptions, so an expired one stops covering its finding | C-GOV-04, C-GOV-09 | **Mitigated (P10, tested)** |
-| T-GOV-04 | T | The threat model or control catalogue in the application drifts from the reviewed documents, or cites evidence that does not exist | 2×2 | Catalogue generated from the documents and checked by a test; cited tests and targets must exist; SentinelEdge's model read-only in the app | C-GOV-06, C-GOV-01 | **Mitigated (P10, tested)** |
+| T-GOV-04 | T | The threat model or control catalogue in the application drifts from the reviewed documents, or cites evidence that does not exist | 2×2 | Catalogue generated from the documents and checked by a test; cited tests and targets must exist; Palisade Forged's model read-only in the app | C-GOV-06, C-GOV-01 | **Mitigated (P10, tested)** |
 | T-GOV-05 | T | A posture score that cannot be explained, or counts planned controls as built, misleads decisions | 2×2 | Coverage from implemented controls only; every deduction names its records; the method is returned with the score; planned categories score 0 | C-GOV-10 | **Mitigated (P10, tested)** |
 | T-GOV-06 | I | Developers read other teams' threat models and exceptions | 2×2 | Object-level filter on models, exceptions and change requests; other IDs 404 and audited | C-API-01 | **Mitigated (P10, tested)** |
-| T-GOV-07 | T/R | A threat model deleted to hide known threats, or by a role that should not | 2×2 | Archive offered first (leads, developers on their own applications); permanent deletion leads only, audited with a summary of the model and its threats; SentinelEdge's own model cannot be removed | C-GOV-07, C-API-02 | **Mitigated (P10, tested)** |
+| T-GOV-07 | T/R | A threat model deleted to hide known threats, or by a role that should not | 2×2 | Archive offered first (leads, developers on their own applications); permanent deletion leads only, audited with a summary of the model and its threats; Palisade Forged's own model cannot be removed | C-GOV-07, C-API-02 | **Mitigated (P10, tested)** |
 | T-GOV-08 | E | A change request used to change the real WAF outside Terraform | 1×3 | A `waf_rule` change drives only the simulated WAF; real rules change through reviewed Terraform with read-only app access (ADR-0008) | C-GOV-03, C-WAF-04 | **Mitigated (P5, P10)**: the simulated WAF changes simulations only; the real one only through reviewed Terraform |
 | T-GOV-09 | T | Stored XSS through threat, exception or change text | 2×3 | Everything people typed rendered as text only, under the strict CSP | C-SO-09, C-WEB-02 | **Mitigated (P10, tested)** |
 
@@ -286,7 +286,7 @@ Out-of-band:  TB6 ── CI/CD → AWS     TB7 ── Operator/admin → platfor
   Bedrock spend is also bounded by the AWS budget alert the setup asks for.
 - The posture score is computed on request and snapshotted once a day on the first read; with
   no scheduler, a day nobody opens it has no snapshot.
-- Scans are imported by an operator (`make scan-import`); CI results reach SentinelEdge only when
+- Scans are imported by an operator (`make scan-import`); CI results reach Palisade Forged only when
   someone imports the CI artifact, until a deployed API can receive them (Phase 11).
 - The live-edge ZAP scan is passive and unauthenticated (Phase 12: 63 rules passed, 0 failures, 1 low
   and 3 informational warnings, nothing blocking); the active, authenticated DAST runs against the

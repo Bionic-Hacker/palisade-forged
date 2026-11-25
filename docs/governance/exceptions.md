@@ -2,7 +2,7 @@
 
 Spec §38 requires every exception to name a requester, business justification, risk,
 compensating control, approver, and expiry. Since Phase 10 (v0.6.0) **the application is the
-system of record**: exceptions are requested, decided and closed on SentinelEdge's
+system of record**: exceptions are requested, decided and closed on Palisade Forged's
 **Compliance > Exceptions** page (`/api/v1/exceptions`), with their history read from the
 hash-chained audit log ([ADR-0023](../adr/0023-exceptions-change-management-separation-of-duties.md)).
 This file no longer holds entries, and is kept for the rules and the links.

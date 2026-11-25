@@ -1,15 +1,15 @@
 # The platform's own public DNS zone, delegated from the owner's domain (ADR-0025).
 #
 # The owner's domain (for example bionichacker.dev) stays at its registrar's DNS; only this one
-# name (sentineledge.bionichacker.dev) is handed to Route 53, with four NS records added at the
-# registrar. Tearing SentinelEdge down then removes only its own zone, and other projects get
+# name (palisade.bionichacker.dev) is handed to Route 53, with four NS records added at the
+# registrar. Tearing Palisade Forged down then removes only its own zone, and other projects get
 # their own names the same way.
 
 resource "aws_route53_zone" "this" {
   # checkov:skip=CKV2_AWS_38: DNSSEC needs a DS record in the parent zone, and the registrar's DNS (Porkbun) cannot hold DS records for a delegated name. Recorded as a residual risk in ADR-0025.
   # checkov:skip=CKV2_AWS_39: Query logging is configured in modules/dns-query-logs (us-east-1, attached by the dev stack); Checkov's graph does not follow the zone ID across modules.
   name          = var.zone_name
-  comment       = "SentinelEdge platform zone, delegated from the parent domain (ADR-0025)."
+  comment       = "Palisade Forged platform zone, delegated from the parent domain (ADR-0025)."
   force_destroy = false
 
   # Deleting the zone while the registrar still delegates to its name servers leaves a dangling

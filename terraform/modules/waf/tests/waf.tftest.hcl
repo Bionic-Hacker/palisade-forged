@@ -3,15 +3,15 @@
 
 mock_provider "aws" {
   mock_resource "aws_wafv2_web_acl" {
-    defaults = { arn = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/sentineledge-dev-edge/00000000-0000-0000-0000-000000000000" }
+    defaults = { arn = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/palisade-dev-edge/00000000-0000-0000-0000-000000000000" }
   }
   mock_resource "aws_cloudwatch_log_group" {
-    defaults = { arn = "arn:aws:logs:us-east-1:123456789012:log-group:aws-waf-logs-sentineledge-dev-edge" }
+    defaults = { arn = "arn:aws:logs:us-east-1:123456789012:log-group:aws-waf-logs-palisade-dev-edge" }
   }
 }
 
 variables {
-  name = "sentineledge-dev-edge"
+  name = "palisade-dev-edge"
 }
 
 run "cloudfront_scope_with_the_managed_groups" {

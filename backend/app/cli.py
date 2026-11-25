@@ -3,7 +3,7 @@
 
     python -m app.cli create-admin --email admin@example.com
     python -m app.cli verify-audit
-    python -m app.cli import-scan --application sentineledge < bundle.json   (make scan-import)
+    python -m app.cli import-scan --application palisade < bundle.json   (make scan-import)
     python -m app.cli dast-session issue|revoke                              (make dast)
     python -m app.cli openapi                                                (make dast)
     python -m app.cli ai-check                                               (make ai-check)
@@ -63,7 +63,7 @@ def create_admin(
     # credential in the task's log, kept for a year.
     if settings.is_deployed and not settings.admin_otp_secret:
         print(
-            "error: SENTINEL_ADMIN_OTP_SECRET is not set; a deployed environment never prints "
+            "error: PALISADE_ADMIN_OTP_SECRET is not set; a deployed environment never prints "
             "a password",
             file=sys.stderr,
         )
@@ -341,7 +341,7 @@ def ai_check(db: Session, settings: Settings, out: TextIO, show_answer: bool = F
         print(f"AI provider unavailable: {exc}", file=out)
         return 2
     if provider is None:
-        print("AI is disabled (SENTINEL_AI_PROVIDER=disabled): nothing to check.", file=out)
+        print("AI is disabled (PALISADE_AI_PROVIDER=disabled): nothing to check.", file=out)
         return 2
     sync_catalogue(db)
     known_titles = {
@@ -411,9 +411,7 @@ def _aws_client(service: str, region: str) -> Any:
     return boto3.client(
         service,
         region_name=region,
-        config=Config(
-            retries={"max_attempts": 3, "mode": "standard"}, user_agent_extra="sentineledge"
-        ),
+        config=Config(retries={"max_attempts": 3, "mode": "standard"}, user_agent_extra="palisade"),
     )
 
 
@@ -422,7 +420,7 @@ def audit_anchor(db: Session, settings: Settings, action: str, out: TextIO, s3: 
     anchor (ADR-0005). Exit 1 on any mismatch, so a scheduled run that finds one fails visibly."""
     bucket = settings.audit_anchor_bucket
     if not bucket:
-        print("SENTINEL_AUDIT_ANCHOR_BUCKET is not set: anchors exist only in AWS.", file=out)
+        print("PALISADE_AUDIT_ANCHOR_BUCKET is not set: anchors exist only in AWS.", file=out)
         return 2
     s3 = s3 or _aws_client("s3", settings.aws_region)
     try:
@@ -459,7 +457,7 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("verify-audit", help="verify the audit log hash chain")
     commands.add_parser("prune-rate-limits", help="delete rate-limit buckets idle for a day")
     scan = commands.add_parser("import-scan", help="import scan results and SBOMs from stdin")
-    scan.add_argument("--application", default="sentineledge", help="application slug")
+    scan.add_argument("--application", default="palisade", help="application slug")
     scan.add_argument("--source", choices=[s.value for s in ScanSource], default="local")
     scan.add_argument("--commit", help="full commit SHA the scan ran on")
     scan.add_argument("--branch")

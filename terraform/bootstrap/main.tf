@@ -27,7 +27,7 @@ data "aws_iam_policy_document" "state_key" {
 }
 
 resource "aws_kms_key" "state" {
-  description             = "SentinelEdge Terraform state"
+  description             = "Palisade Forged Terraform state"
   enable_key_rotation     = true
   rotation_period_in_days = 365
   deletion_window_in_days = 30

@@ -125,7 +125,7 @@ def finding_scan() -> ScanReport:
                 {
                     "tool": "semgrep",
                     "category": "sast",
-                    "rule_id": "sentineledge-sql-built-from-strings",
+                    "rule_id": "palisade-sql-built-from-strings",
                     "title": "SQL built from strings",
                     "severity": "high",
                     "component": "backend/app/report.py",
@@ -138,7 +138,7 @@ def finding_scan() -> ScanReport:
     )
 
 
-def import_finding(app: FastAPI, slug: str = "sentineledge") -> uuid.UUID:
+def import_finding(app: FastAPI, slug: str = "palisade") -> uuid.UUID:
     with app.state.session_factory() as db:
         import_scan(
             db,
@@ -436,7 +436,7 @@ def test_who_may_analyse_what(
     # Developers: findings and threat models of their own applications only.
     dev = people["dev"]["h"]
     assert analyse(db_client, dev, "security_event", e).status_code == 403
-    finding = import_finding(db_app)  # SentinelEdge's: not the developer's
+    finding = import_finding(db_app)  # Palisade Forged's: not the developer's
     r = analyse(db_client, dev, "vulnerability", finding)
     assert r.status_code == 404
     denied = [d for d in audit_entries(db_app, "authz.denied") if d.resource_id == str(finding)]
@@ -480,7 +480,7 @@ def test_a_suggested_threat_is_added_to_an_application_model(
     (threat,) = detail["threats"]
     assert threat["stride"] == "S"
     assert "AIP-0001" in threat["mitigation"]
-    # SentinelEdge's own model is maintained as code: no proposals for it.
+    # Palisade Forged's own model is maintained as code: no proposals for it.
     own = next(
         m
         for m in db_client.get("/api/v1/threat-models", headers=lead).json()["items"]
@@ -509,9 +509,9 @@ def test_the_record_cannot_be_rewritten(
     (proposal,) = a["proposal_items"]
     decide(db_client, lead, proposal, decision="reject", note="A known penetration test run.")
     for statement in (
-        "UPDATE sentinel.ai_analyses SET status = 'rejected'",
-        "DELETE FROM sentinel.ai_analyses",
-        "DELETE FROM sentinel.ai_proposals",
+        "UPDATE palisade.ai_analyses SET status = 'rejected'",
+        "DELETE FROM palisade.ai_analyses",
+        "DELETE FROM palisade.ai_proposals",
     ):
         with app_engine.connect() as conn, pytest.raises(DBAPIError) as excinfo:
             conn.execute(text(statement))
@@ -519,5 +519,5 @@ def test_the_record_cannot_be_rewritten(
     # A decided proposal is final even for the table owner.
     for engine in (app_engine, migrator_engine):
         with engine.connect() as conn, pytest.raises(DBAPIError) as excinfo:
-            conn.execute(text("UPDATE sentinel.ai_proposals SET status = 'approved'"))
+            conn.execute(text("UPDATE palisade.ai_proposals SET status = 'approved'"))
         assert "has been decided" in str(excinfo.value)

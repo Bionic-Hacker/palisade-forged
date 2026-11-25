@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Short-lived AWS credentials for the local API's Bedrock calls (Phase 9, ADR-0024; C-AI-07).
 #
-#   make bedrock-credentials [AWS_PROFILE=sentineledge] [HOURS=8]
+#   make bedrock-credentials [AWS_PROFILE=palisade] [HOURS=8]
 #
 # Writes .env.bedrock (mode 600, git-ignored). Whatever the profile, the container only ever gets
 # credentials that can invoke one model:
 #
 # - A signed-in session (`aws login`, SSO) carries every permission of the person signed in, so it
 #   is never written out. The script assumes the account stack's one-permission role
-#   (sentineledge-local-bedrock) with it and writes that role's session instead. Assuming a role
+#   (palisade-local-bedrock) with it and writes that role's session instead. Assuming a role
 #   from a session is capped by AWS at one hour, whatever HOURS says: run this again when it ends.
 # - Long-lived IAM user keys (the Phase 9 setup) are exchanged for a session of HOURS (1-12).
 #
@@ -16,8 +16,8 @@
 # remove them.
 set -euo pipefail
 
-profile="${AWS_PROFILE:-sentineledge}"
-role="${BEDROCK_ROLE:-sentineledge-local-bedrock}"
+profile="${AWS_PROFILE:-palisade}"
+role="${BEDROCK_ROLE:-palisade-local-bedrock}"
 hours="${HOURS:-8}"
 out=".env.bedrock"
 
@@ -36,7 +36,7 @@ if printf '%s' "$creds" | python3 -c 'import json,sys; sys.exit(0 if json.load(s
   account="$(aws sts get-caller-identity --profile "$profile" --query Account --output text)"
   creds="$(aws sts assume-role --profile "$profile" \
     --role-arn "arn:aws:iam::${account}:role/${role}" \
-    --role-session-name sentineledge-local-api --duration-seconds 3600 \
+    --role-session-name palisade-local-api --duration-seconds 3600 \
     --query 'Credentials' --output json)" || {
     echo "Could not assume ${role}: apply the account stack first (make tf-plan STACK=account)." >&2
     exit 2

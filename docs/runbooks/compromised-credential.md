@@ -44,7 +44,7 @@ but the frontend serializes refresh across tabs, so treat it as theft unless the
    password to the user through a channel you have verified is theirs, not the one the attacker
    may control. It expires in 72 hours and must be replaced at sign-in (ADR-0028).
 2. Reactivate the account once the user has a new password and, for privileged roles, MFA.
-3. If many accounts are affected, rotate `SENTINEL_JWT_SIGNING_KEY` (signs **everyone** out).
+3. If many accounts are affected, rotate `PALISADE_JWT_SIGNING_KEY` (signs **everyone** out).
 
 ## 5. Validation
 - The old access token returns 401: `curl -H "Authorization: Bearer <old>" .../api/v1/auth/me`.

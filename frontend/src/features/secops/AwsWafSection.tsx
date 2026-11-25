@@ -10,7 +10,7 @@ import { listEvents } from "../../lib/api/secops";
 import type { SecurityEventSummary } from "../../lib/types";
 import { asApiError } from "../auth/LoginPage";
 
-/** AWS WAF as SentinelEdge reads it back: real blocks from its CloudWatch log (ADR-0029). */
+/** AWS WAF as Palisade Forged reads it back: real blocks from its CloudWatch log (ADR-0029). */
 export function AwsWafSection({ canSync }: { canSync: boolean }) {
   const [status, setStatus] = useState<EdgeStatus | null>(null);
   const [blocks, setBlocks] = useState<SecurityEventSummary[]>([]);

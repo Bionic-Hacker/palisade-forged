@@ -12,10 +12,10 @@ from tests.helpers import DEFAULT_PASSWORD, access_token, audit_entries, bearer,
 
 pytestmark = [pytest.mark.security, pytest.mark.db]
 EMAIL = "analyst@example.com"
-COOKIE = "__Host-sentinel_refresh"
+COOKIE = "__Host-palisade_refresh"
 
 
-HEADERS = {"Origin": TEST_ORIGIN, "X-SentinelEdge-CSRF": "1"}
+HEADERS = {"Origin": TEST_ORIGIN, "X-Palisade-CSRF": "1"}
 
 
 def _refresh(client: TestClient) -> object:

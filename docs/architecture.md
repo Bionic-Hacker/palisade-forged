@@ -1,11 +1,11 @@
-# SentinelEdge architecture
+# Palisade Forged architecture
 
 Status: Phases 1–3, 6–10 complete (Phase 3: the AWS foundation, in us-east-2; ADR-0025). This document describes the target architecture and marks clearly which parts
 exist today. Anything not marked **Implemented (local)** is a design, not a running system.
 
 ## 1. Purpose and scope
 
-SentinelEdge is an AI-assisted application, API, and edge security platform built as a
+Palisade Forged is an AI-assisted application, API, and edge security platform built as a
 security-engineering portfolio project. The application is its own first protected workload:
 every control it reports on also protects it.
 
@@ -13,7 +13,7 @@ every control it reports on also protects it.
 
 ```
 Internet
-  │  DNS: sentineledge.bionichacker.dev, a Route 53 zone (CAA: Amazon only, no wildcards)
+  │  DNS: palisade.bionichacker.dev, a Route 53 zone (CAA: Amazon only, no wildcards)
   ▼
 CloudFront edge  ─── AWS WAF web ACL evaluated here, before any origin request [built, P5]
   │  TLS 1.2+ (ACM cert, us-east-1), response-headers policy
@@ -61,7 +61,7 @@ browser ──► web (nginx :8080, 127.0.0.1 only) ──/api/*──► api (F
 | SPA | React 19, TypeScript (strict), Vite, Tailwind CSS | Implemented (local): sign-in with MFA, setup flow, user admin with temporary passwords (ADR-0028), audit log viewer, API Security Center, security dashboard, Threats, Incidents, Applications, simulated WAF, attack simulator |
 | API | FastAPI, Pydantic v2 | Implemented (local): health/readiness, authentication, MFA, RBAC, user admin, audit log, rate limiting, API inventory, security events, HTTP attack analysis, correlation, incidents, dashboard overview, applications, attack simulator (45 endpoints) |
 | Worker | same image, separate entrypoint | Not needed yet: correlation runs synchronously in the request (ADR-0018). WAF log ingestion runs on a timer inside the API (Phase 5, ADR-0029) |
-| Database | PostgreSQL 17, SQLAlchemy 2, Alembic | Implemented (local): `sentinel` schema, migrator/app roles (ADR-0015), migrations 0001–0008 |
+| Database | PostgreSQL 17, SQLAlchemy 2, Alembic | Implemented (local): `palisade` schema, migrator/app roles (ADR-0015), migrations 0001–0008 |
 | Operator CLI | `python -m app.cli` in the API container | Implemented: `create-admin`, `verify-audit` |
 | AI engine | Amazon Bedrock (ADR-0006, ADR-0024) | Built (Phase 9): `offline` analyser locally, Bedrock on demand when enabled; task role in Phase 4 |
 

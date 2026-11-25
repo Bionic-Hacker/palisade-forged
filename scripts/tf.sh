@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run Terraform for one SentinelEdge stack, with the guards ADR-0014 asks for.
+# Run Terraform for one Palisade Forged stack, with the guards ADR-0014 asks for.
 #
 #   scripts/tf.sh <stack> <init|plan|apply|destroy-plan|output|output-json|lock>
 #
@@ -83,10 +83,10 @@ export_credentials() {
   local real_config="${AWS_CONFIG_FILE:-$HOME/.aws/config}" profile="${AWS_PROFILE:-default}"
   TF_AWS_CONFIG="$(mktemp)"
   trap 'rm -f "$TF_AWS_CONFIG"' EXIT
-  printf '[profile sentineledge-terraform]\ncredential_process = %s\n' \
+  printf '[profile palisade-terraform]\ncredential_process = %s\n' \
     "$(printf '%q ' env "AWS_CONFIG_FILE=$real_config" aws configure export-credentials \
       --profile "$profile" --format process)" >"$TF_AWS_CONFIG"
-  export AWS_CONFIG_FILE="$TF_AWS_CONFIG" AWS_PROFILE=sentineledge-terraform
+  export AWS_CONFIG_FILE="$TF_AWS_CONFIG" AWS_PROFILE=palisade-terraform
   unset AWS_CREDENTIAL_EXPIRATION
 }
 
@@ -95,11 +95,11 @@ write_backend_config() {
   account="$(tfvars_account)"
   region="$(sed -nE 's/^[[:space:]]*region[[:space:]]*=[[:space:]]*"([a-z0-9-]+)".*/\1/p' "$DIR/terraform.tfvars" | head -n1)"
   region="${region:-us-east-2}"
-  bucket="sentineledge-tfstate-$account"
+  bucket="palisade-tfstate-$account"
   aws s3api head-bucket --bucket "$bucket" --region "$region" >/dev/null 2>&1 \
     || die "state bucket $bucket not found: apply the bootstrap stack first"
   # The bucket policy accepts only this key's ARN, so look it up rather than use the alias.
-  key_arn="$(aws kms describe-key --key-id alias/sentineledge-tfstate --region "$region" \
+  key_arn="$(aws kms describe-key --key-id alias/palisade-tfstate --region "$region" \
     --query KeyMetadata.Arn --output text)"
   umask 077
   cat > "$DIR/backend.hcl" <<EOF

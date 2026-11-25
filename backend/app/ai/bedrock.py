@@ -1,6 +1,6 @@
 """Amazon Bedrock provider (ADR-0006, ADR-0024). The only part of the engine that costs money.
 
-* **Model:** `SENTINEL_AI_MODEL`, Amazon Nova Micro by default: an AWS model, so new-account
+* **Model:** `PALISADE_AI_MODEL`, Amazon Nova Micro by default: an AWS model, so new-account
   credits apply, and the cheapest that meets the contract. Anthropic models work the same way
   (the Converse API is model-neutral) but are billed through AWS Marketplace.
 * **Credentials:** the standard AWS chain. Deployed, that is the ECS task role, scoped to
@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 _CLIENT_ERRORS = {
     "AccessDeniedException": "Bedrock refused the call: model access is not enabled for this "
     "account and region, or the credentials lack bedrock:InvokeModel on this model.",
-    "ValidationException": "Bedrock rejected the request for this model (check SENTINEL_AI_MODEL "
+    "ValidationException": "Bedrock rejected the request for this model (check PALISADE_AI_MODEL "
     "and the region).",
     "ThrottlingException": "Bedrock is throttling this account; try again shortly.",
     "ServiceQuotaExceededException": "The account's Bedrock quota is exhausted.",
@@ -54,7 +54,7 @@ def _client(region: str, timeout: int) -> Any:
             connect_timeout=5,
             read_timeout=timeout,
             retries={"max_attempts": 2, "mode": "standard"},
-            user_agent_extra="sentineledge",
+            user_agent_extra="palisade",
         ),
     )
 
@@ -93,7 +93,7 @@ class BedrockProvider:
         if response.get("stopReason") == "max_tokens":
             raise ProviderError(
                 f"The answer was cut off at the {max_tokens}-token limit "
-                "(SENTINEL_AI_MAX_OUTPUT_TOKENS)."
+                "(PALISADE_AI_MAX_OUTPUT_TOKENS)."
             )
         try:
             blocks = response["output"]["message"]["content"]

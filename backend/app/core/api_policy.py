@@ -402,7 +402,7 @@ ENDPOINTS: dict[tuple[str, str], EndpointPolicy] = {
         ADMIN_WRITE,
         (A.API1, A.API3, A.API5),
         "Application inventory",
-        object_rule="SentinelEdge itself cannot be retired; version must match",
+        object_rule="Palisade Forged itself cannot be retired; version must match",
     ),
     ("GET", "/api/v1/simulator/scenarios"): EndpointPolicy(
         "Attack simulation scenarios", Risk.LOW, READ, (A.API5,), "Scenario catalogue"
@@ -411,7 +411,7 @@ ENDPOINTS: dict[tuple[str, str], EndpointPolicy] = {
         "Recent simulation runs", Risk.LOW, READ, (A.API5,), "Simulation records"
     ),
     ("POST", "/api/v1/simulator/runs"): EndpointPolicy(
-        "Run an attack simulation against SentinelEdge (SIMULATED events only)",
+        "Run an attack simulation against Palisade Forged (SIMULATED events only)",
         Risk.MEDIUM,
         EXPENSIVE,
         (A.API4, A.API5, A.API6),
@@ -561,7 +561,7 @@ ENDPOINTS: dict[tuple[str, str], EndpointPolicy] = {
         ADMIN_WRITE,
         (A.API1, A.API5),
         "Threat models",
-        object_rule="Application models only (SentinelEdge's own is maintained as code); "
+        object_rule="Application models only (Palisade Forged's own is maintained as code); "
         "version must match",
     ),
     ("POST", "/api/v1/threat-models/{model_id}/archive"): EndpointPolicy(
@@ -579,7 +579,7 @@ ENDPOINTS: dict[tuple[str, str], EndpointPolicy] = {
         ADMIN_WRITE,
         (A.API1, A.API5),
         "Threat models",
-        object_rule="Application models only (SentinelEdge's own is maintained as code); the "
+        object_rule="Application models only (Palisade Forged's own is maintained as code); the "
         "audit log keeps a summary of what was deleted",
     ),
     ("POST", "/api/v1/threat-models/{model_id}/elements"): EndpointPolicy(
@@ -644,7 +644,7 @@ ENDPOINTS: dict[tuple[str, str], EndpointPolicy] = {
         (A.API1, A.API5, A.API6),
         "Risk decisions",
         object_rule="Developers: own applications only; expiry within the risk's limit "
-        "(critical 30 days); scan-finding exceptions are SentinelEdge's own",
+        "(critical 30 days); scan-finding exceptions are Palisade Forged's own",
     ),
     ("GET", "/api/v1/exceptions/{exception_id}"): EndpointPolicy(
         "Read an exception with its history from the audit log",
@@ -686,7 +686,7 @@ ENDPOINTS: dict[tuple[str, str], EndpointPolicy] = {
         (A.API1, A.API5, A.API6),
         "Planned security changes",
         object_rule="Developers: own applications only; WAF changes target the simulated WAF "
-        "of SentinelEdge only",
+        "of Palisade Forged only",
     ),
     ("GET", "/api/v1/change-requests/{change_id}"): EndpointPolicy(
         "Read a change request with its moves and history",

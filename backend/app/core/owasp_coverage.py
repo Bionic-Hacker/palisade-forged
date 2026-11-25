@@ -1,6 +1,6 @@
 """OWASP API Security Top 10 (2023) coverage, with evidence.
 
-Each category states how SentinelEdge addresses it today, what remains planned, and which
+Each category states how Palisade Forged addresses it today, what remains planned, and which
 automated tests prove the controls. tests/security/test_owasp_coverage.py fails if any cited
 test stops existing, so the evidence cannot silently go stale.
 

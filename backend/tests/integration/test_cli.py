@@ -75,11 +75,11 @@ def test_verify_audit_reports_intact_and_broken(
 
     with migrator_engine.begin() as conn:
         conn.execute(
-            text("ALTER TABLE sentinel.audit_log DISABLE TRIGGER audit_log_no_update_delete")
+            text("ALTER TABLE palisade.audit_log DISABLE TRIGGER audit_log_no_update_delete")
         )
-        conn.execute(text("UPDATE sentinel.audit_log SET result = 'success' WHERE seq = 2"))
+        conn.execute(text("UPDATE palisade.audit_log SET result = 'success' WHERE seq = 2"))
         conn.execute(
-            text("ALTER TABLE sentinel.audit_log ENABLE TRIGGER audit_log_no_update_delete")
+            text("ALTER TABLE palisade.audit_log ENABLE TRIGGER audit_log_no_update_delete")
         )
     code, output = _run("verify-audit")
     assert code == 1
@@ -90,7 +90,7 @@ def test_prune_rate_limits(db_app: FastAPI, migrator_engine: Engine) -> None:
     with migrator_engine.begin() as conn:
         conn.execute(
             text(
-                "INSERT INTO sentinel.rate_limit_buckets "
+                "INSERT INTO palisade.rate_limit_buckets "
                 "(bucket_key, tokens, updated_at, last_allowed) VALUES "
                 "('login|ip:192.0.2.9', 3, now() - interval '3 days', true), "
                 "('login|ip:192.0.2.10', 3, now(), true)"
@@ -133,9 +133,7 @@ def test_ai_check_with_ai_disabled(db_app: FastAPI) -> None:
     assert "AI is disabled" in output
 
 
-SECRET_ARN = (
-    "arn:aws:secretsmanager:us-east-2:123456789012:secret:sentineledge-dev/admin-otp-AbCdEf"
-)
+SECRET_ARN = "arn:aws:secretsmanager:us-east-2:123456789012:secret:palisade-dev/admin-otp-AbCdEf"
 
 
 class FakeSecretsManager:
@@ -172,7 +170,7 @@ def test_a_deployed_environment_refuses_to_print_a_password(db_app: FastAPI) -> 
     settings = make_settings(
         environment="dev",
         db_sslmode="verify-full",
-        public_origins=["https://sentineledge.example.com"],
+        public_origins=["https://palisade.example.com"],
         password_hash_memory_kib=19456,
         password_hash_time_cost=2,
         rate_limit_enabled=True,

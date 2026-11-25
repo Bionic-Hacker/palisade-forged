@@ -1,4 +1,4 @@
-"""The edge in AWS, read back into SentinelEdge (Phase 5, ADR-0029).
+"""The edge in AWS, read back into Palisade Forged (Phase 5, ADR-0029).
 
 Two read-only feeds, both off unless configured (they exist only in a deployed environment):
 
@@ -45,7 +45,7 @@ from app.models.security_event import (
 )
 from app.services import security_events
 
-logger = logging.getLogger("sentineledge.aws_edge")
+logger = logging.getLogger("palisade.aws_edge")
 
 C = EventCategory
 S = Severity
@@ -81,7 +81,7 @@ def boto3_client(service: str, region: str) -> Any:
             retries={"max_attempts": 3, "mode": "standard"},
             connect_timeout=5,
             read_timeout=15,
-            user_agent_extra="sentineledge",
+            user_agent_extra="palisade",
         ),
     )
 

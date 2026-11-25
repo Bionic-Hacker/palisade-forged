@@ -26,7 +26,7 @@ describe("session token handling", () => {
     await apiGet("/api/v1/auth/me", isUserProfile);
     const headers = fetchMock.mock.calls[0]?.[1]?.headers as Record<string, string>;
     expect(headers.Authorization).toBe("Bearer access.token.one");
-    expect(headers["X-SentinelEdge-CSRF"]).toBe("1");
+    expect(headers["X-Palisade-CSRF"]).toBe("1");
   });
 });
 

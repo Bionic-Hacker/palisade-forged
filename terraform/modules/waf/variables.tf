@@ -1,5 +1,5 @@
 variable "name" {
-  description = "Web ACL name, e.g. sentineledge-dev-edge."
+  description = "Web ACL name, e.g. palisade-dev-edge."
   type        = string
 }
 

@@ -31,7 +31,7 @@ from app.core.request_context import request_context
 from app.models.user import User
 from app.security.rate_limit import Decision, RateLimiter
 
-logger = logging.getLogger("sentineledge.ratelimit")
+logger = logging.getLogger("palisade.ratelimit")
 UNAVAILABLE_RETRY_AFTER_S = 5
 
 

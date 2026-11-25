@@ -10,7 +10,7 @@
 - **Last exercised:** not yet. The first deploy window (Phases 4 and 5) exercises the teardown.
 
 ## 1. Detection
-- **E-mail from AWS Budgets:** "sentineledge-monthly" actual spend above $5, $15 or $30, or a
+- **E-mail from AWS Budgets:** "palisade-monthly" actual spend above $5, $15 or $30, or a
   forecast above $30.
 - **AWS Settings, or Billing:** credits falling faster than the window's plan (about $3 a day).
 - **Terraform:** `make tf-output STACK=dev` shows `nat_mode` other than `none` outside a window.
@@ -31,7 +31,7 @@
 
 ## 3. Investigation
 - **Cost Explorer, by service and day:** which service, since when.
-- **CloudTrail** (`/aws/cloudtrail/sentineledge-account`): who created the resource, from where.
+- **CloudTrail** (`/aws/cloudtrail/palisade-account`): who created the resource, from where.
   A creator other than your own `aws login` session means the account is compromised: treat it as
   an incident, follow your incident process, and keep the evidence before tearing down.
 - **Bedrock spend:** the AI quotas (C-AI-06) bound it to cents a day; a larger figure means the
@@ -43,7 +43,7 @@
 | NAT (instance or gateway) | Set `nat_mode = "none"` in `terraform/environments/dev/terraform.tfvars`, then `make tf-plan STACK=dev` and `make tf-apply STACK=dev` |
 | The Phase 4 and 5 workload | `make tf-destroy-plan STACK=dev`, review, `make tf-apply STACK=dev` |
 | Something Terraform does not manage | Stop or delete it in the console after recording what it is |
-| Unexplained Bedrock use | `make bedrock-credentials-clear`; set `SENTINEL_AI_PROVIDER=offline` |
+| Unexplained Bedrock use | `make bedrock-credentials-clear`; set `PALISADE_AI_PROVIDER=offline` |
 
 On the paid plan, setting the project's spend limit low pauses the whole project immediately.
 

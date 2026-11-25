@@ -5,9 +5,9 @@ mock_provider "aws" {
   alias = "home"
   mock_resource "aws_s3_bucket" {
     defaults = {
-      arn                         = "arn:aws:s3:::sentineledge-dev-spa-0001"
-      id                          = "sentineledge-dev-spa-0001"
-      bucket_regional_domain_name = "sentineledge-dev-spa-0001.s3.us-east-2.amazonaws.com"
+      arn                         = "arn:aws:s3:::palisade-dev-spa-0001"
+      id                          = "palisade-dev-spa-0001"
+      bucket_regional_domain_name = "palisade-dev-spa-0001.s3.us-east-2.amazonaws.com"
     }
   }
 }
@@ -21,7 +21,7 @@ mock_provider "aws" {
     }
   }
   mock_resource "aws_cloudfront_function" {
-    defaults = { arn = "arn:aws:cloudfront::123456789012:function/sentineledge-dev-spa-router" }
+    defaults = { arn = "arn:aws:cloudfront::123456789012:function/palisade-dev-spa-router" }
   }
   override_data {
     target = data.aws_iam_policy_document.spa
@@ -30,13 +30,13 @@ mock_provider "aws" {
 }
 
 variables {
-  name            = "sentineledge-dev"
-  domain          = "sentineledge.example.com"
+  name            = "palisade-dev"
+  domain          = "palisade.example.com"
   zone_id         = "Z0123456789ABCDEFGHIJ"
   certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000001"
-  web_acl_arn     = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/sentineledge-dev-edge/00000000-0000-0000-0000-000000000000"
-  alb_arn         = "arn:aws:elasticloadbalancing:us-east-2:123456789012:loadbalancer/app/sentineledge-dev/0123456789abcdef"
-  alb_dns_name    = "internal-sentineledge-dev-123456789.us-east-2.elb.amazonaws.com"
+  web_acl_arn     = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/palisade-dev-edge/00000000-0000-0000-0000-000000000000"
+  alb_arn         = "arn:aws:elasticloadbalancing:us-east-2:123456789012:loadbalancer/app/palisade-dev/0123456789abcdef"
+  alb_dns_name    = "internal-palisade-dev-123456789.us-east-2.elb.amazonaws.com"
 }
 
 run "viewers_get_modern_tls_and_waf" {

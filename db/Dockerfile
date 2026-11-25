@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# SentinelEdge dbadmin image: creates the application's database roles and schema on RDS, once
+# Palisade Forged dbadmin image: creates the application's database roles and schema on RDS, once
 # per deploy window, as the ECS task "dbadmin" (Phase 4, ADR-0026). It runs exactly the script
 # used locally and in CI, with libpq's PG* variables and verified TLS (sslmode verify-full).
 #

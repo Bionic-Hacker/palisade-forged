@@ -35,8 +35,8 @@ BASE = os.environ.get("SMOKE_BASE_URL", "http://localhost:8080")
 # A fixed command, never taken from the environment: the smoke test runs with the caller's
 # privileges, so an overridable command would be an injection point (Semgrep, Phase 8).
 CLI = ("docker", "compose", "exec", "-T", "api", "python", "-m", "app.cli")
-HEADERS = {"Origin": BASE, "X-SentinelEdge-CSRF": "1"}
-COOKIE = "__Host-sentinel_refresh"
+HEADERS = {"Origin": BASE, "X-Palisade-CSRF": "1"}
+COOKIE = "__Host-palisade_refresh"
 # RFC 5737 documentation ranges: the only addresses the attack simulator ever uses.
 DOC_RANGES = ("192.0.2.", "198.51.100.", "203.0.113.")
 # The probe policy allows a burst of 120 and refills 2 per second; 400 is far beyond what any
@@ -79,7 +79,7 @@ def main() -> None:
     analyst_email = f"smoke-analyst-{run}@example.com"
     client = httpx.Client(base_url=BASE, headers=HEADERS, timeout=15)
 
-    print(f"SentinelEdge auth smoke test against {BASE} (run {run})\n")
+    print(f"Palisade Forged auth smoke test against {BASE} (run {run})\n")
     print("Bootstrap")
     output = cli("create-admin", "--email", admin_email, "--name", "Smoke Admin")
     one_time = re.search(r"One-time password: (\S+)", output)
@@ -188,7 +188,7 @@ def main() -> None:
     evil = httpx.post(
         f"{BASE}/api/v1/auth/login",
         json={"email": analyst_email, "password": analyst_password},
-        headers={"Origin": "https://evil.example", "X-SentinelEdge-CSRF": "1"},
+        headers={"Origin": "https://evil.example", "X-Palisade-CSRF": "1"},
     )
     check("cross-site sign-in rejected (CSRF)", evil.status_code == 403)
     for _ in range(5):
@@ -391,7 +391,7 @@ def security_operations(client: httpx.Client, token: str) -> None:
     apps = client.get("/api/v1/applications", headers=auth).json()["items"]
     check(
         "the application inventory lists the platform itself",
-        any(a["slug"] == "sentineledge" and a["is_platform"] for a in apps),
+        any(a["slug"] == "palisade" and a["is_platform"] for a in apps),
     )
     chain = client.get("/api/v1/audit-logs/verify", headers=auth).json()
     check(
@@ -455,7 +455,7 @@ def vulnerability_management(client: httpx.Client, token: str, run: str) -> dict
 
 
 def governance(client: httpx.Client, token: str, viewer: dict[str, str]) -> None:
-    """Phase 10: the catalogue and SentinelEdge's own threat model are in the application and
+    """Phase 10: the catalogue and Palisade Forged's own threat model are in the application and
     read-only there; the posture score explains itself; nobody approves their own exception or
     change. Each run leaves one withdrawn exception and one cancelled change request."""
     auth = bearer(token)
@@ -467,7 +467,7 @@ def governance(client: httpx.Client, token: str, viewer: dict[str, str]) -> None
     )
     models = client.get("/api/v1/threat-models", headers=auth).json().get("items", [])
     own = next((m for m in models if m["origin"] == "catalogue"), None)
-    check("SentinelEdge's own threat model is in the application", own is not None)
+    check("Palisade Forged's own threat model is in the application", own is not None)
     if own is not None:
         edit = client.patch(
             f"/api/v1/threat-models/{own['id']}",
@@ -475,7 +475,7 @@ def governance(client: httpx.Client, token: str, viewer: dict[str, str]) -> None
             json={"version": own["version"], "name": "Edited in the UI"},
         )
         check(
-            "SentinelEdge's own threat model is read-only (maintained as code)",
+            "Palisade Forged's own threat model is read-only (maintained as code)",
             edit.status_code == 409 and edit.json()["error"]["code"] == "maintained_as_code",
         )
     posture = client.get("/api/v1/governance/posture", headers=viewer).json()

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * SentinelEdge design tokens, in two themes chosen by the person signed in (Layout's toggle).
+ * Palisade Forged design tokens, in two themes chosen by the person signed in (Layout's toggle).
  * Light (the default): white space, dark ink, one deep-cyan interactive accent.
  * Dark: the original deep navy-slate operations surfaces with a steel-cyan accent.
  * Each theme has its own four provenance colours (REAL_AWS / LOCAL / SIMULATED / DEMO), never

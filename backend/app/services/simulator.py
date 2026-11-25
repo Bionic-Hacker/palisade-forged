@@ -1,4 +1,4 @@
-"""Attack simulator (spec §23): labelled, synthetic attack activity against SentinelEdge only.
+"""Attack simulator (spec §23): labelled, synthetic attack activity against Palisade Forged only.
 
 Safe by construction:
 * No network traffic. The simulator builds synthetic request records in memory and runs them
@@ -12,9 +12,9 @@ Safe by construction:
 * Runs are deterministic for a seed, audited (`simulator.run`) and rate limited.
 
 The simulated WAF decides with the real HTTP analysis rules (app.security.http_analysis). Each
-rule's mode (block, count, off) can be changed here, the only place in SentinelEdge where a WAF
+rule's mode (block, count, off) can be changed here, the only place in Palisade Forged where a WAF
 rule can be switched from the dashboard; real AWS WAF rules change only through Terraform
-(ADR-0008). With a rule in count or off mode, the request "reaches" SentinelEdge and
+(ADR-0008). With a rule in count or off mode, the request "reaches" Palisade Forged and
 the application-layer analysis records it as well: the simulation shows defense in depth.
 """
 
@@ -54,7 +54,7 @@ from app.services.audit import AuditAction, RequestContext
 from app.services.security_events import EventContext
 
 SIM = Provenance.SIMULATED
-WEB_ACL = "sentineledge-simulated-acl"
+WEB_ACL = "palisade-simulated-acl"
 SPREAD = timedelta(minutes=5)  # simulated activity is spread over the last five minutes
 BROWSER = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0"
 
@@ -70,7 +70,7 @@ ATTACKERS: dict[str, str] = {
 USERS = tuple(f"198.51.100.{n}" for n in range(10, 18))
 
 # A comparable AWS managed rule group for each family of rules (informational: the simulated
-# WAF runs SentinelEdge's own rules, not AWS's).
+# WAF runs Palisade Forged's own rules, not AWS's).
 COMPARABLE_GROUP = {
     "SQLI": "AWSManagedRulesSQLiRuleSet",
     "XSS": "AWSManagedRulesCommonRuleSet (CrossSiteScripting)",
@@ -136,7 +136,7 @@ CATALOGUE: tuple[ScenarioInfo, ...] = (
         "Server-side request forgery",
         "Cloud metadata addresses, loopback URLs and gopher:// or file:// schemes in "
         "callback-style parameters.",
-        "SSRF rules (SentinelEdge has no fetch endpoint: the attempts fail by design)",
+        "SSRF rules (Palisade Forged has no fetch endpoint: the attempts fail by design)",
     ),
     ScenarioInfo(
         Scenario.CREDENTIAL_STUFFING,
@@ -233,7 +233,7 @@ ATTACK_UA: dict[Scenario, str] = {
 
 @dataclass(frozen=True)
 class Target:
-    """A real SentinelEdge endpoint and what it returns to an unauthenticated attacker."""
+    """A real Palisade Forged endpoint and what it returns to an unauthenticated attacker."""
 
     method: str
     path: str
@@ -414,7 +414,7 @@ def _send(
             run.counters.blocked += 1
             return
         run.counters.counted += 1
-    # The request reached SentinelEdge: the application-layer analysis (detect-only) sees it.
+    # The request reached Palisade Forged: the application-layer analysis (detect-only) sees it.
     run.counters.reached_app += 1
     security_events.record_http_analysis(
         run.db,
@@ -590,12 +590,12 @@ def _certificate_expiry(run: _Run) -> None:
     now = run.end
     for domain, days, severity, renewal in (
         (
-            "portal.sentineledge.example",
+            "portal.palisade.example",
             -2,
             Severity.CRITICAL,
             "FAILED: DNS validation CNAME missing",
         ),
-        ("api.sentineledge.example", 12, Severity.MEDIUM, "PENDING_AUTO_RENEWAL"),
+        ("api.palisade.example", 12, Severity.MEDIUM, "PENDING_AUTO_RENEWAL"),
     ):
         expired = days < 0
         run.event(

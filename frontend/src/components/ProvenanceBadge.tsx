@@ -9,7 +9,7 @@ const STYLES: Record<Provenance, { label: string; className: string; description
   LOCAL: {
     label: "Local",
     className: "text-prov-local border-prov-local/50 bg-prov-local/10",
-    description: "Real functionality running inside SentinelEdge",
+    description: "Real functionality running inside Palisade Forged",
   },
   SIMULATED: {
     label: "Simulated",

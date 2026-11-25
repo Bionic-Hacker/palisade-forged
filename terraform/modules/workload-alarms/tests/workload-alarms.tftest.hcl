@@ -4,24 +4,24 @@
 mock_provider "aws" {
   override_data {
     target = data.aws_sns_topic.alerts
-    values = { arn = "arn:aws:sns:us-east-2:123456789012:sentineledge-security-alerts" }
+    values = { arn = "arn:aws:sns:us-east-2:123456789012:palisade-security-alerts" }
   }
 }
 
 variables {
-  name                    = "sentineledge-dev"
-  alerts_topic_name       = "sentineledge-security-alerts"
-  alb_arn_suffix          = "app/sentineledge-dev/0123456789abcdef"
-  target_group_arn_suffix = "targetgroup/sentineledge-dev-api/0123456789abcdef"
-  db_identifier           = "sentineledge-dev"
-  api_log_group           = "/ecs/sentineledge-dev/api"
+  name                    = "palisade-dev"
+  alerts_topic_name       = "palisade-security-alerts"
+  alb_arn_suffix          = "app/palisade-dev/0123456789abcdef"
+  target_group_arn_suffix = "targetgroup/palisade-dev-api/0123456789abcdef"
+  db_identifier           = "palisade-dev"
+  api_log_group           = "/ecs/palisade-dev/api"
 }
 
 run "every_alarm_notifies_the_security_topic" {
   command = apply
 
   assert {
-    condition     = alltrue([for a in aws_cloudwatch_metric_alarm.this : a.alarm_actions == toset(["arn:aws:sns:us-east-2:123456789012:sentineledge-security-alerts"])]) && aws_cloudwatch_metric_alarm.api_errors.alarm_actions == toset(["arn:aws:sns:us-east-2:123456789012:sentineledge-security-alerts"])
+    condition     = alltrue([for a in aws_cloudwatch_metric_alarm.this : a.alarm_actions == toset(["arn:aws:sns:us-east-2:123456789012:palisade-security-alerts"])]) && aws_cloudwatch_metric_alarm.api_errors.alarm_actions == toset(["arn:aws:sns:us-east-2:123456789012:palisade-security-alerts"])
     error_message = "Every alarm must notify the confirmed security-alerts topic."
   }
   assert {

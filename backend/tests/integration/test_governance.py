@@ -197,7 +197,7 @@ def test_concurrent_first_requests_load_the_catalogue_once(
     assert len(audit_entries(db_app, "governance.catalogue_synced")) == 1
 
 
-def test_sentineledge_s_own_model_is_maintained_as_code(
+def test_palisade_s_own_model_is_maintained_as_code(
     db_client: TestClient, people: dict[str, Any]
 ) -> None:
     h = people["admin"]["h"]
@@ -491,7 +491,7 @@ def test_the_app_role_cannot_delete_the_catalogue(
     db_client.get("/api/v1/governance/controls", headers=people["viewer"]["h"])
     for table in ("controls", "requirements"):
         with db_app.state.session_factory() as db, pytest.raises(ProgrammingError):
-            db.execute(text(f"DELETE FROM sentinel.{table}"))  # noqa: S608 - constant names
+            db.execute(text(f"DELETE FROM palisade.{table}"))  # noqa: S608 - constant names
 
 
 def test_a_lead_deletes_an_application_model_and_the_audit_log_keeps_it(

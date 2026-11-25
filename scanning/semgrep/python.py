@@ -15,61 +15,61 @@ logger = logging.getLogger(__name__)
 
 
 def sql(db, name, table):
-    # ruleid: sentineledge-sql-built-from-strings
+    # ruleid: palisade-sql-built-from-strings
     sqlalchemy.text(f"SELECT * FROM users WHERE name = '{name}'")
-    # ruleid: sentineledge-sql-built-from-strings
+    # ruleid: palisade-sql-built-from-strings
     sqlalchemy.text("SELECT * FROM " + table)
-    # ruleid: sentineledge-sql-built-from-strings
+    # ruleid: palisade-sql-built-from-strings
     db.execute("DELETE FROM sessions WHERE id = '%s'" % name)
-    # ok: sentineledge-sql-built-from-strings
+    # ok: palisade-sql-built-from-strings
     sqlalchemy.text("SELECT * FROM users WHERE name = :name")
-    # ok: sentineledge-sql-built-from-strings
+    # ok: palisade-sql-built-from-strings
     db.execute(sqlalchemy.text("SELECT 1 WHERE :x"), {"x": name})
 
 
 def outbound(url):
-    # ruleid: sentineledge-outbound-http-without-egress-guard
+    # ruleid: palisade-outbound-http-without-egress-guard
     httpx.get(url)
-    # ruleid: sentineledge-outbound-http-without-egress-guard
+    # ruleid: palisade-outbound-http-without-egress-guard
     requests.post(url, json={})
-    # ruleid: sentineledge-outbound-http-without-egress-guard
+    # ruleid: palisade-outbound-http-without-egress-guard
     client = httpx.Client(timeout=5)
     return client
 
 
 def deserialize(blob, text):
-    # ruleid: sentineledge-unsafe-deserialization
+    # ruleid: palisade-unsafe-deserialization
     pickle.loads(blob)
-    # ruleid: sentineledge-unsafe-deserialization
+    # ruleid: palisade-unsafe-deserialization
     yaml.load(text)
-    # ok: sentineledge-unsafe-deserialization
+    # ok: palisade-unsafe-deserialization
     yaml.load(text, Loader=yaml.SafeLoader)
-    # ok: sentineledge-unsafe-deserialization
+    # ok: palisade-unsafe-deserialization
     yaml.safe_load(text)
 
 
 def tokens(token, key):
-    # ruleid: sentineledge-jwt-without-verification
+    # ruleid: palisade-jwt-without-verification
     jwt.decode(token, key, options={"verify_signature": False}, algorithms=["HS256"])
-    # ruleid: sentineledge-jwt-without-verification
+    # ruleid: palisade-jwt-without-verification
     jwt.decode(token, key)
-    # ok: sentineledge-jwt-without-verification
-    jwt.decode(token, key, algorithms=["HS256"], audience="sentineledge")
+    # ok: palisade-jwt-without-verification
+    jwt.decode(token, key, algorithms=["HS256"], audience="palisade")
 
 
 def commands(path):
-    # ruleid: sentineledge-shell-command
+    # ruleid: palisade-shell-command
     subprocess.run(f"ls {path}", shell=True)
-    # ruleid: sentineledge-shell-command
+    # ruleid: palisade-shell-command
     os.system("ls " + path)
-    # ok: sentineledge-shell-command
+    # ok: palisade-shell-command
     subprocess.run(["ls", path], check=True)
 
 
 def logging_cases(user, password, refresh_token):
-    # ruleid: sentineledge-secret-in-log
+    # ruleid: palisade-secret-in-log
     logger.info("sign-in for %s with %s", user, password)
-    # ruleid: sentineledge-secret-in-log
+    # ruleid: palisade-secret-in-log
     logger.warning("refresh failed: %s", refresh_token)
-    # ok: sentineledge-secret-in-log
+    # ok: palisade-secret-in-log
     logger.info("refresh token reuse detected for %s", user)

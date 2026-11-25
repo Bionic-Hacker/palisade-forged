@@ -22,10 +22,10 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     op.execute(
-        "CREATE UNIQUE INDEX ux_security_events_dedupe_key ON sentinel.security_events "
+        "CREATE UNIQUE INDEX ux_security_events_dedupe_key ON palisade.security_events "
         "((evidence ->> 'dedupe_key')) WHERE evidence ? 'dedupe_key'"
     )
 
 
 def downgrade() -> None:
-    op.execute("DROP INDEX sentinel.ux_security_events_dedupe_key")
+    op.execute("DROP INDEX palisade.ux_security_events_dedupe_key")

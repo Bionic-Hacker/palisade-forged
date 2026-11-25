@@ -20,7 +20,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from app.core.clock import utcnow
 from app.core.config import Settings
 
-ISSUER_NAME = "SentinelEdge"
+ISSUER_NAME = "Palisade Forged"
 # [0-9], not \d: in Python \d also matches non-ASCII digits (e.g. Arabic-Indic), which would pass
 # validation and then crash hmac.compare_digest. Found by test_totp_rejects_malformed_codes.
 TOTP_PATTERN = re.compile(r"^[0-9]{6}$")

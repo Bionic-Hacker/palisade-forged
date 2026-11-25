@@ -3,7 +3,7 @@
 
 mock_provider "aws" {
   mock_resource "aws_s3_bucket" {
-    defaults = { arn = "arn:aws:s3:::sentineledge-dev-audit-anchors-0001", id = "sentineledge-dev-audit-anchors-0001" }
+    defaults = { arn = "arn:aws:s3:::palisade-dev-audit-anchors-0001", id = "palisade-dev-audit-anchors-0001" }
   }
   override_data {
     target = data.aws_iam_policy_document.this
@@ -12,7 +12,7 @@ mock_provider "aws" {
 }
 
 variables {
-  name        = "sentineledge-dev"
+  name        = "palisade-dev"
   kms_key_arn = "arn:aws:kms:us-east-2:123456789012:key/00000000-0000-0000-0000-000000000000"
 }
 

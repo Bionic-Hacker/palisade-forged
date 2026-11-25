@@ -53,13 +53,13 @@ def register(client: TestClient, h: dict[str, str], **body: Any) -> Any:
     return client.post("/api/v1/applications", json=payload, headers=h)
 
 
-def test_sentineledge_is_the_first_protected_application(
+def test_palisade_is_the_first_protected_application(
     db_client: TestClient, people: dict[str, Any]
 ) -> None:
     (platform,) = db_client.get("/api/v1/applications", headers=people["viewer"]["h"]).json()[
         "items"
     ]
-    assert (platform["slug"], platform["is_platform"]) == ("sentineledge", True)
+    assert (platform["slug"], platform["is_platform"]) == ("palisade", True)
     assert platform["api_count"] == {
         "status": "measured",
         "value": len(ENDPOINTS),
@@ -165,9 +165,7 @@ def test_updating_an_application(
     assert update.details["after"] == {"criticality": "high", "owner_id": "None"}
 
 
-def test_sentineledge_itself_cannot_be_retired(
-    db_client: TestClient, people: dict[str, Any]
-) -> None:
+def test_palisade_itself_cannot_be_retired(db_client: TestClient, people: dict[str, Any]) -> None:
     (platform,) = db_client.get("/api/v1/applications", headers=people["lead"]["h"]).json()["items"]
     response = db_client.patch(
         f"/api/v1/applications/{platform['id']}",

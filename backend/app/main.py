@@ -1,4 +1,4 @@
-"""SentinelEdge API application factory.
+"""Palisade Forged API application factory.
 
 Run with: ``uvicorn --factory app.main:create_app`` (see Dockerfile).
 """
@@ -31,7 +31,7 @@ from app.security.rate_limit import RateLimiter
 from app.security.tokens import TokenService
 from app.services import aws_edge
 
-logger = logging.getLogger("sentineledge.main")
+logger = logging.getLogger("palisade.main")
 
 
 async def _aws_edge_loop(application: FastAPI, settings: Settings) -> None:
@@ -69,7 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     docs = settings.enable_api_docs
     app = FastAPI(
-        title="SentinelEdge API",
+        title="Palisade Forged API",
         version=settings.app_version,
         docs_url="/api/docs" if docs else None,
         redoc_url=None,

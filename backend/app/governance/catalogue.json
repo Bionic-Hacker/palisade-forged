@@ -641,7 +641,7 @@
    "phase": 8,
    "ref": "C-CICD-07",
    "status": "implemented",
-   "title": "SentinelEdge Semgrep rules encode the project's own rules, each with annotated tests"
+   "title": "Palisade Forged Semgrep rules encode the project's own rules, each with annotated tests"
   },
   {
    "evidence": [
@@ -826,7 +826,7 @@
      "ref": "make tf-check"
     }
    ],
-   "evidence_text": "make tf-check (tests in dns-zone.tftest.hcl and certificate.tftest.hcl); dig CAA sentineledge.bionichacker.dev",
+   "evidence_text": "make tf-check (tests in dns-zone.tftest.hcl and certificate.tftest.hcl); dig CAA palisade.bionichacker.dev",
    "extensions": [],
    "family": "DNS",
    "implementation": "terraform/modules/dns-zone, terraform/modules/certificate, terraform/environments/dev/main.tf",
@@ -834,7 +834,7 @@
    "phase": 3,
    "ref": "C-DNS-01",
    "status": "implemented",
-   "title": "DNS records as code in a Route 53 zone delegated from the owner's domain (sentineledge.bionichacker.dev); CAA lets only Amazon issue and forbids wildcards; exact-name certificates validated in the zone; the zone is prevent_destroy so a delegation can never be left dangling (ADR-0025)"
+   "title": "DNS records as code in a Route 53 zone delegated from the owner's domain (palisade.bionichacker.dev); CAA lets only Amazon issue and forbids wildcards; exact-name certificates validated in the zone; the zone is prevent_destroy so a delegation can never be left dangling (ADR-0025)"
   },
   {
    "evidence": [],
@@ -1089,10 +1089,10 @@
     },
     {
      "kind": "test",
-     "ref": "test_sentineledge_s_own_model_is_maintained_as_code"
+     "ref": "test_palisade_s_own_model_is_maintained_as_code"
     }
    ],
-   "evidence_text": "test_the_shipped_catalogue_is_exactly_what_the_documents_produce, test_every_cited_piece_of_evidence_exists, test_sentineledge_s_own_model_is_maintained_as_code",
+   "evidence_text": "test_the_shipped_catalogue_is_exactly_what_the_documents_produce, test_every_cited_piece_of_evidence_exists, test_palisade_s_own_model_is_maintained_as_code",
    "extensions": [],
    "family": "GOV",
    "implementation": "app/governance/catalogue_source.py, make governance-catalogue",
@@ -1100,7 +1100,7 @@
    "phase": 10,
    "ref": "C-GOV-06",
    "status": "implemented",
-   "title": "Threat model and control catalogue maintained as code: generated from the reviewed documents, shipped with the API, refused by a test if they differ; cited evidence must exist; SentinelEdge's own model is read-only in the application (ADR-0022)"
+   "title": "Threat model and control catalogue maintained as code: generated from the reviewed documents, shipped with the API, refused by a test if they differ; cited evidence must exist; Palisade Forged's own model is read-only in the application (ADR-0022)"
   },
   {
    "evidence": [
@@ -2073,7 +2073,7 @@
    "phase": 5,
    "ref": "C-WAF-02",
    "status": "implemented",
-   "title": "SentinelEdge's own WAF rules: a 64 KB body cap at the edge; WAF logs kept 30 days with Authorization and Cookie redacted"
+   "title": "Palisade Forged's own WAF rules: a 64 KB body cap at the edge; WAF logs kept 30 days with Authorization and Cookie redacted"
   },
   {
    "evidence": [],
@@ -2158,7 +2158,7 @@
    "title": "Cross-origin isolation: COOP same-origin and COEP require-corp on the SPA and the API"
   }
  ],
- "digest": "0df9aeeb264c3ff4bfd1d1928122ef45ededd0e168f789e28083b63812630055",
+ "digest": "321fe6e5c6c946493207484e04ff19d81abb20705dc17c4e0c66662ec77ad609",
  "format": 1,
  "model": {
   "elements": [
@@ -2695,9 +2695,9 @@
     "attributes": {
      "heading": "5. Residual risk (after Phase 5)"
     },
-    "description": "Scans are imported by an operator (make scan-import); CI results reach SentinelEdge only when someone imports the CI artifact, until a deployed API can receive them (Phase 11).",
+    "description": "Scans are imported by an operator (make scan-import); CI results reach Palisade Forged only when someone imports the CI artifact, until a deployed API can receive them (Phase 11).",
     "kind": "residual_risk",
-    "name": "Scans are imported by an operator (make scan-import); CI results reach SentinelEdge only when someone imports the CI artifact, until a deployed API can receive them (Phase 11).",
+    "name": "Scans are imported by an operator (make scan-import); CI results reach Palisade Forged only when someone imports the CI artifact, until a deployed API can receive them (Phase 11).",
     "ref": "RR-24"
    },
    {
@@ -4065,7 +4065,7 @@
     "group": "Governance threats added in Phase 10",
     "impact": 2,
     "likelihood": 2,
-    "mitigation": "Catalogue generated from the documents and checked by a test; cited tests and targets must exist; SentinelEdge's model read-only in the app",
+    "mitigation": "Catalogue generated from the documents and checked by a test; cited tests and targets must exist; Palisade Forged's model read-only in the app",
     "owasp": "",
     "phases": [
      10
@@ -4129,7 +4129,7 @@
     "group": "Governance threats added in Phase 10",
     "impact": 2,
     "likelihood": 2,
-    "mitigation": "Archive offered first (leads, developers on their own applications); permanent deletion leads only, audited with a summary of the model and its threats; SentinelEdge's own model cannot be removed",
+    "mitigation": "Archive offered first (leads, developers on their own applications); permanent deletion leads only, audited with a summary of the model and its threats; Palisade Forged's own model cannot be removed",
     "owasp": "",
     "phases": [
      10

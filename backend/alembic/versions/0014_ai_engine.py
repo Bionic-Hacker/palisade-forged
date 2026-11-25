@@ -23,7 +23,7 @@ down_revision: str | None = "0013"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-S = "sentinel"
+S = "palisade"
 TS = sa.DateTime(timezone=True)
 
 

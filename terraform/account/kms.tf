@@ -100,7 +100,7 @@ data "aws_iam_policy_document" "platform_key" {
 }
 
 resource "aws_kms_key" "platform" {
-  description             = "SentinelEdge platform data: audit trail, logs, alerts, images, secrets"
+  description             = "Palisade Forged platform data: audit trail, logs, alerts, images, secrets"
   enable_key_rotation     = true
   rotation_period_in_days = 365
   deletion_window_in_days = 30

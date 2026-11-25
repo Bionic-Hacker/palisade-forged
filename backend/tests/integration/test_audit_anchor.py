@@ -21,7 +21,7 @@ from tests.helpers import create_user, login
 
 pytestmark = [pytest.mark.security, pytest.mark.db]
 
-BUCKET = "sentineledge-dev-audit-anchors-test"
+BUCKET = "palisade-dev-audit-anchors-test"
 
 
 class LockedBucket:
@@ -66,11 +66,11 @@ def _three_records(db_app: FastAPI, db_client: TestClient) -> None:
 def _tamper(migrator_engine: Engine, statement: str) -> None:
     with migrator_engine.begin() as conn:
         conn.execute(
-            text("ALTER TABLE sentinel.audit_log DISABLE TRIGGER audit_log_no_update_delete")
+            text("ALTER TABLE palisade.audit_log DISABLE TRIGGER audit_log_no_update_delete")
         )
         conn.execute(text(statement))
         conn.execute(
-            text("ALTER TABLE sentinel.audit_log ENABLE TRIGGER audit_log_no_update_delete")
+            text("ALTER TABLE palisade.audit_log ENABLE TRIGGER audit_log_no_update_delete")
         )
 
 
@@ -107,7 +107,7 @@ def test_check_catches_records_removed_from_the_end(
 
     _tamper(
         migrator_engine,
-        "DELETE FROM sentinel.audit_log WHERE seq = (SELECT max(seq) FROM sentinel.audit_log)",
+        "DELETE FROM palisade.audit_log WHERE seq = (SELECT max(seq) FROM palisade.audit_log)",
     )
     assert "intact" in _verify()  # the chain on its own is fooled
 
@@ -126,8 +126,8 @@ def test_check_catches_a_rewritten_head(
 
     _tamper(
         migrator_engine,
-        "UPDATE sentinel.audit_log SET record_hash = repeat('a', 64) "
-        "WHERE seq = (SELECT max(seq) FROM sentinel.audit_log)",
+        "UPDATE palisade.audit_log SET record_hash = repeat('a', 64) "
+        "WHERE seq = (SELECT max(seq) FROM palisade.audit_log)",
     )
     code, output = _run(bucket, "audit-anchor", "check")
     assert code == 1
@@ -138,7 +138,7 @@ def test_a_broken_chain_is_never_anchored(
     db_app: FastAPI, db_client: TestClient, migrator_engine: Engine
 ) -> None:
     _three_records(db_app, db_client)
-    _tamper(migrator_engine, "UPDATE sentinel.audit_log SET result = 'success' WHERE seq = 2")
+    _tamper(migrator_engine, "UPDATE palisade.audit_log SET result = 'success' WHERE seq = 2")
     bucket = LockedBucket()
 
     code, output = _run(bucket, "audit-anchor", "export")
@@ -164,7 +164,7 @@ def test_check_uses_the_newest_anchor(db_app: FastAPI, db_client: TestClient) ->
 def test_without_a_bucket_or_an_anchor_nothing_passes_silently(db_app: FastAPI) -> None:
     out = io.StringIO()
     assert main(["audit-anchor", "export"], settings=make_settings(), out=out) == 2
-    assert "SENTINEL_AUDIT_ANCHOR_BUCKET is not set" in out.getvalue()
+    assert "PALISADE_AUDIT_ANCHOR_BUCKET is not set" in out.getvalue()
 
     code, output = _run(LockedBucket(), "audit-anchor", "check")
     assert code == 1

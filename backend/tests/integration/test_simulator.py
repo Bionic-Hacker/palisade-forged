@@ -91,7 +91,7 @@ def test_sql_injection_blocked_at_the_edge_is_detected_without_an_incident(
     assert {e.outcome for e in waf} == {Outcome.BLOCKED}
     assert {e.status_code for e in waf} == {403}
     assert waf[0].evidence["waf"]["action"] == "BLOCK"
-    assert waf[0].evidence["waf"]["web_acl"] == "sentineledge-simulated-acl"
+    assert waf[0].evidence["waf"]["web_acl"] == "palisade-simulated-acl"
 
 
 def test_switching_waf_rules_to_count_lets_payloads_reach_the_app(

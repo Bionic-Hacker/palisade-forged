@@ -32,7 +32,7 @@ down_revision: str | None = "0010"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-S = "sentinel"
+S = "palisade"
 TS = sa.DateTime(timezone=True)
 PLATFORM_APP_ID = UUID("5e7e1ed6-0000-4000-8000-000000000001")
 RISK = ("low", "medium", "high", "critical")
