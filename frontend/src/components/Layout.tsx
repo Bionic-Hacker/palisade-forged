@@ -1,10 +1,11 @@
 import type { CSSProperties } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth, useCurrentUser } from "../app/auth-context";
-import { MODULES, backdropFor } from "../app/modules";
+import { SECTIONS, backdropFor, moduleAt, sectionFor } from "../app/modules";
 import { getEnvironment } from "../lib/api/edge";
 import { useApi } from "../lib/useApi";
 import { ApiStatus } from "./ApiStatus";
+import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 
 function UserMenu() {
@@ -15,7 +16,7 @@ function UserMenu() {
       <span className="text-right leading-tight">
         <span className="block text-ink">{user.display_name}</span>
         <span className="block text-xs text-ink-muted">
-          {user.role.replace("_", " ").toLowerCase()}
+          {user.role.replaceAll("_", " ").toLowerCase()}
         </span>
       </span>
       <ThemeToggle />
@@ -56,8 +57,37 @@ function EnvironmentBanner() {
 const GLOW_X = ["85%", "70%", "92%", "60%"];
 const GLOW_Y = ["8%", "20%", "35%"];
 
+/** Tabs for the pages inside the current section, when it has more than one. */
+function SectionTabs({ pages }: { pages: readonly string[] }) {
+  if (pages.length < 2) return null;
+  return (
+    <nav aria-label="Section" className="mb-5 border-b border-line">
+      <ul className="-mb-px flex flex-wrap gap-1">
+        {pages.map((path) => (
+          <li key={path}>
+            <NavLink
+              to={path}
+              className={({ isActive }) =>
+                `inline-block border-b-2 px-3 py-2 text-sm ${
+                  isActive
+                    ? "border-accent text-ink"
+                    : "border-transparent text-ink-muted hover:text-ink"
+                }`
+              }
+            >
+              {moduleAt(path)?.label ?? path}
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
 export function Layout() {
-  const backdrop = backdropFor(useLocation().pathname);
+  const { pathname } = useLocation();
+  const current = sectionFor(pathname);
+  const backdrop = backdropFor(pathname);
   const backdropStyle = backdrop
     ? ({
         "--glow-x": GLOW_X[backdrop.index % GLOW_X.length],
@@ -73,11 +103,12 @@ export function Layout() {
         Skip to content
       </a>
 
-      <aside className="border-line bg-surface md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:border-r">
-        <div className="flex items-center gap-2 border-b border-line px-4 py-4">
-          <img src="/favicon.svg" alt="" className="size-6" />
-          <span className="text-base font-semibold tracking-tight">
-            Palisade Forged
+      <aside className="border-line bg-surface md:sticky md:top-0 md:h-screen md:w-64 md:shrink-0 md:border-r">
+        <div className="flex items-center gap-2.5 border-b border-line px-4 py-3.5">
+          <Logo className="size-7 shrink-0 text-accent" />
+          <span className="leading-tight">
+            <span className="block text-sm font-semibold tracking-wide">PALISADE FORGED</span>
+            <span className="block text-[11px] text-ink-muted">Engineer. Defend. Govern.</span>
           </span>
         </div>
         <nav
@@ -85,23 +116,25 @@ export function Layout() {
           className="overflow-y-auto px-2 py-3 md:h-[calc(100vh-57px)]"
         >
           <ul className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
-            {MODULES.map((m) => (
-              <li key={m.path} className="shrink-0">
-                <NavLink
-                  to={m.path}
-                  end={m.path === "/"}
-                  className={({ isActive }) =>
-                    `block rounded px-3 py-1.5 text-sm ${
-                      isActive
+            {SECTIONS.map((section) => {
+              const active = section === current;
+              return (
+                <li key={section.label} className="shrink-0">
+                  <NavLink
+                    to={section.pages[0]}
+                    end={section.pages[0] === "/"}
+                    aria-current={active ? "page" : undefined}
+                    className={`block rounded px-3 py-1.5 text-sm ${
+                      active
                         ? "bg-raised text-ink shadow-[inset_2px_0_0_var(--color-accent)]"
                         : "text-ink-muted hover:bg-raised/60 hover:text-ink"
-                    }`
-                  }
-                >
-                  {m.label}
-                </NavLink>
-              </li>
-            ))}
+                    }`}
+                  >
+                    {section.label}
+                  </NavLink>
+                </li>
+              );
+            })}
           </ul>
         </nav>
       </aside>
@@ -122,6 +155,7 @@ export function Layout() {
           style={backdropStyle}
           tabIndex={-1}
         >
+          {current && <SectionTabs pages={current.pages} />}
           <Outlet />
         </main>
       </div>

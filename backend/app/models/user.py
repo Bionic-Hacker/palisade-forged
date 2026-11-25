@@ -23,7 +23,7 @@ from app.models._types import StrEnumType, created_at, timestamp, uuid_pk
 
 
 class Theme(StrEnum):
-    """The web app's colour theme, chosen by each user (light is the default)."""
+    """The web app's colour theme, chosen by each user (dark is the default, migration 0020)."""
 
     LIGHT = "light"
     DARK = "dark"
@@ -83,7 +83,7 @@ class User(Base):
     last_login_at: Mapped[datetime | None] = timestamp()
     # A display preference only: never consulted for any access decision.
     theme: Mapped[Theme] = mapped_column(
-        StrEnumType(Theme, 8), nullable=False, default=Theme.LIGHT, server_default=Theme.LIGHT.value
+        StrEnumType(Theme, 8), nullable=False, default=Theme.DARK, server_default=Theme.DARK.value
     )
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = mapped_column(

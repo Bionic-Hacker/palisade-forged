@@ -4,12 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 import { authenticated, CAPS, jsonResponse, mockApi } from "../test/fixtures";
 import { renderSettled } from "../test/render";
 import { AppRoutes } from "./App";
-import { MODULES } from "./modules";
+import { MODULES, SECTIONS } from "./modules";
 
 const SPEC_NAV = [
-  "Dashboard", "Applications", "APIs", "WAF", "Edge Security", "Threats", "Incidents",
-  "Vulnerabilities", "Threat Modeling", "Certificates", "AI Security", "SBOM", "Compliance",
-  "Audit Logs", "Automation", "Settings",
+  "Executive Security Overview", "Security Operations Center", "Vulnerability Management",
+  "Endpoint Security", "Cloud Security Engineering", "AI Application Security",
+  "AI Agent & MCP Security", "Identity & Access Management", "Threat Modeling",
+  "Security Automation", "DevSecOps & CI/CD", "Integrations", "Governance & Risk",
+  "Reports & Engineering Evidence", "System Administration",
 ];
 
 const LOCAL = { environment: "local", deployed: false, region: null };
@@ -37,7 +39,20 @@ describe("navigation", () => {
     await renderAt("/");
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(SPEC_NAV);
-    expect(MODULES.map((m) => m.label)).toEqual(SPEC_NAV);
+    expect(SECTIONS.map((s) => s.label)).toEqual(SPEC_NAV);
+  });
+
+  it("places every module in exactly one section", () => {
+    const placed = SECTIONS.flatMap((s) => s.pages);
+    expect([...placed].sort()).toEqual(MODULES.map((m) => m.path).sort());
+  });
+
+  it("shows the section's pages as tabs", async () => {
+    await renderAt("/threats");
+    const tabs = screen.getByRole("navigation", { name: "Section" });
+    expect(within(tabs).getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Threats", "Incidents", "WAF", "Edge Security", "Certificates",
+    ]);
   });
 
   it("states that no AWS resources are connected, when the API says it runs locally", async () => {

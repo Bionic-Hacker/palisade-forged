@@ -177,7 +177,105 @@ export const MODULES: readonly ModuleDef[] = [
     phase: 2,
     capabilityKeys: ["identity.auth", "identity.rbac", "identity.user_admin"],
   },
+  // --- Palisade Forged sections without an inherited page (phase = Palisade Forged phase) -----
+  {
+    path: "/endpoints",
+    label: "Endpoint Security",
+    purpose:
+      "Endpoint inventory, patch and script history, and isolation with approval. Defender, Sophos and ConnectWise run as labelled simulations until an authorised tenant exists.",
+    phase: 4,
+    capabilityKeys: [],
+  },
+  {
+    path: "/cloud",
+    label: "Cloud Security Engineering",
+    purpose:
+      "AWS and Azure inventory, IAM and RBAC analysis, posture findings, Terraform changes, and validation of each fix.",
+    phase: 2,
+    capabilityKeys: [],
+  },
+  {
+    path: "/mcp",
+    label: "AI Agent & MCP Security",
+    purpose:
+      "An MCP server and client with agent identity, tool allowlists, argument validation, approvals, and attack-and-defence tests.",
+    phase: 3,
+    capabilityKeys: [],
+  },
+  {
+    path: "/iam",
+    label: "Identity & Access Management",
+    purpose:
+      "Application identity (Argon2id, MFA, rotating tokens, seven roles) today; Entra ID federation, service principals and managed identities from Phase 2.",
+    phase: 2,
+    capabilityKeys: ["identity.auth", "identity.rbac", "identity.user_admin"],
+  },
+  {
+    path: "/devsecops",
+    label: "DevSecOps & CI/CD",
+    purpose:
+      "Pipeline runs, security gates, scan findings, build artifacts, and approved exceptions from GitHub Actions.",
+    phase: 5,
+    capabilityKeys: ["devsecops.scanning", "devsecops.sbom", "devsecops.precommit"],
+  },
+  {
+    path: "/integrations",
+    label: "Integrations",
+    purpose:
+      "Every external system Palisade Forged connects to: status, permissions, prerequisites, and connection tests.",
+    phase: 1,
+    capabilityKeys: ["integrations.registry"],
+  },
+  {
+    path: "/reports",
+    label: "Reports & Engineering Evidence",
+    purpose:
+      "Assessment reports and a portfolio of engineering work, each item labelled real, imported, simulated, or manual.",
+    phase: 5,
+    capabilityKeys: [],
+  },
 ];
+
+/**
+ * Palisade Forged's primary navigation: fifteen sections in the specification's order. Each
+ * section opens its first page; the others appear as tabs inside the section.
+ */
+export interface SectionDef {
+  label: string;
+  pages: readonly [string, ...string[]]; // module paths; the first is where the section opens
+}
+
+export const SECTIONS: readonly SectionDef[] = [
+  { label: "Executive Security Overview", pages: ["/"] },
+  {
+    label: "Security Operations Center",
+    pages: ["/threats", "/incidents", "/waf", "/edge", "/certificates"],
+  },
+  { label: "Vulnerability Management", pages: ["/vulnerabilities", "/sbom"] },
+  { label: "Endpoint Security", pages: ["/endpoints"] },
+  { label: "Cloud Security Engineering", pages: ["/cloud"] },
+  { label: "AI Application Security", pages: ["/ai-security"] },
+  { label: "AI Agent & MCP Security", pages: ["/mcp"] },
+  { label: "Identity & Access Management", pages: ["/iam"] },
+  { label: "Threat Modeling", pages: ["/threat-modeling"] },
+  { label: "Security Automation", pages: ["/automation"] },
+  { label: "DevSecOps & CI/CD", pages: ["/devsecops", "/apis"] },
+  { label: "Integrations", pages: ["/integrations"] },
+  { label: "Governance & Risk", pages: ["/compliance", "/applications"] },
+  { label: "Reports & Engineering Evidence", pages: ["/reports"] },
+  { label: "System Administration", pages: ["/settings", "/audit-logs"] },
+];
+
+const matches = (pathname: string, path: string) =>
+  path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`);
+
+/** The section a route belongs to (/incidents/12 is in the Security Operations Center). */
+export function sectionFor(pathname: string): SectionDef | undefined {
+  return SECTIONS.find((s) => s.pages.some((p) => matches(pathname, p)));
+}
+
+export const moduleAt = (path: string): ModuleDef | undefined =>
+  MODULES.find((m) => m.path === path);
 
 /**
  * Each tab's backdrop (index.css, `.backdrop`): an industrial SOC console look drawn in CSS from
@@ -212,6 +310,13 @@ const BACKDROPS: Readonly<Record<string, { pattern: Backdrop; code: string }>> =
     "/audit-logs": { pattern: "waveform", code: "AUD-13" },
     "/automation": { pattern: "rack", code: "AUT-14" },
     "/settings": { pattern: "tread", code: "SYS-15" },
+    "/endpoints": { pattern: "rack", code: "END-16" },
+    "/cloud": { pattern: "nodes", code: "CLD-17" },
+    "/mcp": { pattern: "circuit", code: "MCP-18" },
+    "/iam": { pattern: "hex", code: "IAM-19" },
+    "/devsecops": { pattern: "blueprint", code: "DSO-20" },
+    "/integrations": { pattern: "nodes", code: "INT-21" },
+    "/reports": { pattern: "waveform", code: "RPT-22" },
   };
 
 /** The backdrop for a route, matching the tab it belongs to (/incidents/12 is Incidents). */

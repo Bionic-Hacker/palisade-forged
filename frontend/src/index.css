@@ -19,7 +19,7 @@
   --color-line: #e3e8ef;
   --color-ink: #0f1b2a;
   --color-ink-muted: #526073;
-  --color-accent: #0a6c96;
+  --color-accent: #1e5fd9;
   --color-scrim: rgb(15 27 42 / 0.45);
 
   --color-prov-real: #11703f;
@@ -31,16 +31,16 @@
   --color-fail: #b42330;
 }
 
-/* The dark theme: the platform's original palette, unchanged. */
+/* The dark theme: Palisade Forged deep navy, graphite and slate with a steel electric-blue accent. */
 :root[data-theme="dark"] {
-  --color-canvas: #0e1621;
-  --color-surface: #152131;
-  --color-raised: #1c2b3e;
-  --color-line: #263850;
-  --color-ink: #e4eaf2;
+  --color-canvas: #0b1220;
+  --color-surface: #121a2b;
+  --color-raised: #1a2438;
+  --color-line: #2a3550;
+  --color-ink: #e6ebf2;
   --color-ink-muted: #9aa8bc;
-  --color-accent: #4fb3d9;
-  --color-scrim: rgb(14 22 33 / 0.8);
+  --color-accent: #4c8dff;
+  --color-scrim: rgb(11 18 32 / 0.8);
 
   --color-prov-real: #4cc38a;
   --color-prov-local: #79aef2;

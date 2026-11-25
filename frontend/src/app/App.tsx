@@ -21,6 +21,7 @@ import { IncidentsPage } from "../features/secops/IncidentsPage";
 import { ThreatsPage } from "../features/secops/ThreatsPage";
 import { WafPage } from "../features/secops/WafPage";
 import { CertificatesPage } from "../features/secops/CertificatesPage";
+import { IntegrationsPage } from "../features/integrations/IntegrationsPage";
 import { Dashboard } from "../routes/Dashboard";
 import { ModulePage } from "../routes/ModulePage";
 import { NotFound } from "../routes/NotFound";
@@ -45,6 +46,7 @@ const PAGES: Record<string, () => React.JSX.Element> = {
   "/threat-modeling": ThreatModelingPage,
   "/compliance": CompliancePage,
   "/ai-security": AiSecurityPage,
+  "/integrations": IntegrationsPage,
 };
 
 export function AppRoutes() {
