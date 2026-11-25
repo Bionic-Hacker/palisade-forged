@@ -17,7 +17,7 @@ commands that reproduce the build. A new edition is produced with every phase re
 | `book.css` | Page layout and typography (WeasyPrint, US Letter) |
 | `diagrams/*.dot`, `*.svg` | Graphviz sources and their rendered figures |
 | `build.py` | Markdown → HTML → PDF, numbering chapters, sections and figures, building the contents |
-| `requirements.txt` | Hash-pinned build dependencies (`requirements.in` is the source) |
+| (removed) | The build dependencies were removed in Palisade Forged: the book is kept as a record and is no longer built here |
 
 Markup beyond standard Markdown: `{{figure:name|Caption|width%}}` embeds a diagram,
 `{{flow:name|Caption}}` renders a step flow defined in `build.py`, and `:::note|why|evidence|planned|lesson Title`

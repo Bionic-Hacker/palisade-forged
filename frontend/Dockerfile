@@ -4,7 +4,9 @@
 # this image exists for local development and parity testing.
 
 ARG NODE_IMAGE=node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402
-ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:stable-alpine@sha256:15c994d10d6d78658721c3bcafff14cb281fba2a4bdf9d5ba92c416a472516e3
+# Mainline nginx: the stable tag still ships 1.30.6, which has published critical CVEs fixed in
+# 1.30.7 that its package repository does not yet carry.
+ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
 
 # checkov:skip=CKV_DOCKER_7: the base image is a build argument whose default above is pinned
 FROM ${NODE_IMAGE} AS build
