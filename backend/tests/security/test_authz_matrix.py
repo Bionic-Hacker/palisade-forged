@@ -66,6 +66,9 @@ EXPECTED: dict[tuple[str, str], str | frozenset[Role]] = {
     ("POST", "/api/v1/auth/password/change"): SETUP,
     ("GET", "/api/v1/platform/capabilities"): ALL,
     ("GET", "/api/v1/platform/environment"): ALL,
+    ("GET", "/api/v1/integrations"): ALL,
+    ("GET", "/api/v1/integrations/{integration_key}"): ALL,
+    ("POST", "/api/v1/integrations/{integration_key}/test"): LEADS,
     ("GET", "/api/v1/users"): ADMIN,
     ("POST", "/api/v1/users"): ADMIN,
     ("GET", "/api/v1/users/{user_id}"): ALL,  # plus an object-level check (own record only)
@@ -208,6 +211,7 @@ def test_table_is_not_empty(app: FastAPI) -> None:
 
 def _url(path: str) -> str:
     path = path.replace("{rule_id}", "XSS-999")  # a well-formed but unknown simulated rule
+    path = path.replace("{integration_key}", "no_such_integration")
     return re.sub(r"\{\w+_id\}", lambda _: str(uuid.uuid4()), path)
 
 

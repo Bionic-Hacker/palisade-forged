@@ -429,4 +429,14 @@ CAPABILITIES: tuple[Capability, ...] = (
         "Five scripted scenarios on synthetic data (INTERVIEW_DEMO.md), each run with the attack "
         "simulator.",
     ),
+    _c(
+        "integrations.registry",
+        "Integration registry with connection tests",
+        "Integrations",
+        L,
+        DONE,
+        1,
+        "Palisade Forged Phase 1 (ADR-0032): every planned integration, its permissions and "
+        "prerequisites; tests are recorded and audited. No live adapter yet, so none is connected.",
+    ),
 )

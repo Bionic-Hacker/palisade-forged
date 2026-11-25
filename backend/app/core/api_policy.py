@@ -192,6 +192,27 @@ ENDPOINTS: dict[tuple[str, str], EndpointPolicy] = {
         (A.API9,),
         "Platform metadata",
     ),
+    ("GET", "/api/v1/integrations"): EndpointPolicy(
+        "Integration registry: status, permissions and prerequisites",
+        Risk.LOW,
+        READ,
+        (A.API3, A.API9),
+        "Integration metadata (never credentials or setting values)",
+    ),
+    ("GET", "/api/v1/integrations/{integration_key}"): EndpointPolicy(
+        "One integration with its recent connection tests",
+        Risk.LOW,
+        READ,
+        (A.API3,),
+        "Integration metadata and test history",
+    ),
+    ("POST", "/api/v1/integrations/{integration_key}/test"): EndpointPolicy(
+        "Run a connection test against the provider",
+        Risk.MEDIUM,
+        EXPENSIVE,
+        (A.API4, A.API5, A.API10),
+        "Uses stored credentials server-side; returns status only",
+    ),
     ("GET", "/api/v1/users"): EndpointPolicy(
         "List users", Risk.MEDIUM, READ, (A.API3, A.API5), "User directory (PII: email)"
     ),

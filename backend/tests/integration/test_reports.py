@@ -72,7 +72,7 @@ def test_the_waf_report_keeps_real_and_simulated_blocks_apart(db_app: FastAPI) -
 
 def test_the_api_inventory_report_counts_every_route(db_app: FastAPI) -> None:
     report = json.loads(_run("api-inventory", "--format", "json")[1])
-    assert report["endpoints"] == 89
+    assert report["endpoints"] == 92
     assert "GET /api/v1/health" in report["public"]
 
 

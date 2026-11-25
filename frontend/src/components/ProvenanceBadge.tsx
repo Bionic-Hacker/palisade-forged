@@ -6,6 +6,26 @@ const STYLES: Record<Provenance, { label: string; className: string; description
     className: "text-prov-real border-prov-real/50 bg-prov-real/10",
     description: "Backed by a live, Terraform-managed AWS resource or API",
   },
+  REAL_AZURE: {
+    label: "Real Azure",
+    className: "text-prov-real border-prov-real/50 bg-prov-real/10",
+    description: "Backed by a live Azure or Entra ID API after a passing connection test",
+  },
+  REAL_EXTERNAL: {
+    label: "Real external",
+    className: "text-prov-real border-prov-real/50 bg-prov-real/10",
+    description: "Backed by a live third-party API after a passing connection test",
+  },
+  IMPORTED: {
+    label: "Imported",
+    className: "text-prov-local border-dashed border-prov-local/60 bg-prov-local/5",
+    description: "Real data imported from a file, not observed live",
+  },
+  MANUAL: {
+    label: "Manual",
+    className: "text-ink-muted border-dotted border-ink-muted/60",
+    description: "Entered by a person; not observed by the platform",
+  },
   LOCAL: {
     label: "Local",
     className: "text-prov-local border-prov-local/50 bg-prov-local/10",
@@ -36,5 +56,14 @@ export function ProvenanceBadge({ provenance }: { provenance: Provenance }) {
   );
 }
 
-export const PROVENANCE_ORDER: readonly Provenance[] = ["REAL_AWS", "LOCAL", "SIMULATED", "DEMO"];
+export const PROVENANCE_ORDER: readonly Provenance[] = [
+  "REAL_AWS",
+  "REAL_AZURE",
+  "REAL_EXTERNAL",
+  "LOCAL",
+  "IMPORTED",
+  "MANUAL",
+  "SIMULATED",
+  "DEMO",
+];
 export const provenanceDescription = (p: Provenance) => STYLES[p].description;

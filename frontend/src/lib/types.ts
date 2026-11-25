@@ -1,5 +1,14 @@
 /** Mirrors backend/app/core/provenance.py. The four classes are mandatory (spec §43). */
-export const PROVENANCES = ["REAL_AWS", "LOCAL", "SIMULATED", "DEMO"] as const;
+export const PROVENANCES = [
+  "REAL_AWS",
+  "REAL_AZURE",
+  "REAL_EXTERNAL",
+  "LOCAL",
+  "IMPORTED",
+  "MANUAL",
+  "SIMULATED",
+  "DEMO",
+] as const;
 export type Provenance = (typeof PROVENANCES)[number];
 
 export const STATUSES = ["implemented", "planned"] as const;

@@ -53,6 +53,8 @@ EXPECTED_APP_PRIVILEGES: dict[str, set[str]] = {
     "exceptions": {"SELECT", "INSERT", "UPDATE"},
     "change_requests": {"SELECT", "INSERT", "UPDATE"},
     "posture_snapshots": {"SELECT", "INSERT"},  # what the score was, never edited (0012)
+    "integration_states": {"SELECT", "INSERT", "UPDATE"},  # latest observed status (0019)
+    "integration_connection_tests": {"SELECT", "INSERT"},  # every test kept, never edited (0019)
     "ai_analyses": {"SELECT", "INSERT"},  # what the AI was asked and said (0014)
     "ai_proposals": {"SELECT", "INSERT", "UPDATE"},  # decided once, then final (trigger, 0014)
 }

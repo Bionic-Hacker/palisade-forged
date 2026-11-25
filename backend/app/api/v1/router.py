@@ -12,6 +12,7 @@ from app.api.v1 import (
     governance,
     health,
     incidents,
+    integrations,
     platform,
     risk_governance,
     security_events,
@@ -38,3 +39,4 @@ api_v1.include_router(vulnerabilities.router)
 api_v1.include_router(governance.router)
 api_v1.include_router(risk_governance.router)
 api_v1.include_router(ai.router)
+api_v1.include_router(integrations.router)

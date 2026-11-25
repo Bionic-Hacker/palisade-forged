@@ -14,6 +14,7 @@ from app.models.governance import (
     ThreatModel,
 )
 from app.models.incident import Incident, IncidentTimelineEntry
+from app.models.integration import ConnectionTest, IntegrationState
 from app.models.posture import PostureSnapshot
 from app.models.rate_limit import RateLimitBucket
 from app.models.risk_governance import ChangeRequest, SecurityException
@@ -31,9 +32,11 @@ __all__ = [
     "AuditLog",
     "AuthSession",
     "ChangeRequest",
+    "ConnectionTest",
     "Control",
     "Incident",
     "IncidentTimelineEntry",
+    "IntegrationState",
     "MfaRecoveryCode",
     "ModelElement",
     "PostureSnapshot",

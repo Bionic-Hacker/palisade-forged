@@ -80,6 +80,21 @@ class Settings(BaseSettings):
     ai_provider: AIProvider = AIProvider.DISABLED
     aws_region: str = Field(default="us-east-2", pattern=r"^[a-z]{2}-[a-z]+-[0-9]$")
 
+    # Integration registry (ADR-0032). Each value is optional: an integration whose settings are
+    # missing reports "not configured" and names them. None of these is ever sent to the browser.
+    aws_security_role_arn: str | None = Field(
+        default=None, pattern=r"^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$"
+    )
+    azure_tenant_id: str | None = Field(default=None, pattern=r"^[0-9a-fA-F-]{36}$")
+    azure_client_id: str | None = Field(default=None, pattern=r"^[0-9a-fA-F-]{36}$")
+    azure_subscription_id: str | None = Field(default=None, pattern=r"^[0-9a-fA-F-]{36}$")
+    sentinel_workspace_id: str | None = Field(default=None, pattern=r"^[0-9a-fA-F-]{36}$")
+    splunk_url: str | None = Field(default=None, pattern=r"^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$")
+    splunk_token: SecretStr | None = None
+    anthropic_api_key: SecretStr | None = None
+    github_app_id: str | None = Field(default=None, pattern=r"^[0-9]{1,12}$")
+    nvd_api_key: SecretStr | None = None
+
     # Database. Supplied as separate fields (not a URL) so that an RDS-managed secret's
     # username/password/host/port/dbname keys map onto them directly in Phase 4, and so that
     # special characters in passwords never need URL-escaping by hand.
