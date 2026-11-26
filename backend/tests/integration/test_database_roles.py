@@ -21,8 +21,12 @@ pytestmark = [pytest.mark.security, pytest.mark.db]
 # The complete, intended privilege set of the app role, written independently of the migrations
 # that implement it. Any table or privilege not listed here is a test failure (over-granting).
 EXPECTED_APP_PRIVILEGES: dict[str, set[str]] = {
-    # Slice 1 has no tables. Each slice that adds a table adds its exact grants here, so any
-    # privilege a migration gives the app role without updating this matrix fails the build.
+    "tenants": {"SELECT"},  # tenants are created by operators, never by the API
+    "users": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+    "auth_sessions": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+    "refresh_tokens": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+    "mfa_recovery_codes": {"SELECT", "INSERT", "UPDATE", "DELETE"},  # regenerated as a set
+    "audit_log": {"SELECT", "INSERT"},  # append-only
 }
 
 # Column-level grants beyond the table-level ones above: (table, column) -> privileges.
@@ -42,7 +46,7 @@ def _actual_app_privileges(migrator_engine: Engine) -> dict[str, set[str]]:
         .execute(
             text(
                 "SELECT table_name, privilege_type FROM information_schema.role_table_grants "
-                "WHERE grantee = 'palisade_app' AND table_schema = 'sentinel'"
+                "WHERE grantee = 'palisade_app' AND table_schema = 'palisade'"
             )
         )
         .all()
@@ -64,7 +68,7 @@ def test_app_role_column_privileges_match_the_intended_matrix(migrator_engine: E
             text(
                 "SELECT c.table_name, c.column_name, c.privilege_type "
                 "FROM information_schema.column_privileges c "
-                "WHERE c.grantee = 'palisade_app' AND c.table_schema = 'sentinel' "
+                "WHERE c.grantee = 'palisade_app' AND c.table_schema = 'palisade' "
                 "AND NOT EXISTS (SELECT 1 FROM information_schema.role_table_grants t "
                 "  WHERE t.grantee = c.grantee AND t.table_schema = c.table_schema "
                 "  AND t.table_name = c.table_name AND t.privilege_type = c.privilege_type)"
@@ -132,3 +136,24 @@ def test_migrations_are_reversible(migrator_engine: Engine) -> None:
     run_migrations(migrator_engine, "head")
     with migrator_engine.connect() as conn:
         assert conn.execute(text("SELECT version_num FROM palisade.alembic_version")).scalar()
+
+
+def test_app_role_may_execute_only_the_intended_functions(migrator_engine: Engine) -> None:
+    """The app role executes palisade.current_tenant() and palisade.login_lookup(), and PUBLIC
+    executes neither: the cross-tenant lookup is not open to every database role."""
+    with migrator_engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT p.proname, "
+                "  has_function_privilege('palisade_app', p.oid, 'EXECUTE'), "
+                "  coalesce(bool_or(a.grantee = 0), false) "
+                "FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+                "LEFT JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a "
+                "  ON true "
+                "WHERE n.nspname = 'palisade' AND p.proname IN ('current_tenant', 'login_lookup') "
+                "GROUP BY p.proname, p.oid"
+            )
+        ).all()
+    state = {name: (app, public) for name, app, public in rows}
+    assert state["login_lookup"] == (True, False)
+    assert state["current_tenant"][0] is True

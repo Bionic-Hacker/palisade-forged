@@ -164,8 +164,8 @@ jobs:
           done
           docker compose ps; docker compose logs --tail 80
           exit 1
-      - name: Smoke test
-        run: ./scripts/smoke.sh
+      - name: Smoke tests (platform, then identity and tenancy end to end)
+        run: make smoke
       - name: Container and network hardening
         run: ./scripts/verify-hardening.sh
       - name: Logs on failure

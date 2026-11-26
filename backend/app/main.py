@@ -18,6 +18,9 @@ from app.core.logging import configure_logging
 from app.core.middleware import HostCheckMiddleware, SecurityMiddleware
 from app.core.routes import build_route_templates
 from app.db.session import build_engine, build_session_factory
+from app.security.mfa import MfaService
+from app.security.passwords import PasswordHasher
+from app.security.tokens import TokenService
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -44,6 +47,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = build_session_factory(engine)
+    # Security services hold key material; constructing them fails closed if keys are missing.
+    app.state.tokens = TokenService(settings)
+    app.state.hasher = PasswordHasher(settings)
+    app.state.mfa = MfaService(settings)
 
     # Order matters: the last added middleware runs first. SecurityMiddleware wraps the Host
     # check so every response, including Host rejections and errors, gets security headers and a

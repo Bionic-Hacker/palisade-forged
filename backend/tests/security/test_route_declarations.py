@@ -15,8 +15,7 @@ from app.core.routes import iter_api_routes, route_template
 
 
 def _declared(route: APIRoute) -> bool:
-    calls = {dep.call for dep in route.dependant.dependencies}
-    return bool(calls & ACCESS_DECLARATIONS)
+    return any(ACCESS_DECLARATIONS(dep.call) for dep in route.dependant.dependencies)
 
 
 def test_every_route_declares_its_access_rule(app: FastAPI) -> None:

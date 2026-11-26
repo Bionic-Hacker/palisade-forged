@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 pytestmark = pytest.mark.security
 
-SECRET_MARKER = "postgresql://sentinel:hunter2@db.internal:5432/prod"
+SECRET_MARKER = "postgresql://palisade:hunter2@db.internal:5432/prod"
 
 
 class Probe(BaseModel):
