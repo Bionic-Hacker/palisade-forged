@@ -141,3 +141,10 @@ def test_app_refuses_to_start_without_auth_keys() -> None:
 def test_deployed_environments_refuse_weak_password_hashing(weak: dict[str, int]) -> None:
     with pytest.raises(ValidationError, match="password hashing cost"):
         Settings(environment=Environment.PRODUCTION, **{**DEPLOYABLE, **weak})
+
+
+@pytest.mark.parametrize("key", ["jwt_signing_key", "mfa_encryption_key"])
+def test_an_empty_auth_key_refuses_start_up_with_a_clear_message(key: str) -> None:
+    """An .env from an earlier slice reaches the API as empty strings via Compose."""
+    with pytest.raises(RuntimeError, match="PALISADE_JWT_SIGNING_KEY and PALISADE_MFA"):
+        create_app(make_settings(**{key: ""}))

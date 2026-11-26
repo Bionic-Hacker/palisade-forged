@@ -149,10 +149,13 @@ class Settings(BaseSettings):
                 raise ValueError("trusting every address as a proxy is not permitted")
         return value
 
-    @field_validator("jwt_previous_signing_key", mode="before")
+    @field_validator(
+        "jwt_signing_key", "jwt_previous_signing_key", "mfa_encryption_key", mode="before"
+    )
     @classmethod
     def _empty_is_unset(cls, value: object) -> object:
-        # Compose passes an unset optional variable as "": that means no previous key.
+        # Compose passes an unset variable as "": that means not set, so a missing key reaches
+        # require_auth_secrets and its clear message rather than a length error.
         return None if value == "" else value
 
     @field_validator("jwt_signing_key", "jwt_previous_signing_key")
