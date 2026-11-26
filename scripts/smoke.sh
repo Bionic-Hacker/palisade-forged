@@ -10,8 +10,11 @@
 #   - the database is not published on the host
 set -euo pipefail
 
-WEB="${PALISADE_WEB_URL:-http://localhost:8080}"
-API="${PALISADE_API_URL:-http://localhost:8000}"
+# Ports come from .env (PALISADE_WEB_PORT / PALISADE_API_PORT), defaulting to 8080 / 8000.
+web_port="$(sed -n 's/^PALISADE_WEB_PORT=//p' .env 2>/dev/null | tail -n1 || true)"
+api_port="$(sed -n 's/^PALISADE_API_PORT=//p' .env 2>/dev/null | tail -n1 || true)"
+WEB="${PALISADE_WEB_URL:-http://localhost:${web_port:-8080}}"
+API="${PALISADE_API_URL:-http://localhost:${api_port:-8000}}"
 failures=0
 
 pass() { printf '  PASS  %s\n' "$1"; }
@@ -22,6 +25,17 @@ headers() { curl -s -D - -o /dev/null "$@"; }
 has_header() { grep -qi "^$2:" <<<"$1"; }
 
 echo "Palisade Forged smoke test against $WEB"
+
+# Right after `make dev` the API may still be starting. Wait up to 60 seconds for readiness through
+# the edge, and stop if it never comes (a check must never pass on a missing response).
+for _ in $(seq 1 60); do
+  curl -fsS -o /dev/null "$WEB/api/v1/ready" 2>/dev/null && break
+  sleep 1
+done
+if ! curl -fsS -o /dev/null "$WEB/api/v1/ready" 2>/dev/null; then
+  echo "The stack is not ready on $WEB after 60 seconds; see: docker compose ps -a and make logs" >&2
+  exit 2
+fi
 
 spa="$(headers "$WEB/")"
 check "SPA served (200)" '[[ "$spa" == HTTP/1.1\ 200* ]]'

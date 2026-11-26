@@ -4,8 +4,11 @@
 # check fails. Run with the stack up: `make dev && make verify-hardening`.
 set -uo pipefail
 
-API_URL="${API_URL:-http://localhost:8000}"
-WEB_URL="${WEB_URL:-http://localhost:8080}"
+# Ports come from .env (PALISADE_WEB_PORT / PALISADE_API_PORT), defaulting to 8080 / 8000.
+web_port="$(sed -n 's/^PALISADE_WEB_PORT=//p' .env 2>/dev/null | tail -n1 || true)"
+api_port="$(sed -n 's/^PALISADE_API_PORT=//p' .env 2>/dev/null | tail -n1 || true)"
+API_URL="${API_URL:-http://localhost:${api_port:-8000}}"
+WEB_URL="${WEB_URL:-http://localhost:${web_port:-8080}}"
 failures=0
 
 pass() { printf '  \033[32mPASS\033[0m  %s\n' "$1"; }
@@ -63,8 +66,12 @@ check "web is bound to localhost only" \
   bash -c "docker compose port web 8080 | grep -q '^127.0.0.1:'"
 
 echo "HTTP (C-API-07, C-WEB-01, C-WEB-02)"
+# The liveness probe is deliberately exempt (load balancers call it by IP; see HostCheckMiddleware),
+# so the Host allow-list is checked on readiness, which stays behind it like every other route.
 check "forged Host header is rejected with 400" \
-  bash -c "[[ \$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' $API_URL/api/v1/health) == 400 ]]"
+  bash -c "[[ \$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' $API_URL/api/v1/ready) == 400 ]]"
+check "liveness probe stays answerable by IP (load balancer health checks)" \
+  bash -c "[[ \$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: 10.0.0.5:8000' $API_URL/api/v1/health) == 200 ]]"
 check "API sends a deny-all Content-Security-Policy" \
   bash -c "curl -sI $API_URL/api/v1/health | grep -qi \"^content-security-policy: default-src 'none'\""
 check "SPA sends a strict CSP without unsafe-inline" \

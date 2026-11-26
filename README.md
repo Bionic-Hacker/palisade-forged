@@ -36,6 +36,11 @@ Open <http://localhost:8080>. The foundation page shows the API's liveness and r
 
 `make help` lists every target. `make down` stops the stack; `make clean` also deletes its data.
 
+Running another stack on 8080/8000 (SentinelEdge uses both)? Set `PALISADE_WEB_PORT` and
+`PALISADE_API_PORT` in `.env`, keep the first `PALISADE_PUBLIC_ORIGINS` entry in step, then
+`docker compose down && make dev`. If `make dev` ever fails partway, the startup diagnosis says
+why; `docker compose down && make dev` recreates any half-configured container.
+
 ## How changes are made
 
 Every change is tested on localhost before it reaches GitHub:

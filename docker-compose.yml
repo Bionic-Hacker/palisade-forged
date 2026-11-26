@@ -2,7 +2,8 @@
 #
 #   browser -> web (edge stand-in, :8080) -> api -> db
 #                                    migrate -> db   (one-shot, runs before api starts)
-# - Only `web` and (for Vite dev) `api` are published, and only on 127.0.0.1.
+# - Only `web` and (for Vite dev) `api` are published, and only on 127.0.0.1. Host ports come from
+#   PALISADE_WEB_PORT / PALISADE_API_PORT (default 8080 / 8000), so other stacks can run alongside.
 # - `db` sits on an internal-only network: no published port, no outbound internet (the local
 #   analogue of a database in isolated subnets).
 # - Every container: non-root, read-only root filesystem, all Linux capabilities dropped,
@@ -77,7 +78,7 @@ services:
       PALISADE_ENABLE_API_DOCS: ${PALISADE_ENABLE_API_DOCS:-false}
       PALISADE_TRUSTED_HOSTS: ${PALISADE_TRUSTED_HOSTS:-localhost,127.0.0.1,api}
       PALISADE_DB_PASSWORD: ${PALISADE_DB_APP_PASSWORD:?run `make env`}
-      PALISADE_PUBLIC_ORIGINS: ${PALISADE_PUBLIC_ORIGINS:-http://localhost:8080}
+      PALISADE_PUBLIC_ORIGINS: ${PALISADE_PUBLIC_ORIGINS:-http://localhost:${PALISADE_WEB_PORT:-8080}}
       # Trust X-Forwarded-For only from the edge network, where the web (nginx) container is the
       # only other member. nginx overwrites the header with the real client.
       PALISADE_TRUSTED_PROXY_CIDRS: 172.30.87.0/24
@@ -87,7 +88,7 @@ services:
         condition: service_completed_successfully
     networks: [edge, data]
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${PALISADE_API_PORT:-8000}:8000"
 
   web:
     <<: *hardening
@@ -96,7 +97,7 @@ services:
     depends_on: [api]
     networks: [edge]
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${PALISADE_WEB_PORT:-8080}:8080"
 
 networks:
   edge:

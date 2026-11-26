@@ -27,7 +27,8 @@ env-check: # Refuse to start with a .env from an older slice (missing required s
 
 dev: env env-check ## Build and start the local stack (web :8080, api :8000)
 	@docker compose up --build -d || { ./scripts/diagnose-startup.sh; exit 1; }
-	@echo "Palisade Forged:  http://localhost:8080   API health: http://localhost:8000/api/v1/health"
+	@web=$$(sed -n 's/^PALISADE_WEB_PORT=//p' .env); api=$$(sed -n 's/^PALISADE_API_PORT=//p' .env); \
+	echo "Palisade Forged:  http://localhost:$${web:-8080}   API health: http://localhost:$${api:-8000}/api/v1/health"
 
 down: ## Stop the local stack
 	docker compose down

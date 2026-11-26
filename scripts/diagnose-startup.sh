@@ -10,6 +10,36 @@ echo
 echo "Startup diagnosis"
 echo "-----------------"
 
+# A host port already taken (often another local stack, such as SentinelEdge, on 8080/8000).
+port_of() { local v; v="$(sed -n "s/^$1=//p" .env 2>/dev/null | tail -n1 || true)"; echo "${v:-$2}"; }
+busy=""
+for entry in "PALISADE_WEB_PORT:$(port_of PALISADE_WEB_PORT 8080)" \
+             "PALISADE_API_PORT:$(port_of PALISADE_API_PORT 8000)"; do
+  var="${entry%%:*}"; port="${entry#*:}"
+  holders="$(docker ps --filter "publish=$port" --format '{{.Names}}' 2>/dev/null | grep -v '^palisade-' | paste -sd ' ' -)"
+  ours="$(docker ps --filter "publish=$port" --format '{{.Names}}' 2>/dev/null | grep '^palisade-')"
+  if [[ -n "$holders" ]]; then
+    busy+="  port $port ($var) is in use by container(s): $holders"$'\n'
+  elif [[ -z "$ours" ]] && (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+    busy+="  port $port ($var) is in use by another program (see: sudo ss -ltnp | grep :$port)"$'\n'
+  fi
+done
+if [[ -n "$busy" ]]; then
+  printf 'A port Palisade Forged publishes is already taken:\n%s\n' "$busy"
+  cat <<'EOF'
+Fix, either:
+  1. stop the other stack (for SentinelEdge: `make down` in its folder), then `make dev`; or
+  2. give Palisade Forged other ports in .env, for example:
+       PALISADE_WEB_PORT=8081
+       PALISADE_API_PORT=8001
+     and make the first PALISADE_PUBLIC_ORIGINS entry http://localhost:8081, then `make dev`.
+
+Then recreate the containers this failed run left half-configured (keeps the database):
+  docker compose down && make dev
+EOF
+  exit 0
+fi
+
 if grep -qE 'password authentication failed for user "palisade_(migrator|app)"|role "palisade_(migrator|app)" does not exist' <<<"$migrate_logs"; then
   cat <<'EOF'
 The database volume was created with different credentials than your current .env.
@@ -40,7 +70,10 @@ if grep -qiE 'could not translate host name|connection refused|timeout expired' 
   exit 0
 fi
 
-echo "No known cause matched. The last lines from the migrate and db containers:"
+echo "No known cause matched. If an earlier \`make dev\` failed partway, recreate the containers"
+echo "first (keeps the database):  docker compose down && make dev"
+echo
+echo "The last lines from the migrate and db containers:"
 echo
 echo "== migrate =="
 tail -n 15 <<<"$migrate_logs"
