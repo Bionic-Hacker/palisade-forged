@@ -78,6 +78,9 @@ services:
       PALISADE_ENABLE_API_DOCS: ${PALISADE_ENABLE_API_DOCS:-false}
       PALISADE_TRUSTED_HOSTS: ${PALISADE_TRUSTED_HOSTS:-localhost,127.0.0.1,api}
       PALISADE_DB_PASSWORD: ${PALISADE_DB_APP_PASSWORD:?run `make env`}
+      PALISADE_JWT_SIGNING_KEY: ${PALISADE_JWT_SIGNING_KEY:?your .env predates Slice 2; see make env-check}
+      PALISADE_JWT_PREVIOUS_SIGNING_KEY: ${PALISADE_JWT_PREVIOUS_SIGNING_KEY:-}
+      PALISADE_MFA_ENCRYPTION_KEY: ${PALISADE_MFA_ENCRYPTION_KEY:?your .env predates Slice 2; see make env-check}
       PALISADE_PUBLIC_ORIGINS: ${PALISADE_PUBLIC_ORIGINS:-http://localhost:${PALISADE_WEB_PORT:-8080}}
       # Trust X-Forwarded-For only from the edge network, where the web (nginx) container is the
       # only other member. nginx overwrites the header with the real client.

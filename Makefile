@@ -3,7 +3,8 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
 
-.PHONY: help env env-check dev down logs clean migrate smoke verify-hardening install test \
+.PHONY: help env env-check dev down logs clean migrate smoke verify-hardening create-tenant create-admin \
+        verify-audit install test \
         test-backend test-frontend lint typecheck security secrets-scan lock-backend precommit check
 
 help: ## Show available targets
@@ -12,6 +13,9 @@ help: ## Show available targets
 env: ## Create .env from .env.example, each CHANGE_ME replaced by its own random secret
 	@test ! -f .env || { echo ".env already exists; leaving it untouched"; exit 0; }; \
 	umask 077; cp .env.example .env; \
+	while grep -q 'CHANGE_ME_FERNET_[A-Za-z0-9_]*' .env; do \
+	  sed -i.bak "0,/CHANGE_ME_FERNET_[A-Za-z0-9_]*/s//$$(openssl rand -base64 32 | tr '+/' '-_')/" .env && rm -f .env.bak; \
+	done; \
 	while grep -q 'CHANGE_ME_[A-Za-z0-9_]*' .env; do \
 	  sed -i.bak "0,/CHANGE_ME_[A-Za-z0-9_]*/s//$$(openssl rand -hex 24)/" .env && rm -f .env.bak; \
 	done; \
@@ -42,8 +46,20 @@ clean: ## Stop the stack and delete local volumes (destroys local DB data)
 migrate: ## Apply new database migrations to the running stack
 	docker compose run --rm migrate
 
-smoke: ## End-to-end smoke test of the running stack (make dev first)
+create-tenant: ## Provision a tenant (runs as the schema owner): make create-tenant SLUG=acme NAME="Acme Corp"
+	@test -n "$(SLUG)" -a -n "$(NAME)" || { echo 'Usage: make create-tenant SLUG=acme NAME="Acme Corp"'; exit 2; }
+	docker compose run --rm migrate python -m app.cli create-tenant --slug "$(SLUG)" --name "$(NAME)"
+
+create-admin: ## Create an ADMINISTRATOR with a one-time password: make create-admin EMAIL=you@example.com [TENANT=lab]
+	@test -n "$(EMAIL)" || { echo "Usage: make create-admin EMAIL=you@example.com [TENANT=lab]"; exit 2; }
+	docker compose exec api python -m app.cli create-admin --email "$(EMAIL)" --tenant "$(or $(TENANT),lab)"
+
+verify-audit: ## Verify every tenant's audit log hash chain
+	docker compose exec api python -m app.cli verify-audit
+
+smoke: ## End-to-end smoke tests of the running stack (make dev first)
 	./scripts/smoke.sh
+	python3 scripts/smoke-auth.py
 
 verify-hardening: ## Check container, network and HTTP hardening of the running stack
 	./scripts/verify-hardening.sh

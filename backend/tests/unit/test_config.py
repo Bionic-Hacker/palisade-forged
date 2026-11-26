@@ -12,6 +12,8 @@ from tests.conftest import make_settings
 DEPLOYABLE: dict[str, object] = {
     "db_sslmode": "verify-full",
     "public_origins": ["https://palisade.example.com"],
+    "password_hash_memory_kib": 19456,
+    "password_hash_time_cost": 2,
 }
 
 
@@ -112,3 +114,30 @@ def test_origins_parsed_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     s = Settings()
     assert s.public_origins == ["http://localhost:8080", "http://127.0.0.1:5173"]
     assert s.canonical_origin == "http://localhost:8080"
+
+
+def test_an_empty_previous_signing_key_means_none() -> None:
+    assert Settings(jwt_previous_signing_key="").jwt_previous_signing_key is None
+
+
+def test_short_jwt_signing_key_rejected() -> None:
+    with pytest.raises(ValidationError, match="at least 32 bytes"):
+        Settings(jwt_signing_key="too-short")
+
+
+def test_invalid_mfa_encryption_key_rejected() -> None:
+    with pytest.raises(ValidationError, match="mfa_encryption_key"):
+        Settings(mfa_encryption_key="not-a-fernet-key")
+
+
+def test_app_refuses_to_start_without_auth_keys() -> None:
+    with pytest.raises(RuntimeError, match="PALISADE_JWT_SIGNING_KEY"):
+        create_app(make_settings(jwt_signing_key=None))
+
+
+@pytest.mark.parametrize(
+    "weak", [{"password_hash_memory_kib": 8192}, {"password_hash_time_cost": 1}]
+)
+def test_deployed_environments_refuse_weak_password_hashing(weak: dict[str, int]) -> None:
+    with pytest.raises(ValidationError, match="password hashing cost"):
+        Settings(environment=Environment.PRODUCTION, **{**DEPLOYABLE, **weak})

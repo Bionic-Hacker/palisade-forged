@@ -4,9 +4,8 @@ All configuration comes from environment variables (prefix ``PALISADE_``). There
 hardcoded secrets and no insecure defaults: anything that weakens security must be explicitly
 enabled, and some options are forcibly disabled outside local/test.
 
-Slice 1 (repository foundation) carries only what the running foundation needs. Identity keys,
-rate limits and integration settings arrive with the slices that use them, each validated the same
-way.
+Each Phase 1 slice adds the settings it uses, validated the same way: Slice 2 adds identity
+(signing and MFA keys, token lifetimes, lockout, password hashing cost).
 """
 
 from __future__ import annotations
@@ -17,6 +16,7 @@ from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated
 
+from cryptography.fernet import Fernet
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy.engine import URL
@@ -86,6 +86,26 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:8080"]
     )
 
+    # Authentication (ADR-0003). Keys have no defaults: the API refuses to start without them
+    # (require_auth_secrets), so a forgotten secret can never fall back to a known value.
+    jwt_signing_key: SecretStr | None = None
+    # Key rotation: the previous signing key, accepted for verification only, so tokens signed
+    # before a rotation stay valid until they expire. Remove it after the access token lifetime.
+    jwt_previous_signing_key: SecretStr | None = None
+    mfa_encryption_key: SecretStr | None = None  # Fernet key: encrypts TOTP secrets at rest
+    access_token_ttl_seconds: int = Field(default=600, ge=60, le=3600)
+    refresh_token_ttl_seconds: int = Field(default=8 * 3600, ge=300, le=7 * 24 * 3600)
+    session_max_age_seconds: int = Field(default=24 * 3600, ge=300, le=30 * 24 * 3600)
+    mfa_challenge_ttl_seconds: int = Field(default=300, ge=60, le=900)
+    # How long an administrator-issued temporary password signs in before it must be reissued.
+    temporary_password_ttl_seconds: int = Field(default=72 * 3600, ge=3600, le=7 * 24 * 3600)
+    max_failed_logins: int = Field(default=5, ge=3, le=20)
+    lockout_seconds: int = Field(default=900, ge=60, le=86400)
+    # Argon2id cost. Defaults follow RFC 9106's second recommended profile (64 MiB, t=3, p=4).
+    password_hash_memory_kib: int = Field(default=65536, ge=1024)
+    password_hash_time_cost: int = Field(default=3, ge=1)
+    password_hash_parallelism: int = Field(default=4, ge=1, le=16)
+
     # Client IP: X-Forwarded-For is honoured ONLY when the direct peer is inside one of these
     # networks (locally the web container's pinned subnet). Empty means trust no proxy.
     trusted_proxy_cidrs: Annotated[list[str], NoDecode] = Field(default_factory=list)
@@ -129,6 +149,30 @@ class Settings(BaseSettings):
                 raise ValueError("trusting every address as a proxy is not permitted")
         return value
 
+    @field_validator("jwt_previous_signing_key", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value: object) -> object:
+        # Compose passes an unset optional variable as "": that means no previous key.
+        return None if value == "" else value
+
+    @field_validator("jwt_signing_key", "jwt_previous_signing_key")
+    @classmethod
+    def _strong_signing_key(cls, value: SecretStr | None) -> SecretStr | None:
+        # HS256 keys must carry at least 256 bits; anything shorter is brute-forceable offline.
+        if value is not None and len(value.get_secret_value().encode()) < 32:
+            raise ValueError("JWT signing keys must be at least 32 bytes")
+        return value
+
+    @field_validator("mfa_encryption_key")
+    @classmethod
+    def _valid_fernet_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None:
+            try:
+                Fernet(value.get_secret_value().encode())
+            except ValueError as exc:
+                raise ValueError("mfa_encryption_key must be a urlsafe-base64 32-byte key") from exc
+        return value
+
     @model_validator(mode="after")
     def _enforce_secure_defaults(self) -> Settings:
         if self.is_deployed:
@@ -143,6 +187,9 @@ class Settings(BaseSettings):
                 )
             if any(not o.startswith("https://") for o in self.public_origins):
                 raise ValueError("deployed environments must use https public_origins")
+            # OWASP password storage minimum for Argon2id: 19 MiB, t=2.
+            if self.password_hash_memory_kib < 19456 or self.password_hash_time_cost < 2:
+                raise ValueError("password hashing cost is below the deployed minimum")
         return self
 
     @property
@@ -152,6 +199,15 @@ class Settings(BaseSettings):
     @property
     def canonical_origin(self) -> str:
         return self.public_origins[0]
+
+    def require_auth_secrets(self) -> tuple[SecretStr, SecretStr]:
+        """Fail closed at start-up if authentication secrets are missing."""
+        if self.jwt_signing_key is None or self.mfa_encryption_key is None:
+            raise RuntimeError(
+                "PALISADE_JWT_SIGNING_KEY and PALISADE_MFA_ENCRYPTION_KEY must be set "
+                "(run `make env` locally; Secrets Manager when deployed)"
+            )
+        return self.jwt_signing_key, self.mfa_encryption_key
 
     def database_url(self, role: DbRole = DbRole.APP) -> URL:
         """SQLAlchemy URL for the given role. The password is never logged: URL's string form

@@ -11,9 +11,11 @@ the same interface, so the blueprint scales by configuration rather than rewrite
 It is the successor to [SentinelEdge](https://github.com/Bionic-Hacker/Sentinel-Edge), seeded from
 its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 
-> **Status: Phase 1, Slice 1 (repository foundation).** The secured base is in place: hardened
-> containers, least-privilege database roles, security middleware, health probes, CI gates. Identity,
-> tenancy, roles, audit and the full interface arrive in the next Phase 1 slices.
+> **Status: Phase 1, Slice 2 (identity, tenancy and audit).** On the Slice 1 foundation: sign-in
+> with Argon2id and mandatory TOTP MFA, short-lived tokens with rotating refresh and reuse detection,
+> six roles, user administration, multi-tenancy enforced by PostgreSQL row-level security
+> ([ADR-0003](docs/adr/0003-tenancy-row-level-security.md)), and a per-tenant hash-chained audit
+> log. Permissions, rate limiting, provenance labels and the full interface arrive in the next slices.
 
 ## Run it locally
 
@@ -21,9 +23,22 @@ Requirements: Docker with Compose, `make`, `openssl`.
 
 ```bash
 make dev               # creates .env with random secrets, builds and starts the stack
-make smoke             # end-to-end checks through the browser entry point
+make smoke             # platform checks, then identity and tenancy end to end
 make verify-hardening  # container, network and HTTP hardening checks
 ```
+
+Accounts are created by an operator; there are no default credentials:
+
+```bash
+make create-admin EMAIL=you@example.com             # ADMINISTRATOR in the lab tenant
+make create-tenant SLUG=acme NAME="Acme Corp"       # another tenant (runs as the schema owner)
+make create-admin EMAIL=admin@acme.example TENANT=acme
+make verify-audit                                   # every tenant's audit hash chain
+```
+
+`create-admin` prints a one-time password. At first sign-in the account must set its own password
+and enroll TOTP MFA (required for every role). The sign-in screen arrives in Slice 6; until then
+`make smoke` exercises the whole flow through the API.
 
 Open <http://localhost:8080>. The foundation page shows the API's liveness and readiness.
 
