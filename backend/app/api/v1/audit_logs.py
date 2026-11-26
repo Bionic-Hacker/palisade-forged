@@ -9,22 +9,23 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.authz import Principal, require_roles
+from app.core.authz import Principal, require_permission
 from app.core.request_context import request_context
 from app.db.session import get_db
 from app.models.audit import AuditLog, AuditResult
-from app.models.user import Role
 from app.schemas.audit import AuditEntryOut, AuditPage, ChainStatus
+from app.security.permissions import Permission
 from app.services import audit
 from app.services.audit import AuditAction, verify_chain
 
 router = APIRouter(prefix="/audit-logs", tags=["audit"])
-auditors = require_roles(Role.ADMINISTRATOR, Role.AUDITOR)
+can_read = require_permission(Permission.AUDIT_READ)
+can_verify = require_permission(Permission.AUDIT_VERIFY)
 
 
 @router.get("", response_model=AuditPage)
 def list_audit_entries(
-    _: Principal = Depends(auditors),  # noqa: B008
+    _: Principal = Depends(can_read),  # noqa: B008
     db: Session = Depends(get_db),  # noqa: B008
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     before_seq: Annotated[int | None, Query(ge=1)] = None,
@@ -61,7 +62,7 @@ def list_audit_entries(
 @router.get("/verify", response_model=ChainStatus)
 def verify_audit_chain(
     request: Request,
-    principal: Principal = Depends(auditors),  # noqa: B008
+    principal: Principal = Depends(can_verify),  # noqa: B008
     db: Session = Depends(get_db),  # noqa: B008
 ) -> ChainStatus:
     # The caller's own tenant chain: row-level security confines the walk to it.

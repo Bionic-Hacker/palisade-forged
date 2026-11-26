@@ -4,7 +4,7 @@ SHELL := /bin/bash
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
 
 .PHONY: help env env-check dev down logs clean migrate smoke verify-hardening create-tenant create-admin \
-        verify-audit install test \
+        verify-audit permissions-matrix install test \
         test-backend test-frontend lint typecheck security secrets-scan lock-backend precommit check
 
 help: ## Show available targets
@@ -56,6 +56,9 @@ create-admin: ## Create an ADMINISTRATOR with a one-time password: make create-a
 
 verify-audit: ## Verify every tenant's audit log hash chain
 	docker compose exec api python -m app.cli verify-audit
+
+permissions-matrix: ## Regenerate docs/security/permission-matrix.md from the code
+	cd backend && python -m app.security.permissions > ../docs/security/permission-matrix.md
 
 smoke: ## End-to-end smoke tests of the running stack (make dev first)
 	./scripts/smoke.sh

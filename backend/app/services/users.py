@@ -30,8 +30,12 @@ from app.models.session import AuthSession, MfaRecoveryCode, RefreshToken
 from app.models.user import Role, User
 from app.schemas.users import TemporaryPasswordIssued, UserCreate, UserOut, UserUpdate
 from app.security.passwords import PasswordHasher, generate_temporary_password
+from app.security.permissions import Permission, roles_with
 from app.services import audit
 from app.services.audit import AuditAction, RequestContext
+
+# Roles that can manage accounts; at least one active holder must always remain.
+_ACCOUNT_MANAGERS = roles_with(Permission.USERS_MANAGE)
 
 
 def not_found() -> ApiError:
@@ -85,12 +89,13 @@ class UserService:
             .values(revoked_at=utcnow(), revoked_reason=reason)
         )
 
-    def _active_admin_count(self) -> int:
+    def _active_account_manager_count(self) -> int:
+        """Active accounts whose role holds users:manage: the people who can fix any account."""
         return (
             self.db.scalar(
                 select(func.count())
                 .select_from(User)
-                .where(User.role == Role.ADMINISTRATOR, User.is_active)
+                .where(User.role.in_(_ACCOUNT_MANAGERS), User.is_active)
             )
             or 0
         )
@@ -101,9 +106,9 @@ class UserService:
         return [to_out(u) for u in self.db.scalars(select(User).order_by(User.email)).all()]
 
     def get_user(self, principal: Principal, user_id: uuid.UUID) -> UserOut:
-        """Object-level authorization (OWASP API1): admins see anyone; others see only
+        """Object-level authorization (OWASP API1): users:read sees anyone; others see only
         themselves. Anything else is "not found", so IDs of other users cannot be probed."""
-        if principal.user.role != Role.ADMINISTRATOR and principal.user.id != user_id:
+        if not principal.can(Permission.USERS_READ) and principal.user.id != user_id:
             audit.record(
                 self.db,
                 action=AuditAction.ACCESS_DENIED,
@@ -202,10 +207,13 @@ class UserService:
         deactivating = changes.get("is_active") is False and user.is_active
         if is_self and (demoting or deactivating):
             raise ApiError(409, "self_lockout", "You can't remove your own administrator access.")
+        losing_manage = deactivating or (
+            demoting and Role(changes["role"]) not in _ACCOUNT_MANAGERS
+        )
         if (
-            user.role == Role.ADMINISTRATOR
-            and (demoting or deactivating)
-            and self._active_admin_count() <= 1
+            user.role in _ACCOUNT_MANAGERS
+            and losing_manage
+            and self._active_account_manager_count() <= 1
         ):
             raise ApiError(409, "last_admin", "At least one active administrator must remain.")
 
@@ -252,7 +260,11 @@ class UserService:
         user = self.db.get(User, user_id, with_for_update=True)
         if user is None:
             raise not_found()
-        if user.role == Role.ADMINISTRATOR and user.is_active and self._active_admin_count() <= 1:
+        if (
+            user.role in _ACCOUNT_MANAGERS
+            and user.is_active
+            and self._active_account_manager_count() <= 1
+        ):
             raise ApiError(409, "last_admin", "At least one active administrator must remain.")
 
         snapshot = {"email": user.email, "display_name": user.display_name, "role": user.role}

@@ -73,3 +73,16 @@ def logging_cases(user, password, refresh_token):
     logger.warning("refresh failed: %s", refresh_token)
     # ok: palisade-secret-in-log
     logger.info("refresh token reuse detected for %s", user)
+
+
+def authorization_by_role(principal, Role, Permission):
+    # ruleid: palisade-authorization-by-role
+    if principal.user.role != Role.ADMINISTRATOR:
+        return False
+    # ruleid: palisade-authorization-by-role
+    if principal.user.role in {Role.AUDITOR, Role.EXECUTIVE}:
+        return False
+    # ruleid: palisade-authorization-by-role
+    guard = require_roles(Role.ADMINISTRATOR)
+    # ok: palisade-authorization-by-role
+    return principal.can(Permission.USERS_READ) and guard
