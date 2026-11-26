@@ -123,3 +123,26 @@ rules:
       # A variable or attribute whose name says it holds a credential; message text is ignored.
       - pattern-regex: (?i)\b[a-z0-9_.]*(password|passwd|secret|api_key|token|totp|recovery_code)[a-z0-9_]*\b
       - pattern-not-inside: '"..."'
+
+  - id: palisade-authorization-by-role
+    message: >-
+      Authorization decided by comparing the caller's role. Declare a permission on the route
+      (require_permission) or ask the principal (principal.can(Permission.X)); the role-to-
+      permission mapping lives only in app/security/permissions.py, where it is tested and
+      published as the permission matrix.
+    languages: [python]
+    severity: ERROR
+    metadata:
+      palisade-severity: high
+      cwe: "CWE-863: Incorrect Authorization"
+      owasp: "API5:2023 Broken Function Level Authorization"
+    paths:
+      exclude:
+        - "**/app/security/permissions.py"
+        - "**/tests/**"
+    pattern-either:
+      - pattern: $P.user.role == $R
+      - pattern: $P.user.role != $R
+      - pattern: $P.user.role in $RS
+      - pattern: $P.user.role not in $RS
+      - pattern: require_roles(...)

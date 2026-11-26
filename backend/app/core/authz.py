@@ -3,9 +3,11 @@
 Every route declares exactly one of:
   * ``Depends(public_endpoint)``      — intentionally reachable without a session;
   * ``Depends(authenticated_setup)``  — any signed-in user, even mid-setup (finish-setup flows);
-  * ``Depends(require_roles(...))``   — signed-in, setup complete, and one of the listed roles.
-A test walks the route table and fails if any route declares none of these
-(tests/security/test_route_declarations.py). Slice 3 replaces role lists with permissions.
+  * ``Depends(require_permission(P))`` — signed-in, setup complete, and the role holds ``P``.
+Routes name a permission, never a role: the role-to-permission mapping lives only in
+app/security/permissions.py. A test walks the route table and fails if any route declares none of
+these, then calls every permission-guarded route as every role and checks that exactly the roles
+without the permission are refused (tests/security/test_route_declarations.py).
 
 The access token only *identifies* the caller. On every request the session is loaded and checked
 (revocation is immediate) and the role is read from the database (role changes apply at once).
@@ -30,7 +32,8 @@ from app.db.session import get_db
 from app.db.tenancy import bind_tenant
 from app.models.audit import AuditResult
 from app.models.session import AuthSession
-from app.models.user import ROLES_REQUIRING_MFA, Role, User
+from app.models.user import ROLES_REQUIRING_MFA, User
+from app.security.permissions import Permission, has_permission, permissions_for
 from app.security.tokens import InvalidTokenError, TokenService, TokenType
 from app.services import audit
 
@@ -47,6 +50,14 @@ class Principal:
     user: User
     session: AuthSession
     pending: frozenset[PendingStep]
+
+    def can(self, permission: Permission) -> bool:
+        """Object-level checks in services use this, never the role."""
+        return has_permission(self.user.role, permission)
+
+    @property
+    def permissions(self) -> frozenset[Permission]:
+        return permissions_for(self.user.role)
 
 
 def pending_steps(user: User) -> frozenset[PendingStep]:
@@ -105,46 +116,78 @@ def authenticated_setup(
     return Principal(user=user, session=session, pending=pending_steps(user))
 
 
-def require_roles(*roles: Role) -> Callable[..., Principal]:
-    """Dependency factory: signed in, setup complete, and holding one of `roles`."""
-    allowed = frozenset(roles)
-    if not allowed:
-        raise ValueError("require_roles needs at least one role")
+def signed_in(
+    principal: Principal = Depends(authenticated_setup),  # noqa: B008
+) -> Principal:
+    """Any role, setup complete: for a caller's own resources, where the service then does the
+    object-level check (e.g. reading your own user record)."""
+    if principal.pending:
+        steps = ", ".join(sorted(step.value for step in principal.pending))
+        raise ApiError(403, "setup_required", f"Complete account setup first: {steps}")
+    return principal
+
+
+def require_permission(permission: Permission) -> Callable[..., Principal]:
+    """Dependency factory: signed in, setup complete, and the caller's role holds `permission`.
+
+    Factories are cached per permission, so every route guarded by the same permission shares one
+    dependency (and FastAPI resolves it once per request).
+    """
+    return _permission_dependency(Permission(permission))
+
+
+def _deny(request: Request, db: Session, principal: Principal, permission: Permission) -> ApiError:
+    audit.record(
+        db,
+        action=audit.AuditAction.ACCESS_DENIED,
+        result=AuditResult.DENIED,
+        actor=principal.user,
+        ctx=request_context(request),
+        resource_type="endpoint",
+        # Full template ("/api/v1/users/{user_id}"), not the router-relative path.
+        resource_id=f"{request.method} {route_template(request) or request.url.path}",
+        details={"role": principal.user.role, "required": permission.value},
+    )
+    db.commit()
+    return ApiError(403, "forbidden", "You do not have permission to perform this action")
+
+
+_DEPENDENCIES: dict[Permission, Callable[..., Principal]] = {}
+
+
+def _permission_dependency(permission: Permission) -> Callable[..., Principal]:
+    cached = _DEPENDENCIES.get(permission)
+    if cached is not None:
+        return cached
 
     def dependency(
         request: Request,
-        principal: Principal = Depends(authenticated_setup),  # noqa: B008
+        principal: Principal = Depends(signed_in),  # noqa: B008
         db: Session = Depends(get_db),  # noqa: B008
     ) -> Principal:
-        if principal.pending:
-            steps = ", ".join(sorted(step.value for step in principal.pending))
-            raise ApiError(403, "setup_required", f"Complete account setup first: {steps}")
-        if principal.user.role not in allowed:
-            audit.record(
-                db,
-                action=audit.AuditAction.ACCESS_DENIED,
-                result=AuditResult.DENIED,
-                actor=principal.user,
-                ctx=request_context(request),
-                resource_type="endpoint",
-                # Full template ("/api/v1/users/{user_id}"), not the router-relative path.
-                resource_id=f"{request.method} {route_template(request) or request.url.path}",
-                details={"role": principal.user.role, "required": sorted(allowed)},
-            )
-            db.commit()
-            raise ApiError(403, "forbidden", "You do not have permission to perform this action")
+        if not principal.can(permission):
+            raise _deny(request, db, principal, permission)
         return principal
 
-    dependency.allowed_roles = allowed  # type: ignore[attr-defined]  # read by the route audit
+    dependency.__name__ = f"require_{permission.value.replace(':', '_')}"
+    dependency.required_permission = permission  # type: ignore[attr-defined]  # route sweep
+    _DEPENDENCIES[permission] = dependency
     return dependency
 
 
-# Convenience: every role, setup complete.
-any_role = require_roles(*Role)
+def required_permission(call: object) -> Permission | None:
+    """The permission a dependency enforces, if it is a ``require_permission`` dependency."""
+    found = getattr(call, "required_permission", None)
+    return found if isinstance(found, Permission) else None
 
 
 def _is_declaration(call: object) -> bool:
-    return call is public_endpoint or call is authenticated_setup or hasattr(call, "allowed_roles")
+    return (
+        call is public_endpoint
+        or call is authenticated_setup
+        or call is signed_in
+        or required_permission(call) is not None
+    )
 
 
 # Read by tests/security/test_route_declarations.py: a route must depend on one of these.

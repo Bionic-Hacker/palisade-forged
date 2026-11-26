@@ -31,6 +31,7 @@ from app.schemas.auth import (
 )
 from app.security.mfa import MfaService
 from app.security.passwords import PasswordHasher
+from app.security.permissions import permissions_for
 from app.security.tokens import TokenService
 from app.services.auth import AuthService, IssuedSession
 
@@ -82,6 +83,7 @@ def user_profile(user: User) -> UserProfile:
         role=user.role,
         mfa_enabled=user.mfa_enabled,
         pending_steps=sorted(pending_steps(user)),
+        permissions=sorted(permissions_for(user.role)),
     )
 
 

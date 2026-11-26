@@ -120,9 +120,14 @@ def cli(command: list[str], *args: str) -> str:
 
 
 def onboard(email: str, tenant: str) -> tuple[Client, str]:
-    """create-admin, then the first sign-in: replace the one-time password and enroll MFA."""
+    """create-admin, then the first sign-in (finish_setup)."""
     out = cli(CLI, "create-admin", "--email", email, "--tenant", tenant)
     one_time = re.search(r"One-time password: (\S+)", out).group(1)  # type: ignore[union-attr]
+    return finish_setup(email, one_time, tenant)
+
+
+def finish_setup(email: str, one_time: str, tenant: str) -> tuple[Client, str]:
+    """First sign-in with a one-time password: replace it and enroll MFA."""
     client = Client()
     status, body = client.call("POST", "/api/v1/auth/login", {"email": email, "password": one_time})
     check(f"{tenant}: one-time password signs in", status == 200, str(status))
@@ -184,14 +189,11 @@ def main() -> int:
     lab_token = mfa_sign_in(lab_client, lab_creds, "lab")
     other_token = mfa_sign_in(other_client, other_creds, slug)
 
-    status, _ = lab_client.call(
+    analyst_email = f"analyst-{run}@example.com"
+    status, issued = lab_client.call(
         "POST",
         "/api/v1/users",
-        {
-            "email": f"analyst-{run}@example.com",
-            "display_name": "Smoke Analyst",
-            "role": "SECURITY_ANALYST",
-        },
+        {"email": analyst_email, "display_name": "Smoke Analyst", "role": "SECURITY_ANALYST"},
         lab_token,
     )
     check("lab: administrator creates a user with a temporary password", status == 201, str(status))
@@ -211,6 +213,48 @@ def main() -> int:
     )
     status, _ = other_client.call("GET", f"/api/v1/users/{lab_admin_id}", token=other_token)
     check(f"{slug}: another tenant's user ID answers 404", status == 404, str(status))
+
+    # Permissions (Slice 3): the analyst signs in for real and is held to the analyst's rights.
+    # Before the refresh checks below: reuse detection deliberately revokes the lab session.
+    status, admin_me = lab_client.call("GET", "/api/v1/auth/me", token=lab_token)
+    check(
+        "lab: the administrator's profile lists users:manage",
+        "users:manage" in admin_me.get("permissions", []),
+        str(admin_me.get("permissions")),
+    )
+    analyst_client, analyst_creds = finish_setup(
+        analyst_email, issued["temporary_password"], "lab analyst"
+    )
+    time.sleep(30 - time.time() % 30 + 1)  # next TOTP step (see above)
+    analyst_token = mfa_sign_in(analyst_client, analyst_creds, "lab analyst")
+    status, analyst_me = analyst_client.call("GET", "/api/v1/auth/me", token=analyst_token)
+    perms = analyst_me.get("permissions", [])
+    check(
+        "lab analyst: profile lists analyst permissions only",
+        "alerts:triage" in perms and "users:read" not in perms and "users:manage" not in perms,
+        str(perms),
+    )
+    status, _ = analyst_client.call("GET", "/api/v1/users", token=analyst_token)
+    check("lab analyst: listing accounts is refused (403)", status == 403, str(status))
+    status, _ = analyst_client.call("GET", "/api/v1/audit-logs", token=analyst_token)
+    check("lab analyst: reading the audit log is refused (403)", status == 403, str(status))
+    status, _ = analyst_client.call(
+        "GET", f"/api/v1/users/{issued['user']['id']}", token=analyst_token
+    )
+    check("lab analyst: can read their own record", status == 200, str(status))
+    status, denials = lab_client.call(
+        "GET", "/api/v1/audit-logs?action=authz.denied", token=lab_token
+    )
+    denied = [
+        e
+        for e in (denials.get("items", []) if status == 200 else [])
+        if e.get("actor_id") == issued["user"]["id"]
+    ]
+    check(
+        "lab: both of the analyst's refusals are in the audit log",
+        sorted(e["resource_id"] for e in denied) == ["GET /api/v1/audit-logs", "GET /api/v1/users"],
+        str([e.get("resource_id") for e in denied]),
+    )
 
     first = lab_client.refresh
     status, _ = lab_client.call("POST", "/api/v1/auth/refresh")

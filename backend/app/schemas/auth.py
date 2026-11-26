@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.core.authz import PendingStep
 from app.models.user import Role
+from app.security.permissions import Permission
 
 
 class StrictModel(BaseModel):
@@ -46,6 +47,8 @@ class UserProfile(BaseModel):
     role: Role
     mfa_enabled: bool
     pending_steps: list[PendingStep]
+    # What the interface may offer. Display only: the server checks every request regardless.
+    permissions: list[Permission]
 
 
 class AuthenticatedResponse(BaseModel):

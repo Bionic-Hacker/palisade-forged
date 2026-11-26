@@ -404,3 +404,54 @@ def test_denials_record_the_full_endpoint_template(db_app: FastAPI, db_client: T
     )
     (denied,) = audit_entries(db_app, AuditAction.ACCESS_DENIED)
     assert denied.resource_id == "PATCH /api/v1/users/{user_id}"
+
+
+# --- Permissions (Slice 3) -----------------------------------------------------------------
+
+
+def test_profile_lists_the_callers_permissions(db_app: FastAPI, db_client: TestClient) -> None:
+    from app.security.permissions import permissions_for
+
+    for role in Role:
+        _, token = _member(db_app, f"{role.value.lower()}@example.com", role=role)
+        me = db_client.get("/api/v1/auth/me", headers=bearer(token)).json()
+        assert me["permissions"] == sorted(p.value for p in permissions_for(role))
+    executive = db_client.get(
+        "/api/v1/auth/me", headers=bearer(_member(db_app, "x@example.com", Role.EXECUTIVE)[1])
+    ).json()
+    assert executive["permissions"] == ["reports:read"]
+
+
+def test_auditors_review_access_but_cannot_change_it(
+    db_app: FastAPI, db_client: TestClient
+) -> None:
+    _, auditor = _member(db_app, "auditor@example.com", role=Role.AUDITOR)
+    bob, _ = _member(db_app, "bob@example.com")
+
+    listing = db_client.get("/api/v1/users", headers=bearer(auditor))
+    assert listing.status_code == 200
+    assert {u["email"] for u in listing.json()["items"]} >= {"bob@example.com"}
+    assert db_client.get(f"/api/v1/users/{bob.id}", headers=bearer(auditor)).status_code == 200
+
+    change = db_client.patch(
+        f"/api/v1/users/{bob.id}", headers=bearer(auditor), json={"role": "AUDITOR"}
+    )
+    assert change.status_code == 403
+    (denied,) = audit_entries(db_app, AuditAction.ACCESS_DENIED)
+    assert denied.details == {"role": "AUDITOR", "required": "users:manage"}
+
+
+def test_a_role_change_takes_effect_on_the_next_request(
+    db_app: FastAPI, db_client: TestClient
+) -> None:
+    """Permissions come from the role in the database on every request, not from the token."""
+    _, admin = _admin(db_app)
+    carol, carol_token = _member(db_app, "carol@example.com", role=Role.AUDITOR)
+    assert db_client.get("/api/v1/audit-logs", headers=bearer(carol_token)).status_code == 200
+
+    changed = db_client.patch(
+        f"/api/v1/users/{carol.id}", headers=bearer(admin), json={"role": "EXECUTIVE"}
+    )
+    assert changed.status_code == 200
+    # The role change also ends Carol's sessions, so her old token is refused outright.
+    assert db_client.get("/api/v1/audit-logs", headers=bearer(carol_token)).status_code == 401
