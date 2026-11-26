@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+/*
+ * Palisade Forged design tokens (Phase 0 design system, approved in the UI mockup).
+ * One dark theme: graphite surfaces separated by hairline rules, a single champagne-brass accent
+ * for brand and selection, and severity colours used only for risk, always paired with a text
+ * label. Everything is flat: no shadows, no rounded cards, no pill badges.
+ * Every text/background pair meets WCAG 2.2 AA contrast.
+ */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-canvas: #0a0c10;
+  --color-bar: #0c0f14;
+  --color-panel: #0e1117;
+  --color-selected: #161b24;
+  --color-rule: #1c222c;
+  --color-rule-strong: #2a323f;
+  --color-ink: #eceef2;
+  --color-ink-soft: #c3c8d2;
+  --color-ink-muted: #8c95a4;
+  --color-ink-faint: #7a8394;
+  --color-brass: #c9ab72;
+  --color-brass-dim: #5e5136;
+
+  --color-sev-critical: #e5484d;
+  --color-sev-high: #e8863a;
+  --color-sev-medium: #d9b84a;
+  --color-ok: #5bb98b;
+  --color-info: #4c8dff;
+
+  --radius-flat: 2px;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  font-feature-settings: "tnum" 1;
+}
+
+:focus-visible {
+  outline: 1px solid var(--color-brass);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
