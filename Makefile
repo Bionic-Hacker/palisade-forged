@@ -1,0 +1,86 @@
+# Palisade Forged developer entry points. `make help` lists targets.
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+
+.PHONY: help env env-check dev down logs clean migrate smoke verify-hardening install test \
+        test-backend test-frontend lint typecheck security secrets-scan lock-backend precommit check
+
+help: ## Show available targets
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-16s %s\n", $$1, $$2}'
+
+env: ## Create .env from .env.example, each CHANGE_ME replaced by its own random secret
+	@test ! -f .env || { echo ".env already exists; leaving it untouched"; exit 0; }; \
+	umask 077; cp .env.example .env; \
+	while grep -q 'CHANGE_ME_[A-Za-z0-9_]*' .env; do \
+	  sed -i.bak "0,/CHANGE_ME_[A-Za-z0-9_]*/s//$$(openssl rand -hex 24)/" .env && rm -f .env.bak; \
+	done; \
+	echo "Created .env (mode 600) with random local secrets"
+
+env-check: # Refuse to start with a .env from an older slice (missing required secrets)
+	@for key in $$(grep -o '^[A-Z_]*=CHANGE_ME' .env.example | cut -d= -f1); do \
+	  grep -q "^$$key=" .env || { \
+	    echo "Your .env is missing $$key (it predates the current slice)."; \
+	    echo "Regenerate it:  make clean && mv .env .env.bak && make env && make dev"; \
+	    exit 1; }; \
+	done
+
+dev: env env-check ## Build and start the local stack (web :8080, api :8000)
+	@docker compose up --build -d || { ./scripts/diagnose-startup.sh; exit 1; }
+	@web=$$(sed -n 's/^PALISADE_WEB_PORT=//p' .env); api=$$(sed -n 's/^PALISADE_API_PORT=//p' .env); \
+	echo "Palisade Forged:  http://localhost:$${web:-8080}   API health: http://localhost:$${api:-8000}/api/v1/health"
+
+down: ## Stop the local stack
+	docker compose down
+
+logs: ## Follow structured logs
+	docker compose logs -f migrate api web
+
+clean: ## Stop the stack and delete local volumes (destroys local DB data)
+	docker compose down -v
+
+migrate: ## Apply new database migrations to the running stack
+	docker compose run --rm migrate
+
+smoke: ## End-to-end smoke test of the running stack (make dev first)
+	./scripts/smoke.sh
+
+verify-hardening: ## Check container, network and HTTP hardening of the running stack
+	./scripts/verify-hardening.sh
+
+install: ## Install backend and frontend dependencies for local tooling
+	cd backend && python -m pip install --require-hashes -r requirements.txt -r requirements-dev.txt
+	cd frontend && npm ci --ignore-scripts
+
+test: test-backend test-frontend ## Run all tests
+
+test-backend: ## Backend tests against a throwaway PostgreSQL (needs Docker), with coverage gate
+	cd backend && ../scripts/with-test-db.sh sh -c 'python -m pytest && alembic upgrade head && alembic check'
+
+test-frontend: ## Frontend unit and component tests
+	cd frontend && npm test
+
+lint: ## Lint backend and frontend
+	cd backend && ruff check . && ruff format --check .
+	cd frontend && npm run lint
+
+typecheck: ## Static type checks
+	cd backend && mypy app
+	cd frontend && npm run typecheck
+
+security: secrets-scan ## Local security checks (SAST + SCA + secrets)
+	cd backend && bandit -q -c pyproject.toml -r app
+	cd backend && pip-audit -r requirements.txt --require-hashes --disable-pip
+	cd frontend && npm audit --audit-level=high
+
+secrets-scan: ## Scan the working tree and git history for secrets
+	docker run --rm -v "$$PWD:/repo:ro" $(GITLEAKS_IMAGE) git /repo --config /repo/.gitleaks.toml --redact --verbose
+
+lock-backend: ## Re-resolve hash-pinned backend lock files
+	cd backend && pip-compile -q --generate-hashes --strip-extras --allow-unsafe -o requirements.txt requirements.in
+	cd backend && pip-compile -q --generate-hashes --strip-extras --allow-unsafe -o requirements-dev.txt requirements-dev.in
+
+precommit: ## Install git pre-commit hooks
+	pre-commit install
+
+check: lint typecheck test security ## Everything CI runs

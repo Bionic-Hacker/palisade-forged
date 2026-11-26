@@ -1,0 +1,113 @@
+# Palisade Forged local environment (LOCAL provenance: no cloud resources, no cost).
+#
+#   browser -> web (edge stand-in, :8080) -> api -> db
+#                                    migrate -> db   (one-shot, runs before api starts)
+# - Only `web` and (for Vite dev) `api` are published, and only on 127.0.0.1. Host ports come from
+#   PALISADE_WEB_PORT / PALISADE_API_PORT (default 8080 / 8000), so other stacks can run alongside.
+# - `db` sits on an internal-only network: no published port, no outbound internet (the local
+#   analogue of a database in isolated subnets).
+# - Every container: non-root, read-only root filesystem, all Linux capabilities dropped,
+#   no-new-privileges.
+# - Secrets are scoped per container: no service gets the whole .env file. The API receives only
+#   the app role's password; only `migrate` receives the migrator's.
+
+name: palisade
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+x-app-config: &app-config
+  PALISADE_ENVIRONMENT: ${PALISADE_ENVIRONMENT:-local}
+  PALISADE_LOG_LEVEL: ${PALISADE_LOG_LEVEL:-INFO}
+  PALISADE_DB_HOST: db
+  PALISADE_DB_NAME: ${POSTGRES_DB:?set in .env}
+
+services:
+  db:
+    image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run `make env` to generate .env}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+      # Consumed once, by db/bootstrap-roles.sh during first initialisation.
+      PALISADE_DB_MIGRATOR_PASSWORD: ${PALISADE_DB_MIGRATOR_PASSWORD:?run `make env`}
+      PALISADE_DB_APP_PASSWORD: ${PALISADE_DB_APP_PASSWORD:?run `make env`}
+    # Postgres needs a few capabilities during init to chown its data dir; it then drops to the
+    # unprivileged `postgres` user.
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    tmpfs: [/tmp, /var/run/postgresql]
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./db/bootstrap-roles.sh:/docker-entrypoint-initdb.d/10-bootstrap-roles.sh:ro
+    networks: [data]
+    healthcheck:
+      # TCP, not the Unix socket: during first-run initialisation Postgres listens only on the
+      # socket, so a TCP check reports healthy only after the role bootstrap has finished.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *hardening
+    build: ./backend
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      <<: *app-config
+      PALISADE_DB_MIGRATOR_PASSWORD: ${PALISADE_DB_MIGRATOR_PASSWORD:?run `make env`}
+    tmpfs: [/tmp]
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [data]
+
+  api:
+    <<: *hardening
+    build: ./backend
+    environment:
+      <<: *app-config
+      PALISADE_ENABLE_API_DOCS: ${PALISADE_ENABLE_API_DOCS:-false}
+      PALISADE_TRUSTED_HOSTS: ${PALISADE_TRUSTED_HOSTS:-localhost,127.0.0.1,api}
+      PALISADE_DB_PASSWORD: ${PALISADE_DB_APP_PASSWORD:?run `make env`}
+      PALISADE_PUBLIC_ORIGINS: ${PALISADE_PUBLIC_ORIGINS:-http://localhost:${PALISADE_WEB_PORT:-8080}}
+      # Trust X-Forwarded-For only from the edge network, where the web (nginx) container is the
+      # only other member. nginx overwrites the header with the real client.
+      PALISADE_TRUSTED_PROXY_CIDRS: 172.30.87.0/24
+    tmpfs: [/tmp]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [edge, data]
+    ports:
+      - "127.0.0.1:${PALISADE_API_PORT:-8000}:8000"
+
+  web:
+    <<: *hardening
+    build: ./frontend
+    tmpfs: [/tmp]
+    depends_on: [api]
+    networks: [edge]
+    ports:
+      - "127.0.0.1:${PALISADE_WEB_PORT:-8080}:8080"
+
+networks:
+  edge:
+    # Pinned so the API can trust exactly this proxy network for client IPs (no wildcard).
+    # Different from SentinelEdge's 172.30.86.0/24 so both stacks can run side by side.
+    ipam:
+      config:
+        - subnet: 172.30.87.0/24
+  data:
+    internal: true
+
+volumes:
+  db-data: {}
