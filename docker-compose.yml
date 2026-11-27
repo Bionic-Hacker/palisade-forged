@@ -88,6 +88,9 @@ services:
       # Trust X-Forwarded-For only from the edge network, where the web (nginx) container is the
       # only other member. nginx overwrites the header with the real client.
       PALISADE_TRUSTED_PROXY_CIDRS: 172.30.87.0/24
+      # Optional egress allow-list for integration health probes (ADR-0006), e.g. your tool
+      # subnet "10.20.0.0/16". Empty: any address except link-local, metadata and reserved ones.
+      PALISADE_INTEGRATION_EGRESS_CIDRS: ${PALISADE_INTEGRATION_EGRESS_CIDRS:-}
     tmpfs: [/tmp]
     depends_on:
       migrate:

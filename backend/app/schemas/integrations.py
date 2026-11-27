@@ -1,0 +1,99 @@
+"""Integration registry models (ADR-0006). Credentials are write-only: no response carries one."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+from app.core.provenance import Provenance
+from app.integrations.catalog import Category, CredentialKind, DataKind, HealthCheck, Ingestion
+from app.models.integration import Health, IntegrationMode, IntegrationStatus
+from app.schemas.auth import StrictModel
+
+
+class ConnectorOut(BaseModel):
+    key: str
+    name: str
+    category: Category
+    open_source: bool
+    ingestion: Ingestion
+    health_check: HealthCheck
+    credential: CredentialKind
+    produces: list[DataKind]
+    summary: str
+    default_port: int | None
+
+
+class ConnectorList(BaseModel):
+    items: list[ConnectorOut]
+
+
+class IntegrationOut(BaseModel):
+    id: uuid.UUID
+    connector: str
+    connector_name: str
+    name: str
+    base_url: str | None
+    mode: IntegrationMode
+    # What everything this integration produces is labelled as.
+    data_provenance: Provenance
+    status: IntegrationStatus
+    verify_tls: bool
+    credential_set: bool
+    credential_fingerprint: str | None
+    credential_set_at: datetime | None
+    health: Health
+    health_detail: str | None
+    last_checked_at: datetime | None
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+    disconnected_at: datetime | None
+
+
+class IntegrationList(BaseModel):
+    items: list[IntegrationOut]
+
+
+class IntegrationCreate(StrictModel):
+    connector: str = Field(min_length=1, max_length=32)
+    name: str = Field(min_length=1, max_length=100)
+    base_url: str | None = Field(default=None, max_length=512)
+    mode: IntegrationMode = IntegrationMode.LIVE
+    verify_tls: bool = True
+    credential: str | None = Field(default=None, min_length=1, max_length=16_384)
+
+
+class IntegrationUpdate(StrictModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    # Changing the address wipes the stored credential (it was issued for the old address).
+    base_url: str | None = Field(default=None, max_length=512)
+    verify_tls: bool | None = None
+    # PAUSED needs a second engineer for a LIVE integration; ACTIVE (resume) does not.
+    status: IntegrationStatus | None = None
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class CredentialSet(StrictModel):
+    credential: str = Field(min_length=1, max_length=16_384)
+
+
+class DisconnectRequest(StrictModel):
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class HealthCheckOut(BaseModel):
+    id: uuid.UUID
+    outcome: Health
+    detail: str
+    status_code: int | None
+    latency_ms: int | None
+    checked_at: datetime
+    provenance: Provenance
+    source_integration_id: uuid.UUID | None
+
+
+class HealthCheckList(BaseModel):
+    items: list[HealthCheckOut]

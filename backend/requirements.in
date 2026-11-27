@@ -13,3 +13,6 @@ cryptography
 email-validator
 # Amazon Bedrock runtime client (Phase 9, ADR-0024): AWS SigV4, credential chain, retries.
 boto3
+# The integration health probe (ADR-0006): pinned-IP HTTPS with no redirects. Already pulled in
+# by boto3; named here because Palisade Forged imports it directly.
+urllib3

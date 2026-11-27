@@ -21,6 +21,7 @@ from app.db.session import build_engine, build_session_factory
 from app.security.mfa import MfaService
 from app.security.passwords import PasswordHasher
 from app.security.rate_limit import RateLimiter
+from app.security.secrets import SecretBox
 from app.security.tokens import TokenService
 
 
@@ -52,6 +53,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.tokens = TokenService(settings)
     app.state.hasher = PasswordHasher(settings)
     app.state.mfa = MfaService(settings)
+    app.state.secret_box = SecretBox(settings)
     app.state.rate_limiter = RateLimiter(engine, settings)
 
     # Order matters: the last added middleware runs first. SecurityMiddleware wraps the Host

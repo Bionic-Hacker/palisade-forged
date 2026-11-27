@@ -30,6 +30,9 @@ EXPECTED_APP_PRIVILEGES: dict[str, set[str]] = {
     "rate_limit_counters": {"SELECT", "INSERT", "UPDATE", "DELETE"},  # counts and prunes
     # Never DELETE: what was asked for, and who decided it, is evidence. UPDATE is column-level.
     "approval_requests": {"SELECT", "INSERT"},
+    # Never DELETE: data keeps pointing at the integration it came from (provenance).
+    "integrations": {"SELECT", "INSERT", "UPDATE"},
+    "integration_health_checks": {"SELECT", "INSERT"},  # append-only history
 }
 
 # Column-level grants beyond the table-level ones above: (table, column) -> privileges.

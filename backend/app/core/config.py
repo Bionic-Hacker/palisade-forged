@@ -112,9 +112,17 @@ class Settings(BaseSettings):
     rate_limit_refresh_failures_per_ip: int = Field(default=30, ge=5, le=10_000)
     # Authenticated requests per user per minute: a stolen token cannot scrape at machine speed.
     rate_limit_api_requests_per_user: int = Field(default=600, ge=10, le=100_000)
+    # Integration health probes per user per 5 minutes (each is an outbound connection).
+    rate_limit_probes_per_user: int = Field(default=30, ge=3, le=1_000)
 
     # Four-eyes approvals: how long a request stays open before it expires unapproved.
     approval_ttl_seconds: int = Field(default=24 * 3600, ge=900, le=7 * 24 * 3600)
+
+    # Integration health probes (ADR-0006). Optional egress allow-list: when set, probes reach
+    # only addresses inside these networks (an enterprise names its tool subnets here). Link-local
+    # and metadata addresses are refused regardless, and loopback is refused when deployed.
+    integration_probe_timeout_seconds: float = Field(default=5.0, ge=1.0, le=15.0)
+    integration_egress_cidrs: Annotated[list[str], NoDecode] = Field(default_factory=list)
     # Argon2id cost. Defaults follow RFC 9106's second recommended profile (64 MiB, t=3, p=4).
     password_hash_memory_kib: int = Field(default=65536, ge=1024)
     password_hash_time_cost: int = Field(default=3, ge=1)
@@ -124,7 +132,13 @@ class Settings(BaseSettings):
     # networks (locally the web container's pinned subnet). Empty means trust no proxy.
     trusted_proxy_cidrs: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
-    @field_validator("trusted_hosts", "public_origins", "trusted_proxy_cidrs", mode="before")
+    @field_validator(
+        "trusted_hosts",
+        "public_origins",
+        "trusted_proxy_cidrs",
+        "integration_egress_cidrs",
+        mode="before",
+    )
     @classmethod
     def _split_csv(cls, value: object) -> object:
         if isinstance(value, str):
@@ -162,6 +176,19 @@ class Settings(BaseSettings):
             if network.prefixlen == 0:
                 raise ValueError("trusting every address as a proxy is not permitted")
         return value
+
+    @field_validator("integration_egress_cidrs")
+    @classmethod
+    def _valid_egress_networks(cls, value: list[str]) -> list[str]:
+        for cidr in value:
+            try:
+                ipaddress.ip_network(cidr, strict=True)
+            except ValueError as exc:
+                raise ValueError(f"invalid integration egress network {cidr!r}") from exc
+        return value
+
+    def egress_networks(self) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+        return [ipaddress.ip_network(c, strict=True) for c in self.integration_egress_cidrs]
 
     @field_validator(
         "jwt_signing_key", "jwt_previous_signing_key", "mfa_encryption_key", mode="before"

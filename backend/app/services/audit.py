@@ -61,6 +61,14 @@ class AuditAction(StrEnum):
     APPROVAL_CANCELLED = "approval.cancelled"
     APPROVAL_EXPIRED = "approval.expired"
     APPROVAL_FAILED = "approval.failed"
+    INTEGRATION_CREATED = "integration.created"
+    INTEGRATION_UPDATED = "integration.updated"
+    INTEGRATION_CREDENTIAL_SET = "integration.credential_set"  # nosec B105
+    INTEGRATION_HEALTH_CHECKED = "integration.health_checked"
+    INTEGRATION_PROBE_BLOCKED = "integration.probe_blocked"
+    INTEGRATION_PAUSED = "integration.paused"
+    INTEGRATION_RESUMED = "integration.resumed"
+    INTEGRATION_DISCONNECTED = "integration.disconnected"
 
 
 @dataclass(frozen=True)

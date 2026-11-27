@@ -7,6 +7,7 @@ from app.db.base import Base
 from app.models import (  # noqa: F401  (registers the tables)
     approval,
     audit,
+    integration,
     rate_limit,
     session,
     tenant,
