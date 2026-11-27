@@ -11,7 +11,7 @@ the same interface, so the blueprint scales by configuration rather than rewrite
 It is the successor to [SentinelEdge](https://github.com/Bionic-Hacker/Sentinel-Edge), seeded from
 its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 
-> **Status: Phase 1, Slice 4 (rate limits and approvals).** On the Slice 1 foundation: sign-in
+> **Status: Phase 1, Slice 5 (provenance and the integration registry).** On the Slice 1 foundation: sign-in
 > with Argon2id and mandatory TOTP MFA, short-lived tokens with rotating refresh and reuse
 > detection, user administration, multi-tenancy enforced by PostgreSQL row-level security
 > ([ADR-0003](docs/adr/0003-tenancy-row-level-security.md)), and a per-tenant hash-chained audit
@@ -20,8 +20,11 @@ its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 > ([ADR-0004](docs/adr/0004-permissions-not-roles.md)), with every route swept as every role.
 > Failure-based rate limits on sign-in, MFA and refresh, a per-user API budget, and four-eyes
 > approvals for granting account management and removing an administrator's MFA
-> ([ADR-0005](docs/adr/0005-rate-limits-and-four-eyes-approvals.md)).
-> Provenance labels, the integration registry and the full interface arrive in the next slices.
+> ([ADR-0005](docs/adr/0005-rate-limits-and-four-eyes-approvals.md)). Provenance labels on
+> security data and a registry of the open-source tools, with write-only credentials, an
+> SSRF-safe health probe and four eyes for pausing or disconnecting a live tool
+> ([ADR-0006](docs/adr/0006-provenance-and-integration-registry.md)).
+> The interface (design system, sign-in and the application shell) arrives in the next slice.
 
 ## Run it locally
 

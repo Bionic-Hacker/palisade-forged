@@ -15,13 +15,15 @@ from sqlalchemy.orm import Session
 
 from app.core.authz import Principal, signed_in
 from app.core.config import Settings
-from app.core.deps import app_settings, password_hasher
+from app.core.deps import app_settings, password_hasher, secret_box
 from app.core.request_context import request_context
 from app.db.session import get_db
 from app.models.approval import ApprovalStatus
 from app.schemas.approvals import ApprovalList, ApprovalOut, ApproveRequest, RejectRequest
 from app.security.passwords import PasswordHasher
+from app.security.secrets import SecretBox
 from app.services.approvals import ApprovalService
+from app.services.integrations import IntegrationService
 from app.services.users import UserService
 
 router = APIRouter(prefix="/approvals", tags=["approvals"])
@@ -32,10 +34,17 @@ def get_approval_service(
     db: Session = Depends(get_db),  # noqa: B008
     settings: Settings = Depends(app_settings),  # noqa: B008
     hasher: PasswordHasher = Depends(password_hasher),  # noqa: B008
+    box: SecretBox = Depends(secret_box),  # noqa: B008
 ) -> ApprovalService:
     ctx = request_context(request)
     users = UserService(db=db, settings=settings, hasher=hasher, ctx=ctx)
-    return ApprovalService(db=db, settings=settings, ctx=ctx, executors=users.approval_executors())
+    integrations = IntegrationService(db=db, settings=settings, ctx=ctx, box=box)
+    return ApprovalService(
+        db=db,
+        settings=settings,
+        ctx=ctx,
+        executors={**users.approval_executors(), **integrations.approval_executors()},
+    )
 
 
 @router.get("", response_model=ApprovalList)

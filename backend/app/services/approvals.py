@@ -1,10 +1,10 @@
 """Four-eyes approvals for high-risk actions (spec §28, ADR-0005).
 
 Some actions are too dangerous for one person, however trusted: granting account management
-(the keys to every other account) and resetting the MFA of an account manager (the classic help-
-desk takeover). For these, asking is not doing. The request is recorded, and a *different* person
-holding the approving permission approves it (which performs the action) or rejects it before it
-expires.
+(the keys to every other account), resetting the MFA of an account manager (the classic help-
+desk takeover), and pausing or disconnecting a live security tool (blinding the monitoring).
+For these, asking is not doing. The request is recorded, and a *different* person holding the
+approving permission approves it (which performs the action) or rejects it before it expires.
 
 The rules, each enforced here and the first two also by the database:
   * nobody decides their own request (CHECK four_eyes);
@@ -50,6 +50,8 @@ from app.services.audit import AuditAction, RequestContext
 class ApprovalAction(StrEnum):
     GRANT_ACCOUNT_MANAGEMENT = "user.grant_account_management"
     RESET_ACCOUNT_MANAGER_MFA = "user.reset_account_manager_mfa"
+    PAUSE_INTEGRATION = "integration.pause"
+    DISCONNECT_INTEGRATION = "integration.disconnect"
 
 
 @dataclass(frozen=True)
@@ -73,6 +75,20 @@ POLICIES: Mapping[ApprovalAction, ApprovalPolicy] = MappingProxyType(
             "Remove two-factor authentication from an account that manages other accounts",
             Permission.USERS_MANAGE,
             Permission.USERS_MANAGE,
+        ),
+        # Switching off a live security tool blinds monitoring: the first thing an intruder with
+        # an engineer's account would do. A second engineer must agree.
+        ApprovalAction.PAUSE_INTEGRATION: ApprovalPolicy(
+            ApprovalAction.PAUSE_INTEGRATION,
+            "Pause a live security tool: Palisade Forged stops collecting from it",
+            Permission.INTEGRATIONS_MANAGE,
+            Permission.INTEGRATIONS_MANAGE,
+        ),
+        ApprovalAction.DISCONNECT_INTEGRATION: ApprovalPolicy(
+            ApprovalAction.DISCONNECT_INTEGRATION,
+            "Disconnect a live security tool for good and destroy its stored credential",
+            Permission.INTEGRATIONS_MANAGE,
+            Permission.INTEGRATIONS_MANAGE,
         ),
     }
 )
@@ -213,7 +229,9 @@ class ApprovalService:
         principal: Principal,
         action: ApprovalAction,
         *,
-        target: User,
+        target_type: str,
+        target_id: uuid.UUID,
+        target_label: str,
         payload: dict[str, Any],
         reason: str | None,
     ) -> ApprovalRequest:
@@ -223,7 +241,7 @@ class ApprovalService:
         existing = self.db.scalar(
             select(ApprovalRequest).where(
                 ApprovalRequest.action == action.value,
-                ApprovalRequest.target_id == target.id,
+                ApprovalRequest.target_id == target_id,
                 ApprovalRequest.status == ApprovalStatus.PENDING,
             )
         )
@@ -243,9 +261,9 @@ class ApprovalService:
             id=uuid.uuid4(),
             tenant_id=principal.user.tenant_id,
             action=action.value,
-            target_type="user",
-            target_id=target.id,
-            target_label=target.email,
+            target_type=target_type,
+            target_id=target_id,
+            target_label=target_label,
             payload=payload,
             reason=reason,
             status=ApprovalStatus.PENDING,

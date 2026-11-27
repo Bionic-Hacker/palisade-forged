@@ -50,6 +50,8 @@ REFRESH_FAILURES_PER_IP = RateRule(
     "refresh.ip", 300, "rate_limit_refresh_failures_per_ip", "failures"
 )
 API_REQUESTS_PER_USER = RateRule("api.user", 60, "rate_limit_api_requests_per_user", "requests")
+# Each probe makes an outbound connection: capped so the server cannot be turned into a scanner.
+PROBES_PER_USER = RateRule("probe.user", 300, "rate_limit_probes_per_user", "requests")
 
 RULES = (
     LOGIN_FAILURES_PER_IP,
@@ -57,6 +59,7 @@ RULES = (
     MFA_FAILURES_PER_IP,
     REFRESH_FAILURES_PER_IP,
     API_REQUESTS_PER_USER,
+    PROBES_PER_USER,
 )
 
 # Counters older than this are pruned; it must exceed the longest window.

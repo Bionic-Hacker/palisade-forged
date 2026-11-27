@@ -234,7 +234,9 @@ class UserService:
             request = approvals.request(
                 principal,
                 ApprovalAction.GRANT_ACCOUNT_MANAGEMENT,
-                target=user,
+                target_type="user",
+                target_id=user.id,
+                target_label=user.email,
                 payload={"role": Role(changes["role"]).value, "previous_role": user.role.value},
                 reason=body.reason,
             )
@@ -303,7 +305,9 @@ class UserService:
             request = approvals.request(
                 principal,
                 ApprovalAction.RESET_ACCOUNT_MANAGER_MFA,
-                target=user,
+                target_type="user",
+                target_id=user.id,
+                target_label=user.email,
                 payload={},
                 reason=reason,
             )

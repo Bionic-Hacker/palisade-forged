@@ -7,6 +7,7 @@ from fastapi import Request
 from app.core.config import Settings
 from app.security.mfa import MfaService
 from app.security.passwords import PasswordHasher
+from app.security.secrets import SecretBox
 from app.security.tokens import TokenService
 
 
@@ -29,3 +30,8 @@ def password_hasher(request: Request) -> PasswordHasher:
 def mfa_service(request: Request) -> MfaService:
     service: MfaService = request.app.state.mfa
     return service
+
+
+def secret_box(request: Request) -> SecretBox:
+    box: SecretBox = request.app.state.secret_box
+    return box

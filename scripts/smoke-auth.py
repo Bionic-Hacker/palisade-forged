@@ -232,7 +232,23 @@ def main() -> int:
     approver_client, approver_creds = finish_setup(
         f"approver-{run}@example.com", one_time, "lab approver"
     )
-    time.sleep(30 - time.time() % 30 + 1)  # next TOTP step (see above), shared by both
+    # Two security engineers, for the integration registry and its four-eyes rule (Slice 5).
+    engineers = []
+    for n in (1, 2):
+        status, made = lab_client.call(
+            "POST",
+            "/api/v1/users",
+            {
+                "email": f"engineer{n}-{run}@example.com",
+                "display_name": f"Smoke Engineer {n}",
+                "role": "SECURITY_ENGINEER",
+            },
+            lab_token,
+        )
+        engineers.append(
+            finish_setup(made["user"]["email"], made["temporary_password"], f"lab engineer {n}")
+        )
+    time.sleep(30 - time.time() % 30 + 1)  # next TOTP step (see above), shared by all
     analyst_token = mfa_sign_in(analyst_client, analyst_creds, "lab analyst")
     approver_token = mfa_sign_in(approver_client, approver_creds, "lab approver")
     status, analyst_me = analyst_client.call("GET", "/api/v1/auth/me", token=analyst_token)
@@ -326,6 +342,81 @@ def main() -> int:
         status == 200 and chain["intact"],
         str(chain),
     )
+    # Integration registry and provenance (Slice 5).
+    (eng1, eng1_creds), (eng2, eng2_creds) = engineers
+    eng1_token = mfa_sign_in(eng1, eng1_creds, "lab engineer 1")
+    eng2_token = mfa_sign_in(eng2, eng2_creds, "lab engineer 2")
+    status, catalog = eng1.call("GET", "/api/v1/integrations/connectors", token=eng1_token)
+    keys = {c["key"] for c in catalog.get("items", [])}
+    check(
+        "lab engineer: the catalog lists the open-source tools",
+        {"wazuh", "velociraptor", "fleet", "openvas", "suricata", "zeek", "nuclei"} <= keys,
+        str(sorted(keys)),
+    )
+    status, sim = eng1.call(
+        "POST",
+        "/api/v1/integrations",
+        {"connector": "wazuh", "name": f"Demo Wazuh {run}", "mode": "SIMULATED"},
+        eng1_token,
+    )
+    status, sim_check = eng1.call(
+        "POST", f"/api/v1/integrations/{sim.get('id')}/health-check", {}, eng1_token
+    )
+    check(
+        "lab engineer: a simulated tool's health check is labelled SIMULATED",
+        status == 200
+        and sim_check.get("provenance") == "SIMULATED"
+        and sim_check.get("source_integration_id") is None,
+        f"{status} {sim_check.get('provenance')}",
+    )
+    secret = f"smoke-credential-{run}"
+    status, live = eng1.call(
+        "POST",
+        "/api/v1/integrations",
+        {
+            "connector": "wazuh",
+            "name": f"Wazuh {run}",
+            "base_url": "https://169.254.169.254",
+            "credential": secret,
+        },
+        eng1_token,
+    )
+    check(
+        "lab engineer: a live tool is registered; its credential is never echoed back",
+        status == 201 and live.get("credential_set") is True and secret not in json.dumps(live),
+        str(status),
+    )
+    status, blocked = eng1.call(
+        "POST", f"/api/v1/integrations/{live.get('id')}/health-check", {}, eng1_token
+    )
+    check(
+        "lab engineer: a probe aimed at the cloud metadata address is refused",
+        blocked.get("outcome") == "DOWN" and blocked.get("detail", "").startswith("refused"),
+        str(blocked.get("detail")),
+    )
+    status, asked = eng1.call(
+        "POST", f"/api/v1/integrations/{live.get('id')}/disconnect", {}, eng1_token
+    )
+    check(
+        "lab engineer: disconnecting a live tool waits for a second engineer (202)",
+        status == 202 and asked.get("status") == "PENDING",
+        str(status),
+    )
+    status, _ = eng2.call("POST", f"/api/v1/approvals/{asked.get('id')}/approve", {}, eng2_token)
+    status, gone = eng1.call("GET", f"/api/v1/integrations/{live.get('id')}", token=eng1_token)
+    check(
+        "lab engineer 2: approves; the tool is disconnected and its credential destroyed",
+        gone.get("status") == "DISCONNECTED" and gone.get("credential_set") is False,
+        f"{gone.get('status')} {gone.get('credential_set')}",
+    )
+    status, _ = approver_client.call(
+        "POST",
+        "/api/v1/integrations",
+        {"connector": "wazuh", "name": "admin attempt", "mode": "SIMULATED"},
+        approver_token,
+    )
+    check("lab administrator: can't register tools (403)", status == 403, str(status))
+
     # Rate limiting (Slice 4): failed sign-ins to one account are throttled, and the real password
     # would not help. A random address, so reruns do not collide; successes never count.
     target = {"email": f"nobody-{run}@example.com", "password": "not the password, clearly"}

@@ -16,6 +16,7 @@ from app.models.tenant import LAB_TENANT_ID
 from app.models.user import Role, User
 from app.services.approvals import POLICIES, ApprovalAction
 from app.services.audit import AuditAction
+from app.services.integrations import IntegrationService
 from app.services.users import UserService
 from tests.conftest import make_settings
 from tests.helpers import audit_entries, bearer, create_tenant, create_user, get_user, session_token
@@ -328,14 +329,22 @@ def test_a_grant_cannot_ride_along_with_other_changes(db_client: TestClient, tea
     assert mixed.json()["error"]["code"] == "change_role_alone"
 
 
-def test_every_policy_has_an_executor() -> None:
-    executors = UserService(
+def test_every_policy_has_exactly_one_executor() -> None:
+    settings = make_settings()
+    users = UserService(
         db=None,  # type: ignore[arg-type]
-        settings=make_settings(),
+        settings=settings,
         hasher=None,  # type: ignore[arg-type]
         ctx=None,  # type: ignore[arg-type]
     ).approval_executors()
-    assert set(executors) == set(POLICIES) == set(ApprovalAction)
+    integrations = IntegrationService(
+        db=None,  # type: ignore[arg-type]
+        settings=settings,
+        ctx=None,  # type: ignore[arg-type]
+        box=None,  # type: ignore[arg-type]
+    ).approval_executors()
+    assert not set(users) & set(integrations)
+    assert set(users) | set(integrations) == set(POLICIES) == set(ApprovalAction)
 
 
 # --- The database holds the line too ---------------------------------------------------------

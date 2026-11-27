@@ -61,6 +61,16 @@ EXPECTED_ACCESS: dict[str, str] = {
     "POST /api/v1/approvals/{request_id}/approve": "signed-in",
     "POST /api/v1/approvals/{request_id}/reject": "signed-in",
     "POST /api/v1/approvals/{request_id}/cancel": "signed-in",
+    "GET /api/v1/integrations/connectors": "integrations:read",
+    "GET /api/v1/integrations": "integrations:read",
+    "POST /api/v1/integrations": "integrations:manage",
+    "GET /api/v1/integrations/{integration_id}": "integrations:read",
+    "PATCH /api/v1/integrations/{integration_id}": "integrations:manage",
+    "PUT /api/v1/integrations/{integration_id}/credential": "integrations:manage",
+    "POST /api/v1/integrations/{integration_id}/disconnect": "integrations:manage",
+    # A probe is an outbound connection: only the people who run the tooling may trigger one.
+    "POST /api/v1/integrations/{integration_id}/health-check": "integrations:manage",
+    "GET /api/v1/integrations/{integration_id}/health-checks": "integrations:read",
 }
 
 
@@ -203,7 +213,7 @@ def test_sweep_every_guarded_route_as_every_role(
 def test_sweep_covers_both_outcomes() -> None:
     """Positive control: across the six roles the sweep sees both allowed and refused calls on
     every guarded permission, so neither branch above can pass vacuously."""
-    for permission in {p for p in Permission if p.domain in {"users", "audit"}}:
+    for permission in {p for p in Permission if p.domain in {"users", "audit", "integrations"}}:
         holders = [r for r in Role if has_permission(r, permission)]
         assert holders, permission
         assert len(holders) < len(Role), permission
