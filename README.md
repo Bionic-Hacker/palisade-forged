@@ -14,7 +14,7 @@ its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 > **Status: Phase 1 complete (v0.1.0).** The evidence that every Phase 1 control works, the
 > commit history and the known gaps are in the [Phase 1 exit review](docs/phase-1-exit-review.md).
 >
-> **Slice 6 (the interface).** On the Slice 1 foundation: sign-in
+> **What it includes:** on the Slice 1 foundation, sign-in
 > with Argon2id and mandatory TOTP MFA, short-lived tokens with rotating refresh and reuse
 > detection, user administration, multi-tenancy enforced by PostgreSQL row-level security
 > ([ADR-0003](docs/adr/0003-tenancy-row-level-security.md)), and a per-tenant hash-chained audit
