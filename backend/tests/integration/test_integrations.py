@@ -199,6 +199,15 @@ def test_tls_verification_cannot_be_turned_off_when_deployed() -> None:
     assert caught.value.code == "tls_required"
 
 
+def test_deployed_environments_refuse_plain_http() -> None:
+    deployed = SimpleNamespace(is_deployed=True)
+    service = IntegrationService(db=None, settings=deployed, ctx=None, box=None)  # type: ignore[arg-type]
+    with pytest.raises(ApiError) as caught:
+        service._target("http://wazuh.lab", CONNECTORS["wazuh"])
+    assert caught.value.code == "invalid_address"
+    assert service._target("https://wazuh.lab", CONNECTORS["wazuh"]).scheme == "https"
+
+
 def test_names_are_unique_within_a_tenant_only(
     db_app: FastAPI, db_client: TestClient, eng: dict[str, str], migrator_engine: Engine, tool: str
 ) -> None:

@@ -190,6 +190,10 @@ def probe(
             cert_reqs=ssl.CERT_REQUIRED if verify_tls else ssl.CERT_NONE,
         )
     else:
+        # Plain http exists only for lab tools outside deployed environments: parse_target
+        # refuses http:// whenever allow_http is False, which IntegrationService sets for every
+        # deployed environment (pinned by test_deployed_environments_refuse_plain_http).
+        # nosemgrep: python.lang.security.audit.network.http-not-https-connection.http-not-https-connection  # noqa: E501
         pool = urllib3.HTTPConnectionPool(
             str(ip), target.port, timeout=timeout, retries=False, maxsize=1
         )
