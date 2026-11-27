@@ -40,6 +40,12 @@ class PasswordChangeRequest(StrictModel):
     new_password: str = Field(min_length=1, max_length=1024)
 
 
+class TenantSummary(BaseModel):
+    id: uuid.UUID
+    slug: str
+    name: str
+
+
 class UserProfile(BaseModel):
     id: uuid.UUID
     email: str
@@ -49,6 +55,8 @@ class UserProfile(BaseModel):
     pending_steps: list[PendingStep]
     # What the interface may offer. Display only: the server checks every request regardless.
     permissions: list[Permission]
+    # The caller's own tenant, for the interface's header. Never another tenant's.
+    tenant: TenantSummary | None
 
 
 class AuthenticatedResponse(BaseModel):

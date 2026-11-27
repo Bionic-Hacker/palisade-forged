@@ -11,7 +11,7 @@ the same interface, so the blueprint scales by configuration rather than rewrite
 It is the successor to [SentinelEdge](https://github.com/Bionic-Hacker/Sentinel-Edge), seeded from
 its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 
-> **Status: Phase 1, Slice 5 (provenance and the integration registry).** On the Slice 1 foundation: sign-in
+> **Status: Phase 1, Slice 6 (the interface).** On the Slice 1 foundation: sign-in
 > with Argon2id and mandatory TOTP MFA, short-lived tokens with rotating refresh and reuse
 > detection, user administration, multi-tenancy enforced by PostgreSQL row-level security
 > ([ADR-0003](docs/adr/0003-tenancy-row-level-security.md)), and a per-tenant hash-chained audit
@@ -23,8 +23,10 @@ its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 > ([ADR-0005](docs/adr/0005-rate-limits-and-four-eyes-approvals.md)). Provenance labels on
 > security data and a registry of the open-source tools, with write-only credentials, an
 > SSRF-safe health probe and four eyes for pausing or disconnecting a live tool
-> ([ADR-0006](docs/adr/0006-provenance-and-integration-registry.md)).
-> The interface (design system, sign-in and the application shell) arrives in the next slice.
+> ([ADR-0006](docs/adr/0006-provenance-and-integration-registry.md)). The interface: sign-in
+> with MFA and first-time setup, the compartmented shell filtered by role, and working Approvals,
+> Integrations, Audit Log and Administration pages, with the session kept in memory only
+> ([ADR-0007](docs/adr/0007-interface-session-and-shell.md)).
 
 ## Run it locally
 
@@ -45,11 +47,13 @@ make create-admin EMAIL=admin@acme.example TENANT=acme
 make verify-audit                                   # every tenant's audit hash chain
 ```
 
-`create-admin` prints a one-time password. At first sign-in the account must set its own password
-and enroll TOTP MFA (required for every role). The sign-in screen arrives in Slice 6; until then
-`make smoke` exercises the whole flow through the API.
+`create-admin` prints a one-time password. Open <http://localhost:8080> and sign in with it: the
+interface walks you through choosing your own password and enrolling an authenticator app (any
+TOTP app; MFA is required for every role), then shows your recovery codes once. `make smoke`
+exercises the same flow through the API.
 
-Open <http://localhost:8080>. The foundation page shows the API's liveness and readiness.
+Four-eyes approvals need a second person: create a second administrator with `make create-admin`
+(the audited break-glass path), and Security Engineers from **Administration** in the interface.
 
 | Service | Bound to | Notes |
 |---|---|---|

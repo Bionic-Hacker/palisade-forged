@@ -1,0 +1,150 @@
+// The sidebar, compartment by compartment (the approved prototype's information architecture).
+//
+// Each entry names the permission that makes it visible. Hiding is courtesy, not control: the
+// API refuses every request the role cannot make, whatever the interface shows. Entries whose
+// module has not been built say so plainly rather than showing sample data.
+
+export interface NavItem {
+  path: string;
+  label: string;
+  /** Visible to roles holding this permission; null means every signed-in account. */
+  permission: string | null;
+  /** Built in Phase 1, or planned for a later phase. */
+  ready: boolean;
+  summary: string;
+}
+
+export interface NavGroup {
+  number: string;
+  label: string;
+  items: NavItem[];
+}
+
+export const NAVIGATION: NavGroup[] = [
+  {
+    number: "01",
+    label: "Overview",
+    items: [
+      { path: "/", label: "Command Overview", permission: null, ready: true, summary: "Platform health and your access." },
+      {
+        path: "/report",
+        label: "Manager Report",
+        permission: "reports:read",
+        ready: false,
+        summary: "Weekly posture and SLA performance for leadership, built from live and imported data only.",
+      },
+    ],
+  },
+  {
+    number: "02",
+    label: "Exposure",
+    items: [
+      {
+        path: "/vulnerabilities",
+        label: "Vulnerabilities",
+        permission: "vulnerabilities:read",
+        ready: false,
+        summary: "Findings from OpenVAS, Nuclei, Wazuh and Nessus imports: prioritized, assigned and tracked to verified closure.",
+      },
+      {
+        path: "/assets",
+        label: "Assets",
+        permission: "assets:read",
+        ready: false,
+        summary: "One inventory reconciled from Fleet, Wazuh and MeshCentral, each asset with an owner.",
+      },
+      {
+        path: "/exceptions",
+        label: "Exceptions",
+        permission: "exceptions:read",
+        ready: false,
+        summary: "Risk exceptions with compensating controls and expiry, approved by a second person.",
+      },
+    ],
+  },
+  {
+    number: "03",
+    label: "Monitoring",
+    items: [
+      {
+        path: "/detections",
+        label: "Detections",
+        permission: "alerts:read",
+        ready: false,
+        summary: "Wazuh, Suricata and Zeek alerts, deduplicated and triaged.",
+      },
+      {
+        path: "/incidents",
+        label: "Incidents",
+        permission: "cases:read",
+        ready: false,
+        summary: "Investigation cases with evidence and a timeline.",
+      },
+    ],
+  },
+  {
+    number: "04",
+    label: "Response",
+    items: [
+      {
+        path: "/approvals",
+        label: "Approvals",
+        permission: null,
+        ready: true,
+        summary: "High-risk actions waiting for a second person.",
+      },
+      {
+        path: "/endpoints",
+        label: "Endpoints",
+        permission: "response:execute",
+        ready: false,
+        summary: "Velociraptor collection and containment, each action approved and audited.",
+      },
+    ],
+  },
+  {
+    number: "05",
+    label: "Assurance",
+    items: [
+      {
+        path: "/controls",
+        label: "Controls and Evidence",
+        permission: "audit:read",
+        ready: false,
+        summary: "Controls mapped to evidence the platform produces, ready for an auditor.",
+      },
+    ],
+  },
+  {
+    number: "06",
+    label: "Platform",
+    items: [
+      {
+        path: "/integrations",
+        label: "Integrations",
+        permission: "integrations:read",
+        ready: true,
+        summary: "Connected tools, their health and their credentials.",
+      },
+      { path: "/audit", label: "Audit Log", permission: "audit:read", ready: true, summary: "Every action, hash-chained." },
+      {
+        path: "/administration",
+        label: "Administration",
+        permission: "users:read",
+        ready: true,
+        summary: "Accounts, roles and MFA.",
+      },
+    ],
+  },
+];
+
+export function visibleNavigation(can: (permission: string) => boolean): NavGroup[] {
+  return NAVIGATION.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => item.permission === null || can(item.permission)),
+  })).filter((group) => group.items.length > 0);
+}
+
+export function findItem(path: string): NavItem | undefined {
+  return NAVIGATION.flatMap((g) => g.items).find((item) => item.path === path);
+}

@@ -222,6 +222,11 @@ def main() -> int:
         "users:manage" in admin_me.get("permissions", []),
         str(admin_me.get("permissions")),
     )
+    check(
+        "lab: the profile names its own tenant (for the interface's header)",
+        (admin_me.get("tenant") or {}).get("slug") == "lab",
+        str(admin_me.get("tenant")),
+    )
     analyst_client, analyst_creds = finish_setup(
         analyst_email, issued["temporary_password"], "lab analyst"
     )

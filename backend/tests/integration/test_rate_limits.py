@@ -191,12 +191,13 @@ def test_mfa_guessing_from_one_address_is_throttled(
 def test_refresh_failures_are_throttled_without_dropping_the_cookie(
     limited_app: FastAPI, client: TestClient
 ) -> None:
-    client.cookies.set("__Host-palisade_refresh", "not-a-real-token", domain="testserver")
+    # An attacker guessing refresh tokens presents one on every attempt.
+    guess = {"Cookie": "__Host-palisade_refresh=not-a-real-token"}
     for _ in range(5):
-        response = client.post("/api/v1/auth/refresh")
+        response = client.post("/api/v1/auth/refresh", headers=guess)
         assert response.status_code == 401
         assert "Max-Age=0" in response.headers["set-cookie"]
-    throttled = client.post("/api/v1/auth/refresh")
+    throttled = client.post("/api/v1/auth/refresh", headers=guess)
     assert throttled.status_code == 429
     assert "set-cookie" not in throttled.headers  # a throttled refresh is not a signed-out one
 
@@ -250,3 +251,9 @@ def test_buckets_differ_between_deployments() -> None:
     )
     assert one.bucket(RULES[0], "203.0.113.7") != two.bucket(RULES[0], "203.0.113.7")
     assert one.bucket(RULES[0], "203.0.113.7") == one.bucket(RULES[0], "203.0.113.7")
+
+
+def test_refreshing_without_a_cookie_never_counts(limited_app: FastAPI, client: TestClient) -> None:
+    """A signed-out browser loading the sign-in page tries a refresh with no cookie at all."""
+    statuses = {client.post("/api/v1/auth/refresh").status_code for _ in range(12)}
+    assert statuses == {401}

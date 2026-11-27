@@ -3,38 +3,86 @@
 //   - allows same-origin /api/* paths only: locally Vite or the web container proxies them to the
 //     API, and in AWS the edge routes them;
 //   - refuses redirects, so a response can never come from somewhere else;
-//   - validates every response body at runtime before the app sees it.
-// No credentials or tokens are stored in the browser (lint and Semgrep ban web storage).
+//   - sends the CSRF header on every state-changing request (the refresh cookie is SameSite=Strict
+//     and __Host- scoped; the header is the second lock);
+//   - validates every response body at runtime before the app sees it;
+//   - turns the API's error envelope into an ApiError the interface can show.
+// No credentials or tokens are stored in the browser: the access token lives in memory only (lint
+// and Semgrep ban web storage), and the refresh token is an HttpOnly cookie script cannot read.
 
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code: string = "error",
+    readonly retryAfter: number | null = null,
   ) {
     super(message);
   }
 }
 
 export type Validator<T> = (body: unknown) => body is T;
+export type Method = "GET" | "POST" | "PATCH" | "PUT";
 
-export async function apiGet<T>(path: string, validate: Validator<T>, signal?: AbortSignal): Promise<T> {
-  if (!/^\/api\/[A-Za-z0-9/_-]*$/.test(path)) {
-    throw new Error("API paths must be same-origin /api/* paths");
+const PATH = /^\/api\/[A-Za-z0-9/_-]*(\?[A-Za-z0-9_=&.%-]*)?$/;
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function errorFrom(status: number, body: unknown, path: string, retryAfter: string | null): ApiError {
+  const retry = retryAfter !== null && /^\d+$/.test(retryAfter) ? Number(retryAfter) : null;
+  const envelope = isObject(body) ? body["error"] : undefined;
+  if (isObject(envelope) && typeof envelope["message"] === "string") {
+    const code = typeof envelope["code"] === "string" ? envelope["code"] : "error";
+    return new ApiError(status, envelope["message"], code, retry);
   }
+  return new ApiError(status, `${path} answered ${status}`, "error", retry);
+}
+
+export interface RequestOptions<T> {
+  method?: Method;
+  body?: unknown;
+  token?: string | null;
+  validate: Validator<T>;
+  signal?: AbortSignal;
+}
+
+export async function apiRequest<T>(path: string, options: RequestOptions<T>): Promise<T> {
+  if (!PATH.test(path)) throw new Error("API paths must be same-origin /api/* paths");
+  const method = options.method ?? "GET";
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (method !== "GET") headers["X-Palisade-CSRF"] = "1";
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (options.token) headers["Authorization"] = `Bearer ${options.token}`;
+
   const response = await fetch(path, {
-    headers: { Accept: "application/json" },
+    method,
+    headers,
+    body: options.body === undefined ? null : JSON.stringify(options.body),
     credentials: "same-origin",
     redirect: "error",
-    signal: signal ?? null,
+    cache: "no-store",
+    signal: options.signal ?? null,
   });
-  if (!response.ok) throw new ApiError(response.status, `${path} answered ${response.status}`);
-  const body: unknown = await response.json();
-  if (!validate(body)) throw new ApiError(response.status, `${path} answered with an unexpected shape`);
+  const text = await response.text();
+  let body: unknown = undefined;
+  if (text) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      throw new ApiError(response.status, `${path} answered with something other than JSON`);
+    }
+  }
+  if (!response.ok) throw errorFrom(response.status, body, path, response.headers.get("Retry-After"));
+  if (!options.validate(body)) {
+    throw new ApiError(response.status, `${path} answered with an unexpected shape`);
+  }
   return body;
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
+export function apiGet<T>(path: string, validate: Validator<T>, signal?: AbortSignal): Promise<T> {
+  return apiRequest(path, { validate, ...(signal ? { signal } : {}) });
+}
 
 export type Health = { status: "ok"; version: string };
 export const isHealth: Validator<Health> = (body): body is Health =>
@@ -43,3 +91,6 @@ export const isHealth: Validator<Health> = (body): body is Health =>
 export type Readiness = { status: "ready" };
 export const isReadiness: Validator<Readiness> = (body): body is Readiness =>
   isObject(body) && body["status"] === "ready";
+
+/** For 204 No Content and other empty answers. */
+export const isNothing: Validator<undefined> = (body): body is undefined => body === undefined;

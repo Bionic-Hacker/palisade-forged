@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, Request, Response, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.core.authz import Principal, authenticated_setup, pending_steps, public_endpoint
 from app.core.config import Settings
@@ -20,7 +20,7 @@ from app.core.errors import ApiError
 from app.core.request_context import request_context
 from app.core.throttling import audit_refusal, client_ip, rate_limiter
 from app.db.session import get_db
-from app.models.tenant import PLATFORM_TENANT_ID
+from app.models.tenant import PLATFORM_TENANT_ID, Tenant
 from app.models.user import User
 from app.schemas.auth import (
     AuthenticatedResponse,
@@ -31,6 +31,7 @@ from app.schemas.auth import (
     MfaVerifyRequest,
     PasswordChangeRequest,
     RecoveryCodesResponse,
+    TenantSummary,
     UserProfile,
 )
 from app.security.mfa import MfaService
@@ -88,6 +89,8 @@ require_same_origin.csrf_protection = True  # type: ignore[attr-defined]
 
 
 def user_profile(user: User) -> UserProfile:
+    session = object_session(user)
+    tenant = session.get(Tenant, user.tenant_id) if session is not None else None
     return UserProfile(
         id=user.id,
         email=user.email,
@@ -96,6 +99,9 @@ def user_profile(user: User) -> UserProfile:
         mfa_enabled=user.mfa_enabled,
         pending_steps=sorted(pending_steps(user)),
         permissions=sorted(permissions_for(user.role)),
+        tenant=TenantSummary(id=user.tenant_id, slug=tenant.slug, name=tenant.name)
+        if tenant is not None
+        else None,
     )
 
 
@@ -225,7 +231,10 @@ def refresh(
             db,
             limiter,
             [(REFRESH_FAILURES_PER_IP, client_ip(request), None)],
-            lambda exc: exc.status_code == 401,
+            # Only a presented-and-rejected cookie counts. A signed-out browser has no cookie;
+            # the interface tries a refresh on every page load, and that must never throttle an
+            # office behind one address. Guessing tokens means sending one.
+            lambda exc: exc.status_code == 401 and REFRESH_COOKIE in request.cookies,
             lambda: service.refresh(request.cookies.get(REFRESH_COOKIE)),
         )
         return _authenticated(response, issued)
