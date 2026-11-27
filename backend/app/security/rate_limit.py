@@ -62,19 +62,21 @@ RULES = (
 # Counters older than this are pruned; it must exceed the longest window.
 _KEEP_SECONDS = 3600
 
-_WINDOW = "to_timestamp(floor(extract(epoch FROM now()) / :window) * :window)"
-_RETRY = "extract(epoch FROM (window_start + make_interval(secs => :window) - now()))"
-_RETRY_C = _RETRY.replace("window_start", "c.window_start")
-
+# Literal SQL only, every value a bound parameter. The window start is
+# floor(now / window) * window on the database clock; retry_after is the seconds left in it.
 _COUNT = text(
-    f"SELECT hits, {_RETRY} AS retry_after FROM palisade.rate_limit_counters "  # noqa: S608
-    f"WHERE bucket = :bucket AND window_start = {_WINDOW}"
+    "SELECT hits, "
+    "extract(epoch FROM (window_start + make_interval(secs => :window) - now())) AS retry_after "
+    "FROM palisade.rate_limit_counters "
+    "WHERE bucket = :bucket "
+    "AND window_start = to_timestamp(floor(extract(epoch FROM now()) / :window) * :window)"
 )
 _HIT = text(
-    "INSERT INTO palisade.rate_limit_counters AS c (bucket, window_start, hits) "  # noqa: S608
-    f"VALUES (:bucket, {_WINDOW}, 1) "
+    "INSERT INTO palisade.rate_limit_counters AS c (bucket, window_start, hits) "
+    "VALUES (:bucket, to_timestamp(floor(extract(epoch FROM now()) / :window) * :window), 1) "
     "ON CONFLICT (bucket, window_start) DO UPDATE SET hits = c.hits + 1 "
-    f"RETURNING c.hits, {_RETRY_C} AS retry_after"
+    "RETURNING c.hits, "
+    "extract(epoch FROM (c.window_start + make_interval(secs => :window) - now())) AS retry_after"
 )
 _PRUNE = text(
     "DELETE FROM palisade.rate_limit_counters "
