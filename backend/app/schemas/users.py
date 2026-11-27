@@ -50,3 +50,5 @@ class UserUpdate(StrictModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=100)
     role: Role | None = None
     is_active: bool | None = None
+    # Shown to the approver when the change needs one (granting account management).
+    reason: str | None = Field(default=None, max_length=500)

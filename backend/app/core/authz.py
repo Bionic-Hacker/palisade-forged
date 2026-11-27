@@ -28,12 +28,14 @@ from app.core.deps import token_service
 from app.core.errors import ApiError
 from app.core.request_context import request_context
 from app.core.routes import route_template
+from app.core.throttling import audit_refusal, rate_limiter
 from app.db.session import get_db
 from app.db.tenancy import bind_tenant
 from app.models.audit import AuditResult
 from app.models.session import AuthSession
 from app.models.user import ROLES_REQUIRING_MFA, User
 from app.security.permissions import Permission, has_permission, permissions_for
+from app.security.rate_limit import API_REQUESTS_PER_USER, rate_limited
 from app.security.tokens import InvalidTokenError, TokenService, TokenType
 from app.services import audit
 
@@ -112,7 +114,12 @@ def authenticated_setup(
     if not user.is_active or (user.mfa_enabled and not session.mfa_verified):
         raise unauthorized()
 
-    # Per-account rate limiting returns in Slice 4 (it runs here, after authentication).
+    # Per-user request limit (ADR-0005): a stolen token cannot be used to scrape at machine speed.
+    count = rate_limiter(request).consume(API_REQUESTS_PER_USER, str(user.id))
+    if count.exceeded:
+        if count.first_refusal(counts_failures=False):
+            audit_refusal(db, request_context(request), API_REQUESTS_PER_USER, count, actor=user)
+        raise rate_limited(count.retry_after)
     return Principal(user=user, session=session, pending=pending_steps(user))
 
 

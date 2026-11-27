@@ -225,8 +225,16 @@ def main() -> int:
     analyst_client, analyst_creds = finish_setup(
         analyst_email, issued["temporary_password"], "lab analyst"
     )
-    time.sleep(30 - time.time() % 30 + 1)  # next TOTP step (see above)
+    # A second lab administrator, for four-eyes approvals (Slice 4). The CLI is the break-glass
+    # path: through the API, granting administrator access itself needs a second approver.
+    out = cli(CLI, "create-admin", "--email", f"approver-{run}@example.com", "--tenant", "lab")
+    one_time = re.search(r"One-time password: (\S+)", out).group(1)  # type: ignore[union-attr]
+    approver_client, approver_creds = finish_setup(
+        f"approver-{run}@example.com", one_time, "lab approver"
+    )
+    time.sleep(30 - time.time() % 30 + 1)  # next TOTP step (see above), shared by both
     analyst_token = mfa_sign_in(analyst_client, analyst_creds, "lab analyst")
+    approver_token = mfa_sign_in(approver_client, approver_creds, "lab approver")
     status, analyst_me = analyst_client.call("GET", "/api/v1/auth/me", token=analyst_token)
     perms = analyst_me.get("permissions", [])
     check(
@@ -256,6 +264,53 @@ def main() -> int:
         str([e.get("resource_id") for e in denied]),
     )
 
+    # Four-eyes approvals (Slice 4): promoting the analyst waits for a second administrator.
+    analyst_id = issued["user"]["id"]
+    status, pending = lab_client.call(
+        "PATCH",
+        f"/api/v1/users/{analyst_id}",
+        {"role": "ADMINISTRATOR", "reason": "smoke test"},
+        lab_token,
+    )
+    check(
+        "lab: granting administrator access becomes a pending request (202)",
+        status == 202 and pending.get("status") == "PENDING",
+        f"{status} {pending.get('status')}",
+    )
+    request_id = pending.get("id", "missing")
+    status, _ = analyst_client.call("GET", f"/api/v1/approvals/{request_id}", token=analyst_token)
+    check("lab analyst: cannot see a request about themselves (404)", status == 404, str(status))
+    status, own = lab_client.call("POST", f"/api/v1/approvals/{request_id}/approve", {}, lab_token)
+    check(
+        "lab: the requester cannot approve their own request",
+        status == 409 and own.get("error", {}).get("code") == "self_approval",
+        str(status),
+    )
+    status, analyst_me = analyst_client.call("GET", "/api/v1/auth/me", token=analyst_token)
+    check(
+        "lab analyst: still an analyst while the request waits",
+        analyst_me.get("role") == "SECURITY_ANALYST",
+        str(analyst_me.get("role")),
+    )
+    status, approved = approver_client.call(
+        "POST", f"/api/v1/approvals/{request_id}/approve", {"note": "confirmed"}, approver_token
+    )
+    check(
+        "lab approver: a second administrator approves",
+        status == 200 and approved.get("status") == "APPROVED",
+        f"{status} {approved.get('status')}",
+    )
+    status, record = approver_client.call(
+        "GET", f"/api/v1/users/{analyst_id}", token=approver_token
+    )
+    check(
+        "lab: the approved change took effect (now an administrator)",
+        record.get("role") == "ADMINISTRATOR",
+        str(record.get("role")),
+    )
+    status, _ = analyst_client.call("GET", "/api/v1/auth/me", token=analyst_token)
+    check("lab analyst: the role change ended their old session (401)", status == 401, str(status))
+
     first = lab_client.refresh
     status, _ = lab_client.call("POST", "/api/v1/auth/refresh")
     second = lab_client.refresh
@@ -271,6 +326,22 @@ def main() -> int:
         status == 200 and chain["intact"],
         str(chain),
     )
+    # Rate limiting (Slice 4): failed sign-ins to one account are throttled, and the real password
+    # would not help. A random address, so reruns do not collide; successes never count.
+    target = {"email": f"nobody-{run}@example.com", "password": "not the password, clearly"}
+    statuses = [lab_client.call("POST", "/api/v1/auth/login", target)[0] for _ in range(10)]
+    status, limited = lab_client.call("POST", "/api/v1/auth/login", target)
+    check(
+        "failed sign-ins to one account are throttled (429 after 10)",
+        statuses == [401] * 10 and status == 429,
+        f"{statuses[-1]} then {status}",
+    )
+    check(
+        "...with a Retry-After hint",
+        "seconds" in limited.get("error", {}).get("message", ""),
+        str(limited.get("error")),
+    )
+
     out = cli(CLI, "verify-audit")
     broken = [line for line in out.splitlines() if "BROKEN" in line]
     check("every tenant's audit chain verifies (CLI)", not broken, "; ".join(broken))
