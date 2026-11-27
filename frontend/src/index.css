@@ -22,7 +22,11 @@
   --color-ink-muted: #8c95a4;
   --color-ink-faint: #7a8394;
   --color-brass: #c9ab72;
+  --color-brass-bright: #d7bc86;
   --color-brass-dim: #5e5136;
+  --color-hover: #11151c;
+  --color-row-hover: #0f1319;
+  --color-avatar: #1a202a;
 
   --color-sev-critical: #e5484d;
   --color-sev-high: #e8863a;
@@ -55,3 +59,66 @@ body {
     animation: none !important;
   }
 }
+
+/* Ledger tables: hairline rules, no fills, uppercase column labels. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    min-width: 0;
+  }
+  h1 {
+    margin: 6px 0 4px;
+    font-size: 30px;
+    font-weight: 400;
+    letter-spacing: -0.015em;
+    line-height: 1.15;
+    color: #f3f4f7;
+  }
+  h2 {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  th {
+    text-align: left;
+    font-weight: 500;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-ink-faint);
+    padding: 0 16px 10px 0;
+    border-bottom: 1px solid var(--color-rule-strong);
+    white-space: nowrap;
+  }
+  td {
+    padding: 13px 16px 13px 0;
+    border-bottom: 1px solid var(--color-rule);
+    vertical-align: top;
+  }
+  tr:last-child td {
+    border-bottom: 0;
+  }
+  a {
+    color: var(--color-brass);
+    text-decoration: none;
+  }
+  a:hover {
+    color: #e2c994;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+}
+

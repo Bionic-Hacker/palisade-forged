@@ -45,6 +45,12 @@ for h in Content-Security-Policy Strict-Transport-Security X-Content-Type-Option
 done
 check "nginx does not advertise its version" '! grep -qi "^server: nginx/" <<<"$spa"'
 
+# Slice 6: the interface is a single-page app, so a reload on any page (a bookmark to
+# /approvals, say) must get the app, with the same headers, not a 404.
+deep=$(curl -sS -i "$WEB/approvals" || true)
+check "deep link serves the app (reload on /approvals)" '[[ "$deep" == HTTP/1.1\ 200* ]] && grep -q "<div id=\"root\">" <<<"$deep"'
+check "deep link keeps the Content-Security-Policy" 'has_header "$deep" Content-Security-Policy'
+
 health="$(curl -s "$WEB/api/v1/health")"
 check "health through the edge" '[[ "$health" == *"\"status\":\"ok\""* ]]'
 ready="$(curl -s "$WEB/api/v1/ready")"

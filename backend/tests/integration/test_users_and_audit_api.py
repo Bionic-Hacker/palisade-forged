@@ -10,12 +10,14 @@ import uuid
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine
 
 from app.models.user import Role, User
 from app.services.audit import AuditAction
 from tests.helpers import (
     audit_entries,
     bearer,
+    create_tenant,
     create_user,
     get_user,
     login,
@@ -455,3 +457,19 @@ def test_a_role_change_takes_effect_on_the_next_request(
     assert changed.status_code == 200
     # The role change also ends Carol's sessions, so her old token is refused outright.
     assert db_client.get("/api/v1/audit-logs", headers=bearer(carol_token)).status_code == 401
+
+
+def test_profile_names_the_callers_own_tenant(
+    db_app: FastAPI, db_client: TestClient, migrator_engine: Engine
+) -> None:
+    _, lab = _member(db_app, "lab-user@example.com")
+    other = create_tenant(migrator_engine, "acme")
+    outsider = create_user(
+        db_app, "acme-user@example.com", tenant_id=other, mfa_enabled=True, mfa_secret=b"x"
+    )
+    lab_me = db_client.get("/api/v1/auth/me", headers=bearer(lab)).json()
+    acme_me = db_client.get(
+        "/api/v1/auth/me", headers=bearer(session_token(db_app, outsider))
+    ).json()
+    assert lab_me["tenant"]["slug"] == "lab"
+    assert (acme_me["tenant"]["id"], acme_me["tenant"]["slug"]) == (str(other), "acme")
