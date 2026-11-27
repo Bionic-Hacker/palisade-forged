@@ -55,6 +55,12 @@ EXPECTED_ACCESS: dict[str, str] = {
     "DELETE /api/v1/users/{user_id}": "users:manage",
     "GET /api/v1/audit-logs": "audit:read",
     "GET /api/v1/audit-logs/verify": "audit:verify",
+    # Visibility and the right to decide depend on the request's policy: checked in the service.
+    "GET /api/v1/approvals": "signed-in",
+    "GET /api/v1/approvals/{request_id}": "signed-in",
+    "POST /api/v1/approvals/{request_id}/approve": "signed-in",
+    "POST /api/v1/approvals/{request_id}/reject": "signed-in",
+    "POST /api/v1/approvals/{request_id}/cancel": "signed-in",
 }
 
 

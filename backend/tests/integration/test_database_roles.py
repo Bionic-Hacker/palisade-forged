@@ -27,10 +27,17 @@ EXPECTED_APP_PRIVILEGES: dict[str, set[str]] = {
     "refresh_tokens": {"SELECT", "INSERT", "UPDATE", "DELETE"},
     "mfa_recovery_codes": {"SELECT", "INSERT", "UPDATE", "DELETE"},  # regenerated as a set
     "audit_log": {"SELECT", "INSERT"},  # append-only
+    "rate_limit_counters": {"SELECT", "INSERT", "UPDATE", "DELETE"},  # counts and prunes
+    # Never DELETE: what was asked for, and who decided it, is evidence. UPDATE is column-level.
+    "approval_requests": {"SELECT", "INSERT"},
 }
 
 # Column-level grants beyond the table-level ones above: (table, column) -> privileges.
-EXPECTED_APP_COLUMN_PRIVILEGES: dict[tuple[str, str], set[str]] = {}
+EXPECTED_APP_COLUMN_PRIVILEGES: dict[tuple[str, str], set[str]] = {
+    # Deciding an approval request writes the decision and nothing else (ADR-0005).
+    ("approval_requests", column): {"UPDATE"}
+    for column in ("status", "decided_by_id", "decided_by_label", "decided_at", "decision_note")
+}
 
 
 @pytest.fixture

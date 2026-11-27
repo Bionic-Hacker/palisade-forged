@@ -8,6 +8,8 @@ SameSite=Strict, so browsers never send it cross-site in the first place.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
@@ -16,7 +18,9 @@ from app.core.config import Settings
 from app.core.deps import app_settings, mfa_service, password_hasher, token_service
 from app.core.errors import ApiError
 from app.core.request_context import request_context
+from app.core.throttling import audit_refusal, client_ip, rate_limiter
 from app.db.session import get_db
+from app.models.tenant import PLATFORM_TENANT_ID
 from app.models.user import User
 from app.schemas.auth import (
     AuthenticatedResponse,
@@ -32,8 +36,16 @@ from app.schemas.auth import (
 from app.security.mfa import MfaService
 from app.security.passwords import PasswordHasher
 from app.security.permissions import permissions_for
+from app.security.rate_limit import (
+    LOGIN_FAILURES_PER_ACCOUNT,
+    LOGIN_FAILURES_PER_IP,
+    MFA_FAILURES_PER_IP,
+    REFRESH_FAILURES_PER_IP,
+    RateLimiter,
+    RateRule,
+)
 from app.security.tokens import TokenService
-from app.services.auth import AuthService, IssuedSession
+from app.services.auth import AuthService, IssuedSession, normalize_email
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -110,6 +122,37 @@ def _clear_refresh_cookie(response: Response) -> None:
 
 SameOrigin = [Depends(public_endpoint), Depends(require_same_origin)]
 
+# (rule, subject, audit actor label)
+Limit = tuple[RateRule, str, str | None]
+
+
+def _limited[T](
+    request: Request,
+    db: Session,
+    limiter: RateLimiter,
+    limits: list[Limit],
+    is_failure: Callable[[ApiError], bool],
+    attempt: Callable[[], T],
+) -> T:
+    """Run a public credential check under failure-counting rate limits (ADR-0005).
+
+    Refused before the attempt when any limit is used up, so a throttled attacker costs no Argon2
+    or TOTP work. A failed attempt counts against every limit; a success counts against none.
+    These flows precede knowing a tenant, so refusals are audited in the platform tenant.
+    """
+    for rule, subject, _ in limits:
+        limiter.check(rule, subject)
+    try:
+        return attempt()
+    except ApiError as exc:
+        if is_failure(exc):
+            ctx = request_context(request)
+            for rule, subject, actor in limits:
+                count = limiter.record_failure(rule, subject)
+                if count.first_refusal(counts_failures=True):
+                    audit_refusal(db, ctx, rule, count, actor=actor, tenant_id=PLATFORM_TENANT_ID)
+        raise
+
 
 @router.post(
     "/login",
@@ -118,11 +161,25 @@ SameOrigin = [Depends(public_endpoint), Depends(require_same_origin)]
 )
 def login(
     body: LoginRequest,
+    request: Request,
     response: Response,
     service: AuthService = Depends(get_auth_service),  # noqa: B008
     settings: Settings = Depends(app_settings),  # noqa: B008
+    limiter: RateLimiter = Depends(rate_limiter),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
 ) -> AuthenticatedResponse | MfaRequiredResponse:
-    outcome = service.login(body.email, body.password)
+    email = normalize_email(body.email)
+    outcome = _limited(
+        request,
+        db,
+        limiter,
+        [
+            (LOGIN_FAILURES_PER_IP, client_ip(request), None),
+            (LOGIN_FAILURES_PER_ACCOUNT, email, email),
+        ],
+        lambda exc: exc.code == "invalid_credentials",
+        lambda: service.login(body.email, body.password),
+    )
     if outcome.mfa_challenge is not None:
         return MfaRequiredResponse(
             challenge_token=outcome.mfa_challenge, expires_in=settings.mfa_challenge_ttl_seconds
@@ -135,10 +192,23 @@ def login(
 @router.post("/mfa/verify", response_model=AuthenticatedResponse, dependencies=SameOrigin)
 def verify_mfa(
     body: MfaVerifyRequest,
+    request: Request,
     response: Response,
     service: AuthService = Depends(get_auth_service),  # noqa: B008
+    limiter: RateLimiter = Depends(rate_limiter),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
 ) -> AuthenticatedResponse:
-    return _authenticated(response, service.verify_mfa(body.challenge_token, body.code))
+    # Per-account guessing is already capped by the lockout (MFA failures count towards it);
+    # this caps one address working through many challenges.
+    issued = _limited(
+        request,
+        db,
+        limiter,
+        [(MFA_FAILURES_PER_IP, client_ip(request), None)],
+        lambda exc: exc.code == "invalid_mfa",
+        lambda: service.verify_mfa(body.challenge_token, body.code),
+    )
+    return _authenticated(response, issued)
 
 
 @router.post("/refresh", response_model=AuthenticatedResponse, dependencies=SameOrigin)
@@ -146,10 +216,22 @@ def refresh(
     request: Request,
     response: Response,
     service: AuthService = Depends(get_auth_service),  # noqa: B008
+    limiter: RateLimiter = Depends(rate_limiter),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
 ) -> AuthenticatedResponse:
     try:
-        return _authenticated(response, service.refresh(request.cookies.get(REFRESH_COOKIE)))
+        issued = _limited(
+            request,
+            db,
+            limiter,
+            [(REFRESH_FAILURES_PER_IP, client_ip(request), None)],
+            lambda exc: exc.status_code == 401,
+            lambda: service.refresh(request.cookies.get(REFRESH_COOKIE)),
+        )
+        return _authenticated(response, issued)
     except ApiError as exc:
+        if exc.status_code != 401:
+            raise  # throttled (429): the cookie may still be good, so keep it
         # A dead refresh cookie should not linger in the browser.
         exc.headers["Set-Cookie"] = (
             f"{REFRESH_COOKIE}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=strict"

@@ -101,6 +101,20 @@ class Settings(BaseSettings):
     temporary_password_ttl_seconds: int = Field(default=72 * 3600, ge=3600, le=7 * 24 * 3600)
     max_failed_logins: int = Field(default=5, ge=3, le=20)
     lockout_seconds: int = Field(default=900, ge=60, le=86400)
+
+    # Rate limits (ADR-0005). Sign-in limits count FAILURES per 5-minute window, so an office
+    # behind one NAT address is never throttled for signing in successfully; they complement the
+    # per-account lockout above by stopping one address from spraying many accounts. They cannot
+    # be switched off: the lower bounds keep every limit finite.
+    rate_limit_login_failures_per_ip: int = Field(default=50, ge=5, le=10_000)
+    rate_limit_login_failures_per_account: int = Field(default=10, ge=3, le=1_000)
+    rate_limit_mfa_failures_per_ip: int = Field(default=30, ge=5, le=10_000)
+    rate_limit_refresh_failures_per_ip: int = Field(default=30, ge=5, le=10_000)
+    # Authenticated requests per user per minute: a stolen token cannot scrape at machine speed.
+    rate_limit_api_requests_per_user: int = Field(default=600, ge=10, le=100_000)
+
+    # Four-eyes approvals: how long a request stays open before it expires unapproved.
+    approval_ttl_seconds: int = Field(default=24 * 3600, ge=900, le=7 * 24 * 3600)
     # Argon2id cost. Defaults follow RFC 9106's second recommended profile (64 MiB, t=3, p=4).
     password_hash_memory_kib: int = Field(default=65536, ge=1024)
     password_hash_time_cost: int = Field(default=3, ge=1)

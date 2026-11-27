@@ -54,6 +54,13 @@ class AuditAction(StrEnum):
     AUDIT_VERIFIED = "audit.verified"
     ACCESS_DENIED = "authz.denied"
     TENANT_CREATED = "tenancy.tenant_created"
+    RATE_LIMITED = "security.rate_limited"
+    APPROVAL_REQUESTED = "approval.requested"
+    APPROVAL_APPROVED = "approval.approved"
+    APPROVAL_REJECTED = "approval.rejected"
+    APPROVAL_CANCELLED = "approval.cancelled"
+    APPROVAL_EXPIRED = "approval.expired"
+    APPROVAL_FAILED = "approval.failed"
 
 
 @dataclass(frozen=True)

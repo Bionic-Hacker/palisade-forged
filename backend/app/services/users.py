@@ -25,13 +25,16 @@ from app.core.authz import Principal
 from app.core.clock import utcnow
 from app.core.config import Settings
 from app.core.errors import ApiError
+from app.models.approval import ApprovalRequest
 from app.models.audit import AuditResult
 from app.models.session import AuthSession, MfaRecoveryCode, RefreshToken
 from app.models.user import Role, User
+from app.schemas.approvals import ApprovalOut
 from app.schemas.users import TemporaryPasswordIssued, UserCreate, UserOut, UserUpdate
 from app.security.passwords import PasswordHasher, generate_temporary_password
 from app.security.permissions import Permission, roles_with
 from app.services import audit
+from app.services.approvals import ApprovalAction, ApprovalService, Executor
 from app.services.audit import AuditAction, RequestContext
 
 # Roles that can manage accounts; at least one active holder must always remain.
@@ -149,6 +152,13 @@ class UserService:
         ).first()
         if taken is not None:
             raise ApiError(409, "email_in_use", "A user with this email already exists.")
+        if body.role in _ACCOUNT_MANAGERS:
+            raise ApiError(
+                409,
+                "approval_required",
+                "Create the account with another role, then request the role change: "
+                "granting account management needs a second approver.",
+            )
         user = User(
             tenant_id=principal.user.tenant_id,
             email=email,
@@ -194,21 +204,59 @@ class UserService:
             user=to_out(user), temporary_password=password, expires_at=expires_at
         )
 
-    def update_user(self, principal: Principal, user_id: uuid.UUID, body: UserUpdate) -> UserOut:
+    def _approvals(self) -> ApprovalService:
+        return ApprovalService(db=self.db, settings=self.settings, ctx=self.ctx)
+
+    def update_user(
+        self, principal: Principal, user_id: uuid.UUID, body: UserUpdate
+    ) -> UserOut | ApprovalOut:
         user = self.db.get(User, user_id, with_for_update=True)
         if user is None:
             raise not_found()
-        changes = body.model_dump(exclude_none=True)
+        changes = body.model_dump(exclude_none=True, exclude={"reason"})
         if not changes:
             return to_out(user)
 
-        is_self = user.id == principal.user.id
+        granting = (
+            "role" in changes
+            and Role(changes["role"]) in _ACCOUNT_MANAGERS
+            and user.role not in _ACCOUNT_MANAGERS
+        )
+        if granting:
+            # Four eyes (ADR-0005): the grant becomes a request a second administrator decides.
+            if set(changes) != {"role"}:
+                raise ApiError(
+                    422,
+                    "change_role_alone",
+                    "Change the role on its own: granting account management needs approval.",
+                )
+            approvals = self._approvals()
+            request = approvals.request(
+                principal,
+                ApprovalAction.GRANT_ACCOUNT_MANAGEMENT,
+                target=user,
+                payload={"role": Role(changes["role"]).value, "previous_role": user.role.value},
+                reason=body.reason,
+            )
+            return approvals.to_out(principal, request)
+        return self._apply_update(principal.user, user, changes)
+
+    def _apply_update(
+        self,
+        actor: User,
+        user: User,
+        changes: dict[str, object],
+        approval: ApprovalRequest | None = None,
+    ) -> UserOut:
+        """Apply checked changes. Under an approval the caller commits: the change, its audit
+        record and the closed request then commit together or not at all."""
+        is_self = user.id == actor.id
         demoting = "role" in changes and changes["role"] != user.role
         deactivating = changes.get("is_active") is False and user.is_active
         if is_self and (demoting or deactivating):
             raise ApiError(409, "self_lockout", "You can't remove your own administrator access.")
         losing_manage = deactivating or (
-            demoting and Role(changes["role"]) not in _ACCOUNT_MANAGERS
+            demoting and Role(str(changes["role"])) not in _ACCOUNT_MANAGERS
         )
         if (
             user.role in _ACCOUNT_MANAGERS
@@ -222,32 +270,91 @@ class UserService:
             setattr(user, key, value)
         if demoting or deactivating:
             self._revoke_sessions(user, "role_changed" if demoting else "deactivated")
+        extra: dict[str, object] = {}
+        if approval is not None:
+            extra = {"approval_id": str(approval.id), "requested_by": approval.requested_by_label}
         self._audit(
             AuditAction.USER_UPDATED,
-            principal.user,
+            actor,
             user,
             before={k: str(v) for k, v in before.items()},
             after={k: str(v) for k, v in changes.items()},
+            **extra,
         )
-        self.db.commit()
+        if approval is None:
+            self.db.commit()
         return to_out(user)
 
-    def reset_mfa(self, principal: Principal, user_id: uuid.UUID) -> UserOut:
-        """For a user who lost their authenticator and recovery codes. They must re-enroll."""
+    def reset_mfa(
+        self, principal: Principal, user_id: uuid.UUID, reason: str | None = None
+    ) -> UserOut | ApprovalOut:
+        """For a user who lost their authenticator and recovery codes. They must re-enroll.
+
+        For an account manager this is the classic takeover path (talk the help desk into
+        removing MFA, then reset the password), so it needs a second approver (ADR-0005).
+        """
         if user_id == principal.user.id:
             raise ApiError(409, "self_mfa_reset", "Use one of your recovery codes instead.")
         user = self.db.get(User, user_id, with_for_update=True)
         if user is None:
             raise not_found()
+        if user.role in _ACCOUNT_MANAGERS:
+            approvals = self._approvals()
+            request = approvals.request(
+                principal,
+                ApprovalAction.RESET_ACCOUNT_MANAGER_MFA,
+                target=user,
+                payload={},
+                reason=reason,
+            )
+            return approvals.to_out(principal, request)
+        return self._apply_mfa_reset(principal.user, user)
+
+    def _apply_mfa_reset(
+        self, actor: User, user: User, approval: ApprovalRequest | None = None
+    ) -> UserOut:
         user.mfa_enabled = False
         user.mfa_secret = None
         user.mfa_pending_secret = None
         user.mfa_last_used_step = None
         self.db.execute(delete(MfaRecoveryCode).where(MfaRecoveryCode.user_id == user.id))
         self._revoke_sessions(user, "mfa_reset")
-        self._audit(AuditAction.USER_MFA_RESET, principal.user, user)
-        self.db.commit()
+        extra: dict[str, object] = {}
+        if approval is not None:
+            extra = {"approval_id": str(approval.id), "requested_by": approval.requested_by_label}
+        self._audit(AuditAction.USER_MFA_RESET, actor, user, **extra)
+        if approval is None:  # under an approval the caller commits (see _apply_update)
+            self.db.commit()
         return to_out(user)
+
+    # --- approved actions (ApprovalService runs these once a second person approves) -------
+
+    def approval_executors(self) -> dict[ApprovalAction, Executor]:
+        return {
+            ApprovalAction.GRANT_ACCOUNT_MANAGEMENT: self._execute_grant,
+            ApprovalAction.RESET_ACCOUNT_MANAGER_MFA: self._execute_mfa_reset,
+        }
+
+    def _approved_target(self, request: ApprovalRequest) -> User:
+        user = self.db.get(User, request.target_id, with_for_update=True)
+        if user is None:
+            raise ApiError(409, "target_missing", "The account no longer exists.")
+        return user
+
+    def _execute_grant(self, request: ApprovalRequest, approver: User) -> None:
+        user = self._approved_target(request)
+        role = Role(request.payload["role"])
+        if role not in _ACCOUNT_MANAGERS:  # pragma: no cover - only such payloads are created
+            raise ApiError(409, "invalid_request", "The requested role does not need approval.")
+        if user.role.value != request.payload.get("previous_role"):
+            raise ApiError(409, "target_changed", "The account's role changed after the request.")
+        if not user.is_active:
+            raise ApiError(409, "target_inactive", "The account has been deactivated.")
+        self._apply_update(approver, user, {"role": role}, approval=request)
+
+    def _execute_mfa_reset(self, request: ApprovalRequest, approver: User) -> None:
+        user = self._approved_target(request)
+        self._apply_mfa_reset(approver, user, approval=request)
 
     def delete_user(self, principal: Principal, user_id: uuid.UUID) -> None:
         """Permanently remove an account and every credential tied to it.

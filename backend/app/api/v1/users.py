@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.authz import Principal, require_permission, signed_in
@@ -13,6 +13,7 @@ from app.core.config import Settings
 from app.core.deps import app_settings, password_hasher
 from app.core.request_context import request_context
 from app.db.session import get_db
+from app.schemas.approvals import ApprovalOut, ApprovalReason
 from app.schemas.users import (
     TemporaryPasswordIssued,
     UserCreate,
@@ -64,23 +65,36 @@ def get_user(
     return service.get_user(principal, user_id)
 
 
-@router.patch("/{user_id}", response_model=UserOut)
+def _accepted_if_pending(result: UserOut | ApprovalOut, response: Response) -> None:
+    """A change that needs a second approver is not done yet: 202 Accepted, with the request."""
+    if isinstance(result, ApprovalOut):
+        response.status_code = status.HTTP_202_ACCEPTED
+
+
+@router.patch("/{user_id}", response_model=UserOut | ApprovalOut)
 def update_user(
     user_id: uuid.UUID,
     body: UserUpdate,
+    response: Response,
     principal: Principal = Depends(can_manage),  # noqa: B008
     service: UserService = Depends(get_user_service),  # noqa: B008
-) -> UserOut:
-    return service.update_user(principal, user_id, body)
+) -> UserOut | ApprovalOut:
+    result = service.update_user(principal, user_id, body)
+    _accepted_if_pending(result, response)
+    return result
 
 
-@router.post("/{user_id}/mfa/reset", response_model=UserOut)
+@router.post("/{user_id}/mfa/reset", response_model=UserOut | ApprovalOut)
 def reset_user_mfa(
     user_id: uuid.UUID,
+    response: Response,
+    body: ApprovalReason | None = None,
     principal: Principal = Depends(can_manage),  # noqa: B008
     service: UserService = Depends(get_user_service),  # noqa: B008
-) -> UserOut:
-    return service.reset_mfa(principal, user_id)
+) -> UserOut | ApprovalOut:
+    result = service.reset_mfa(principal, user_id, body.reason if body else None)
+    _accepted_if_pending(result, response)
+    return result
 
 
 @router.post("/{user_id}/password/reset", response_model=TemporaryPasswordIssued)

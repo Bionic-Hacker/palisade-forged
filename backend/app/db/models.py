@@ -4,6 +4,13 @@ Alembic's environment and the test fixtures import it. Each slice adds its model
 """
 
 from app.db.base import Base
-from app.models import audit, session, tenant, user  # noqa: F401  (registers the tables)
+from app.models import (  # noqa: F401  (registers the tables)
+    approval,
+    audit,
+    rate_limit,
+    session,
+    tenant,
+    user,
+)
 
 __all__ = ["Base"]
