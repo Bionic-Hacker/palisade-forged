@@ -183,7 +183,9 @@ class SafeSession:
         if self.tls.pin_sha256 is not None:
             # The pin replaces the CA check: only that exact certificate is accepted, whoever
             # issued it. urllib3 compares the digest in constant time after the handshake and
-            # before a single byte of the request is sent.
+            # before a single byte of the request is sent (tests/unit/test_safe_http.py proves a
+            # different certificate is refused with nothing sent).
+            # nosemgrep: python.lang.security.audit.network.disabled-cert-validation.disabled-cert-validation
             return urllib3.HTTPSConnectionPool(
                 str(self.ip),
                 t.port,

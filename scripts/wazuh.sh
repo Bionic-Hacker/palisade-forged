@@ -136,7 +136,15 @@ import json, sys
 items = json.load(sys.stdin)["data"]["affected_items"]
 print(next((u["id"] for u in items if u["username"] == sys.argv[1]), ""))' "$1"
 }
-first_id() { python3 -c 'import json, sys; print(json.load(sys.stdin)["data"]["affected_items"][0]["id"])'; }
+first_id() {
+  python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+items = body.get("data", {}).get("affected_items") or []
+if not items:
+    sys.exit(f"Wazuh refused: {json.dumps(body)[:400]}")
+print(items[0]["id"])'
+}
 role_id() {
   python3 -c '
 import json, sys
@@ -162,27 +170,43 @@ wait_for_api() {
 }
 
 ensure_palisade_user() {
-  if token_for "$PALISADE_USER" "$PALISADE_WAZUH_PASSWORD" >/dev/null; then
-    return 0
-  fi
+  # The API answers sign-ins before the rest of it is ready (it returns 5xx while the manager
+  # finishes starting), so the whole step is retried until it succeeds.
+  for attempt in $(seq 40); do
+    if token_for "$PALISADE_USER" "$PALISADE_WAZUH_PASSWORD" >/dev/null; then
+      return 0
+    fi
+    if create_palisade_user 2>"$STATE/last-error"; then
+      token_for "$PALISADE_USER" "$PALISADE_WAZUH_PASSWORD" >/dev/null && return 0
+    fi
+    ((attempt % 4 == 0)) && say "  still waiting for the Wazuh API to accept changes..."
+    sleep 15
+  done
+  cat "$STATE/last-error" >&2
+  fail "could not create the read-only $PALISADE_USER API user"
+}
+
+create_palisade_user() {
+  set -o pipefail
   local admin uid role
-  admin=$(token_for wazuh-wui "$WAZUH_API_PASSWORD")
-  uid=$(api -H "Authorization: Bearer $admin" "$API/security/users?search=$PALISADE_USER" |
+  admin=$(token_for wazuh-wui "$WAZUH_API_PASSWORD") || return 1
+  uid=$(api --fail-with-body -H "Authorization: Bearer $admin" "$API/security/users?search=$PALISADE_USER" |
     user_id "$PALISADE_USER")
   if [[ -z "$uid" ]]; then
     uid=$(as_json username "$PALISADE_USER" password "$PALISADE_WAZUH_PASSWORD" |
-      api -H "Authorization: Bearer $admin" -H "Content-Type: application/json" \
-        -X POST "$API/security/users" --data-binary @- | first_id)
+      api --fail-with-body -H "Authorization: Bearer $admin" -H "Content-Type: application/json" \
+        -X POST "$API/security/users" --data-binary @- | first_id) || return 1
   else
     # The user exists from an earlier run with another password: set the one in the state file.
     as_json password "$PALISADE_WAZUH_PASSWORD" |
-      api -H "Authorization: Bearer $admin" -H "Content-Type: application/json" \
-        -X PUT "$API/security/users/$uid" --data-binary @- >/dev/null
+      api --fail-with-body -H "Authorization: Bearer $admin" -H "Content-Type: application/json" \
+        -X PUT "$API/security/users/$uid" --data-binary @- >/dev/null || return 1
   fi
-  role=$(api -H "Authorization: Bearer $admin" "$API/security/roles?search=readonly" | role_id readonly)
-  api -H "Authorization: Bearer $admin" -X POST "$API/security/users/$uid/roles?role_ids=$role" >/dev/null
-  token_for "$PALISADE_USER" "$PALISADE_WAZUH_PASSWORD" >/dev/null ||
-    fail "created the $PALISADE_USER API user, but it cannot sign in"
+  role=$(api --fail-with-body -H "Authorization: Bearer $admin" "$API/security/roles?search=readonly" |
+    role_id readonly) || return 1
+  [[ -n "$uid" && -n "$role" ]] || return 1
+  api --fail-with-body -H "Authorization: Bearer $admin" \
+    -X POST "$API/security/users/$uid/roles?role_ids=$role" >/dev/null
 }
 
 login() {
