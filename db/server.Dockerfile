@@ -16,6 +16,7 @@ FROM postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077
 RUN apk upgrade --no-cache \
  && apk add --no-cache su-exec \
  && rm /usr/local/bin/gosu \
+ && mkdir -p /usr/local/sbin \
  && printf '#!/bin/sh\nexec su-exec "$@"\n' >/usr/local/sbin/gosu \
  && chmod 0755 /usr/local/sbin/gosu \
  && gosu postgres true
