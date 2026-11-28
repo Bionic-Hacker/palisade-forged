@@ -4,6 +4,7 @@ import { MfaChallenge, Setup, SignIn } from "../auth/AuthScreens";
 import { SessionProvider, useSession } from "../auth/session";
 import { Administration } from "../pages/Administration";
 import { Approvals } from "../pages/Approvals";
+import { Assets } from "../pages/Assets";
 import { AuditLog } from "../pages/AuditLog";
 import { Integrations } from "../pages/Integrations";
 import { Overview } from "../pages/Overview";
@@ -16,6 +17,7 @@ import type { Profile } from "../lib/api/schemas";
 const BUILT: Record<string, (profile: Profile) => ReactElement> = {
   "/": (profile) => <Overview profile={profile} />,
   "/approvals": () => <Approvals />,
+  "/assets": () => <Assets />,
   "/integrations": () => <Integrations />,
   "/audit": () => <AuditLog />,
   "/administration": () => <Administration />,

@@ -178,10 +178,25 @@ export interface Connector {
   produces: string[];
   summary: string;
   default_port: number | null;
+  /** Signs in for its health check, not just a reachability probe. */
+  authenticated_health: boolean;
+  /** Pulls its hosts into Assets on "Sync assets". */
+  syncs_assets: boolean;
 }
 const isConnector = (b: unknown): b is Connector =>
   obj(b) &&
-  has(b, { key: str, name: str, category: str, open_source: bool, ingestion: str, health_check: str, credential: str, summary: str }) &&
+  has(b, {
+    key: str,
+    name: str,
+    category: str,
+    open_source: bool,
+    ingestion: str,
+    health_check: str,
+    credential: str,
+    summary: str,
+    authenticated_health: bool,
+    syncs_assets: bool,
+  }) &&
   strings(b["produces"]);
 export const isConnectorList = listOf(isConnector);
 
@@ -195,11 +210,18 @@ export interface Integration {
   data_provenance: Provenance;
   status: "ACTIVE" | "PAUSED" | "DISCONNECTED";
   verify_tls: boolean;
+  /** SHA-256 of the one certificate the server may present, as openssl prints it. */
+  tls_pin: string | null;
+  tls_pinned_at: string | null;
+  /** Whether a stored login may be sent: CA-verified or pinned. */
+  tls_trusted: boolean;
   credential_set: boolean;
   credential_fingerprint: string | null;
   health: Health;
   health_detail: string | null;
   last_checked_at: string | null;
+  last_synced_at: string | null;
+  sync_detail: string | null;
   created_by: string;
 }
 const isIntegration = (b: unknown): b is Integration =>
@@ -214,11 +236,16 @@ const isIntegration = (b: unknown): b is Integration =>
     data_provenance: str,
     status: str,
     verify_tls: bool,
+    tls_pin: strOrNull,
+    tls_pinned_at: strOrNull,
+    tls_trusted: bool,
     credential_set: bool,
     credential_fingerprint: strOrNull,
     health: str,
     health_detail: strOrNull,
     last_checked_at: strOrNull,
+    last_synced_at: strOrNull,
+    sync_detail: strOrNull,
     created_by: str,
   });
 export const isIntegrationRecord: Validator<Integration> = (b): b is Integration => isIntegration(b);
@@ -236,9 +263,107 @@ export interface HealthCheck {
 export const isHealthCheck: Validator<HealthCheck> = (b): b is HealthCheck =>
   obj(b) && has(b, { id: str, outcome: str, detail: str, checked_at: str, provenance: str });
 
+/** The certificate a server presents now, read without trusting it, so a person can pin it. */
+export interface Certificate {
+  sha256: string;
+  subject: string;
+  issuer: string;
+  self_signed: boolean;
+  not_before: string;
+  not_after: string;
+  dns_names: string[];
+  key: string;
+  matches_pin: boolean | null;
+}
+export const isCertificate: Validator<Certificate> = (b): b is Certificate =>
+  obj(b) &&
+  has(b, { sha256: str, subject: str, issuer: str, self_signed: bool, not_before: str, not_after: str, key: str }) &&
+  strings(b["dns_names"]) &&
+  (b["matches_pin"] === null || bool(b["matches_pin"]));
+
+export interface SyncResult {
+  provenance: Provenance;
+  total: number;
+  created: number;
+  updated: number;
+  unchanged: number;
+  removed: number;
+  restored: number;
+  synced_at: string;
+  detail: string;
+}
+export const isSyncResult: Validator<SyncResult> = (b): b is SyncResult =>
+  obj(b) &&
+  has(b, { provenance: str, total: num, created: num, updated: num, unchanged: num, removed: num, restored: num, synced_at: str, detail: str });
+
 /** Pausing or disconnecting a live tool answers 202 with an approval request instead. */
 export const isIntegrationOrApproval: Validator<Integration | Approval> = (b): b is Integration | Approval =>
   isIntegration(b) || isApproval(b);
+
+// --- Assets ----------------------------------------------------------------------------------
+
+export interface Asset {
+  id: string;
+  hostname: string;
+  ip_address: string | null;
+  os_name: string | null;
+  os_version: string | null;
+  os_platform: string | null;
+  agent_status: string;
+  agent_version: string | null;
+  groups: string[];
+  registered_at: string | null;
+  last_seen_at: string | null;
+  first_synced_at: string;
+  last_synced_at: string;
+  removed_at: string | null;
+  provenance: Provenance;
+  integration_id: string;
+  integration_name: string;
+  connector: string;
+  source_ref: string;
+  observed_at: string;
+}
+const isAsset = (b: unknown): b is Asset =>
+  obj(b) &&
+  has(b, {
+    id: str,
+    hostname: str,
+    ip_address: strOrNull,
+    os_name: strOrNull,
+    os_version: strOrNull,
+    agent_status: str,
+    last_seen_at: strOrNull,
+    last_synced_at: str,
+    removed_at: strOrNull,
+    provenance: str,
+    integration_id: str,
+    integration_name: str,
+    connector: str,
+    source_ref: str,
+  }) &&
+  strings(b["groups"]);
+
+export interface AssetCounts {
+  total: number;
+  active: number;
+  disconnected: number;
+  never_connected: number;
+  other: number;
+  removed: number;
+}
+export interface AssetPage {
+  items: Asset[];
+  total: number;
+  counts: AssetCounts;
+}
+export const isAssetPage: Validator<AssetPage> = (b): b is AssetPage =>
+  obj(b) &&
+  Array.isArray(b["items"]) &&
+  b["items"].every(isAsset) &&
+  num(b["total"]) &&
+  obj(b["counts"]) &&
+  has(b["counts"], { total: num, active: num, disconnected: num, never_connected: num, other: num, removed: num });
 
 // --- Audit -----------------------------------------------------------------------------------
 

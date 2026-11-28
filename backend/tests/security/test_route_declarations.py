@@ -71,6 +71,12 @@ EXPECTED_ACCESS: dict[str, str] = {
     # A probe is an outbound connection: only the people who run the tooling may trigger one.
     "POST /api/v1/integrations/{integration_id}/health-check": "integrations:manage",
     "GET /api/v1/integrations/{integration_id}/health-checks": "integrations:read",
+    "POST /api/v1/integrations/{integration_id}/tls/inspect": "integrations:manage",
+    "PUT /api/v1/integrations/{integration_id}/tls/pin": "integrations:manage",
+    "DELETE /api/v1/integrations/{integration_id}/tls/pin": "integrations:manage",
+    "POST /api/v1/integrations/{integration_id}/sync": "integrations:manage",
+    "GET /api/v1/assets": "assets:read",
+    "GET /api/v1/assets/{asset_id}": "assets:read",
 }
 
 
@@ -213,7 +219,9 @@ def test_sweep_every_guarded_route_as_every_role(
 def test_sweep_covers_both_outcomes() -> None:
     """Positive control: across the six roles the sweep sees both allowed and refused calls on
     every guarded permission, so neither branch above can pass vacuously."""
-    for permission in {p for p in Permission if p.domain in {"users", "audit", "integrations"}}:
+    for permission in {
+        p for p in Permission if p.domain in {"users", "audit", "integrations", "assets"}
+    }:
         holders = [r for r in Role if has_permission(r, permission)]
         assert holders, permission
         assert len(holders) < len(Role), permission

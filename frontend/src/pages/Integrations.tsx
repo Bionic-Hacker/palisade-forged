@@ -1,15 +1,17 @@
 import { useState, type FormEvent } from "react";
 import { useSession } from "../auth/session";
 import {
+  isCertificate,
   isConnectorList,
   isHealthCheck,
   isIntegrationList,
   isIntegrationOrApproval,
   isIntegrationRecord,
+  isSyncResult,
+  type Certificate,
   type Connector,
   type Health,
   type Integration,
-  type Provenance,
 } from "../lib/api/schemas";
 import {
   Button,
@@ -26,6 +28,7 @@ import {
   When,
   type Tone,
 } from "../ui/primitives";
+import { PROVENANCE_NOTE, ProvenanceLabel } from "../ui/provenance";
 import { errorText, useResource } from "./useResource";
 
 const HEALTH: Record<Health, [Tone, string]> = {
@@ -35,18 +38,6 @@ const HEALTH: Record<Health, [Tone, string]> = {
   DOWN: ["bad", "Down"],
 };
 
-const PROVENANCE_NOTE: Record<Provenance, string> = {
-  LIVE: "Live data: counts towards posture",
-  IMPORTED: "Imported files: counts towards posture",
-  MANUAL: "Entered by people",
-  SIMULATED: "Simulated: shown, never counted",
-  DEMO: "Demo data: shown, never counted",
-};
-
-function ProvenanceLabel({ provenance }: { provenance: Provenance }) {
-  return <Label tone={provenance === "LIVE" || provenance === "IMPORTED" ? "brass" : "muted"}>{provenance}</Label>;
-}
-
 function Register({ connectors, onDone }: { connectors: Connector[]; onDone: (message: string) => void }) {
   const session = useSession();
   const [key, setKey] = useState(connectors[0]?.key ?? "");
@@ -54,11 +45,14 @@ function Register({ connectors, onDone }: { connectors: Connector[]; onDone: (me
   const [mode, setMode] = useState<"LIVE" | "SIMULATED">("SIMULATED");
   const [baseUrl, setBaseUrl] = useState("");
   const [credential, setCredential] = useState("");
+  const [username, setUsername] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const connector = connectors.find((c) => c.key === key);
   const needsAddress = mode === "LIVE" && connector?.ingestion === "pull";
   const takesCredential = mode === "LIVE" && connector && !["none", "ingest_token"].includes(connector.credential);
+  const takesLogin = takesCredential && connector?.credential === "username_password";
+  const secret = takesLogin ? (username && credential ? `${username}:${credential}` : "") : credential;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -72,13 +66,14 @@ function Register({ connectors, onDone }: { connectors: Connector[]; onDone: (me
           name: name.trim(),
           mode,
           ...(needsAddress && baseUrl ? { base_url: baseUrl.trim() } : {}),
-          ...(takesCredential && credential ? { credential } : {}),
+          ...(takesCredential && secret ? { credential: secret } : {}),
         },
       });
       setName("");
       setBaseUrl("");
       setCredential("");
-      onDone(`${name.trim()} registered.`);
+      setUsername("");
+      onDone(`${name.trim()} registered.${needsAddress && baseUrl.startsWith("https://") ? " Next: check its certificate, then trust it." : ""}`);
     } catch (failure) {
       setError(errorText(failure));
     } finally {
@@ -127,7 +122,27 @@ function Register({ connectors, onDone }: { connectors: Connector[]; onDone: (me
           {mode === "LIVE" && connector?.ingestion === "import" && "Results come in as exported report files."}
         </div>
       )}
-      {takesCredential && (
+      {takesLogin && (
+        <>
+          <TextField
+            label="Username"
+            autoComplete="off"
+            pattern="[^:]+"
+            hint={connector?.key === "wazuh" ? "A read-only Wazuh API user (make wazuh creates one called palisade)." : "The tool's API user."}
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+          />
+          <TextField
+            label="Password"
+            type="password"
+            autoComplete="off"
+            hint="Write-only: encrypted on arrival, never shown again, destroyed on disconnect."
+            value={credential}
+            onChange={(e) => setCredential(e.target.value)}
+          />
+        </>
+      )}
+      {takesCredential && !takesLogin && (
         <TextField
           label="Credential"
           type="password"
@@ -146,10 +161,117 @@ function Register({ connectors, onDone }: { connectors: Connector[]; onDone: (me
   );
 }
 
-function Actions({ integration, canManage, onDone }: { integration: Integration; canManage: boolean; onDone: (message: string, tone?: "success" | "info") => void }) {
+function CertificatePanel({ integration, onDone }: { integration: Integration; onDone: (message: string) => void }) {
+  const session = useSession();
+  const [cert, setCert] = useState<Certificate | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const base = `/api/v1/integrations/${integration.id}/tls`;
+  const run = async (what: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await what();
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const read = () => run(async () => setCert(await session.call(`${base}/inspect`, isCertificate, { method: "POST" })));
+  return (
+    <div className="flex flex-col gap-3 border border-rule bg-canvas p-3 text-[13px]">
+      {error && <Notice tone="error">{error}</Notice>}
+      {!cert ? (
+        <ButtonRow>
+          <Button size="sm" disabled={busy} onClick={() => void read()}>
+            {busy ? "Reading…" : "Read the server's certificate"}
+          </Button>
+          {integration.tls_pin && (
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await session.call(`${base}/pin`, isIntegrationRecord, { method: "DELETE" });
+                  onDone(`${integration.name}: pin removed. Its login will not be sent until a certificate is trusted again.`);
+                })
+              }
+            >
+              Forget the pin
+            </Button>
+          )}
+        </ButtonRow>
+      ) : (
+        <>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+            <dt className="text-ink-faint">SHA-256</dt>
+            <dd className="font-mono text-xs break-all text-ink">{cert.sha256}</dd>
+            <dt className="text-ink-faint">Subject</dt>
+            <dd>{cert.subject}</dd>
+            <dt className="text-ink-faint">Issuer</dt>
+            <dd>
+              {cert.issuer} {cert.self_signed && <Label tone="muted">SELF-SIGNED</Label>}
+            </dd>
+            <dt className="text-ink-faint">Valid</dt>
+            <dd>
+              <When iso={cert.not_before} /> to <When iso={cert.not_after} />
+            </dd>
+            <dt className="text-ink-faint">Key</dt>
+            <dd>{cert.key}</dd>
+          </dl>
+          {cert.matches_pin === true && <Notice tone="success">This is the pinned certificate.</Notice>}
+          {cert.matches_pin === false && (
+            <Notice tone="error">This is NOT the pinned certificate. If the server&apos;s certificate was not deliberately replaced, stop and find out why.</Notice>
+          )}
+          {cert.matches_pin !== true && (
+            <>
+              <p className="text-ink-muted">
+                Compare this fingerprint with the one on the server itself (<code className="font-mono text-xs">make wazuh</code> prints it). Trust it only if every pair of characters matches: from then on, the
+                stored login is sent only to a server presenting exactly this certificate.
+              </p>
+              <ButtonRow>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await session.call(`${base}/pin`, isIntegrationRecord, { method: "PUT", body: { sha256: cert.sha256 } });
+                      onDone(`${integration.name}: certificate trusted. Check health to sign in.`);
+                    })
+                  }
+                >
+                  Trust this certificate
+                </Button>
+                <Button size="sm" disabled={busy} onClick={() => setCert(null)}>
+                  Cancel
+                </Button>
+              </ButtonRow>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Actions({
+  integration,
+  connector,
+  canManage,
+  onDone,
+}: {
+  integration: Integration;
+  connector: Connector | undefined;
+  canManage: boolean;
+  onDone: (message: string, tone?: "success" | "info") => void;
+}) {
   const session = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showCert, setShowCert] = useState(false);
   if (!canManage || integration.status === "DISCONNECTED") return null;
   const base = `/api/v1/integrations/${integration.id}`;
   const run = async (what: () => Promise<string>) => {
@@ -186,6 +308,25 @@ function Actions({ integration, canManage, onDone }: { integration: Integration;
             Check health
           </Button>
         )}
+        {integration.status === "ACTIVE" && connector?.syncs_assets && (
+          <Button
+            size="sm"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                const sync = await session.call(`${base}/sync`, isSyncResult, { method: "POST" });
+                return `${integration.name} synced (${sync.provenance}): ${sync.detail}.`;
+              })
+            }
+          >
+            Sync assets
+          </Button>
+        )}
+        {integration.mode === "LIVE" && integration.base_url?.startsWith("https://") && (
+          <Button size="sm" disabled={busy} aria-expanded={showCert} onClick={() => setShowCert((v) => !v)}>
+            Certificate
+          </Button>
+        )}
         {integration.status === "ACTIVE" ? (
           <Button size="sm" disabled={busy} onClick={() => void lifecycle(base, { status: "PAUSED" }, `${integration.name} paused.`)}>
             Pause
@@ -199,8 +340,30 @@ function Actions({ integration, canManage, onDone }: { integration: Integration;
           Disconnect
         </Button>
       </ButtonRow>
+      {showCert && (
+        <CertificatePanel
+          integration={integration}
+          onDone={(message) => {
+            setShowCert(false);
+            onDone(message);
+          }}
+        />
+      )}
     </div>
   );
+}
+
+function Trust({ integration }: { integration: Integration }) {
+  if (integration.mode !== "LIVE" || !integration.base_url) return null;
+  if (!integration.base_url.startsWith("https://")) return <span className="text-xs text-sev-high">Plain http: no login is sent</span>;
+  if (integration.tls_pin)
+    return (
+      <span className="text-xs text-ink-faint" title={integration.tls_pin}>
+        Certificate pinned <span className="font-mono">{integration.tls_pin.slice(0, 11)}…</span>
+      </span>
+    );
+  if (integration.verify_tls) return <span className="text-xs text-ink-faint">Certificate checked by a public CA</span>;
+  return <span className="text-xs text-sev-high">Certificate not trusted: no login is sent</span>;
 }
 
 export function Integrations() {
@@ -236,7 +399,7 @@ export function Integrations() {
                     <th scope="col">Integration</th>
                     <th scope="col">Data</th>
                     <th scope="col">Health</th>
-                    <th scope="col">Credential</th>
+                    <th scope="col">Access</th>
                     {canManage && <th scope="col">Actions</th>}
                   </tr>
                 </thead>
@@ -266,15 +429,28 @@ export function Integrations() {
                         </div>
                       </td>
                       <td>
-                        {i.credential_set ? (
-                          <span className="font-mono text-xs text-ink-soft">{i.credential_fingerprint}</span>
-                        ) : (
-                          <span className="text-xs text-ink-faint">None stored</span>
-                        )}
+                        <div className="flex flex-col gap-1">
+                          {i.credential_set ? (
+                            <span className="font-mono text-xs text-ink-soft">{i.credential_fingerprint}</span>
+                          ) : (
+                            <span className="text-xs text-ink-faint">None stored</span>
+                          )}
+                          <Trust integration={i} />
+                          {i.sync_detail && (
+                            <span className="text-xs text-ink-faint">
+                              Last sync: {i.sync_detail} {i.last_synced_at && <When iso={i.last_synced_at} />}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       {canManage && (
                         <td>
-                          <Actions integration={i} canManage={canManage} onDone={onDone} />
+                          <Actions
+                            integration={i}
+                            connector={catalog.state === "ready" ? catalog.data.items.find((c) => c.key === i.connector) : undefined}
+                            canManage={canManage}
+                            onDone={onDone}
+                          />
                         </td>
                       )}
                     </tr>

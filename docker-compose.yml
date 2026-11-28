@@ -99,7 +99,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-    networks: [edge, data]
+    # tools: where lab tools (make wazuh) join, so integrations reach them by name.
+    networks: [edge, data, tools]
     ports:
       - "127.0.0.1:${PALISADE_API_PORT:-8000}:8000"
 
@@ -121,6 +122,14 @@ networks:
         - subnet: 172.30.87.0/24
   data:
     internal: true
+  tools:
+    # Shared with lab tools started beside the stack (make wazuh), under a fixed name they can
+    # join. Internal: it connects the API to its tools and routes nowhere else.
+    name: palisade-tools
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.90.0/24
 
 volumes:
   db-data: {}

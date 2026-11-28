@@ -22,7 +22,7 @@ export class ApiError extends Error {
 }
 
 export type Validator<T> = (body: unknown) => body is T;
-export type Method = "GET" | "POST" | "PATCH" | "PUT";
+export type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 const PATH = /^\/api\/[A-Za-z0-9/_-]*(\?[A-Za-z0-9_=&.%-]*)?$/;
 

@@ -24,6 +24,10 @@ class ConnectorOut(BaseModel):
     produces: list[DataKind]
     summary: str
     default_port: int | None
+    # Has a client that signs in for its health check (not just a reachability probe).
+    authenticated_health: bool
+    # Can pull its assets into the inventory with "Sync assets".
+    syncs_assets: bool
 
 
 class ConnectorList(BaseModel):
@@ -41,12 +45,19 @@ class IntegrationOut(BaseModel):
     data_provenance: Provenance
     status: IntegrationStatus
     verify_tls: bool
+    # The SHA-256 of the one certificate the server may present, as openssl prints it.
+    tls_pin: str | None
+    tls_pinned_at: datetime | None
+    # Whether a stored login may be sent: the certificate is verified by a CA, or pinned.
+    tls_trusted: bool
     credential_set: bool
     credential_fingerprint: str | None
     credential_set_at: datetime | None
     health: Health
     health_detail: str | None
     last_checked_at: datetime | None
+    last_synced_at: datetime | None
+    sync_detail: str | None
     created_by: str
     created_at: datetime
     updated_at: datetime
@@ -97,3 +108,34 @@ class HealthCheckOut(BaseModel):
 
 class HealthCheckList(BaseModel):
     items: list[HealthCheckOut]
+
+
+class CertificateOut(BaseModel):
+    """The certificate a server presents right now, read without trusting it."""
+
+    sha256: str  # colon-separated upper-case hex, the form openssl prints
+    subject: str
+    issuer: str
+    self_signed: bool
+    not_before: datetime
+    not_after: datetime
+    dns_names: list[str]
+    key: str
+    matches_pin: bool | None  # None when nothing is pinned
+
+
+class PinRequest(StrictModel):
+    # Accepts AB:CD:... (openssl's form) or plain hex.
+    sha256: str = Field(min_length=64, max_length=100)
+
+
+class SyncOut(BaseModel):
+    provenance: Provenance
+    total: int
+    created: int
+    updated: int
+    unchanged: int
+    removed: int
+    restored: int
+    synced_at: datetime
+    detail: str

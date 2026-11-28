@@ -5,6 +5,7 @@ GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79
 
 .PHONY: help env env-check dev down logs clean migrate smoke verify-hardening create-tenant create-admin \
         verify-audit rotate-keys new-key backup restore image-freshness permissions-matrix install test \
+        wazuh wazuh-login wazuh-status wazuh-down wazuh-destroy smoke-wazuh \
         test-backend test-frontend lint typecheck security secrets-scan lock-backend precommit check
 
 help: ## Show available targets
@@ -78,6 +79,24 @@ permissions-matrix: ## Regenerate docs/security/permission-matrix.md from the co
 smoke: ## End-to-end smoke tests of the running stack (make dev first)
 	./scripts/smoke.sh
 	python3 scripts/smoke-auth.py
+
+wazuh: ## Start the official Wazuh single-node lab beside the stack (~4 GB RAM; docs/runbooks/wazuh-lab.md)
+	./scripts/wazuh.sh up
+
+wazuh-login: ## Print the Wazuh address, login and certificate fingerprint to enter in Palisade Forged
+	./scripts/wazuh.sh login
+
+wazuh-status: ## Show the Wazuh lab's containers
+	./scripts/wazuh.sh status
+
+wazuh-down: ## Stop the Wazuh lab (its data is kept)
+	./scripts/wazuh.sh down
+
+wazuh-destroy: ## Stop the Wazuh lab and delete its data, certificates and lab passwords
+	./scripts/wazuh.sh destroy
+
+smoke-wazuh: ## End to end against the Wazuh lab: register, pin, sign in, sync (make dev and make wazuh first)
+	python3 scripts/smoke-wazuh.py
 
 verify-hardening: ## Check container, network and HTTP hardening of the running stack
 	./scripts/verify-hardening.sh

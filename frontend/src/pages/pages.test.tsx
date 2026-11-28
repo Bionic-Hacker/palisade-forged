@@ -78,9 +78,54 @@ const connectors = {
       produces: ["alerts"],
       summary: "SIEM and XDR.",
       default_port: 55000,
+      authenticated_health: true,
+      syncs_assets: true,
     },
   ],
 };
+
+const SHA = "AB:CD:" + "00:".repeat(29) + "EF";
+
+const integration = (over: Record<string, unknown> = {}) => ({
+  id: "in-1",
+  connector: "wazuh",
+  connector_name: "Wazuh",
+  name: "Wazuh lab",
+  base_url: "https://wazuh.manager:55000",
+  mode: "LIVE",
+  data_provenance: "LIVE",
+  status: "ACTIVE",
+  verify_tls: false,
+  tls_pin: null,
+  tls_pinned_at: null,
+  tls_trusted: false,
+  credential_set: true,
+  credential_fingerprint: "hmac:1234abcd",
+  credential_set_at: "2026-11-27T10:00:00Z",
+  health: "UNKNOWN",
+  health_detail: null,
+  last_checked_at: null,
+  last_synced_at: null,
+  sync_detail: null,
+  created_by: "erin@example.com",
+  created_at: "2026-11-27T10:00:00Z",
+  updated_at: "2026-11-27T10:00:00Z",
+  disconnected_at: null,
+  ...over,
+});
+
+const certificate = (over: Record<string, unknown> = {}) => ({
+  sha256: SHA,
+  subject: "wazuh.manager",
+  issuer: "wazuh.manager",
+  self_signed: true,
+  not_before: "2026-11-27T00:00:00Z",
+  not_after: "2027-11-27T00:00:00Z",
+  dns_names: ["wazuh.manager"],
+  key: "RSA 2048",
+  matches_pin: null,
+  ...over,
+});
 
 describe("Integrations", () => {
   it("registers a live tool with a write-only credential", async () => {
@@ -89,7 +134,7 @@ describe("Integrations", () => {
       ...SHELL,
       "GET /api/v1/integrations": { status: 200, body: { items: [] } },
       "GET /api/v1/integrations/connectors": { status: 200, body: connectors },
-      "POST /api/v1/integrations": { status: 201, body: {} },
+      "POST /api/v1/integrations": { status: 201, body: integration({ credential_set: true }) },
     });
     const user = userEvent.setup();
     at("/integrations");
@@ -97,10 +142,69 @@ describe("Integrations", () => {
     await user.type(screen.getByLabelText("Name"), "Wazuh lab");
     await user.selectOptions(screen.getByLabelText("Mode"), "LIVE");
     await user.type(screen.getByLabelText("Server address"), "https://wazuh.lab");
-    await user.type(screen.getByLabelText("Credential"), "s3cret");
+    await user.type(screen.getByLabelText("Username"), "palisade");
+    await user.type(screen.getByLabelText("Password"), "s3cret");
     await user.click(screen.getByRole("button", { name: "Register integration" }));
     const created = sent.find((r) => r.method === "POST" && r.path === "/api/v1/integrations");
-    expect(created?.body).toEqual({ connector: "wazuh", name: "Wazuh lab", mode: "LIVE", base_url: "https://wazuh.lab", credential: "s3cret" });
+    expect(created?.body).toEqual({ connector: "wazuh", name: "Wazuh lab", mode: "LIVE", base_url: "https://wazuh.lab", credential: "palisade:s3cret" });
+    expect(await screen.findByText(/Next: check its certificate, then trust it/)).toBeInTheDocument();
+  });
+
+  it("shows the server's certificate, then pins exactly that fingerprint", async () => {
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/integrations": [
+        { status: 200, body: { items: [integration()] } },
+        { status: 200, body: { items: [integration({ tls_pin: SHA, tls_trusted: true, tls_pinned_at: "2026-11-27T11:00:00Z" })] } },
+      ],
+      "GET /api/v1/integrations/connectors": { status: 200, body: connectors },
+      "POST /api/v1/integrations/in-1/tls/inspect": { status: 200, body: certificate() },
+      "PUT /api/v1/integrations/in-1/tls/pin": { status: 200, body: integration({ tls_pin: SHA, tls_trusted: true }) },
+    });
+    const user = userEvent.setup();
+    at("/integrations");
+    expect(await screen.findByText(/Certificate not trusted: no login is sent/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Certificate" }));
+    await user.click(screen.getByRole("button", { name: "Read the server's certificate" }));
+    expect(await screen.findByText(SHA)).toBeInTheDocument();
+    expect(screen.getByText("SELF-SIGNED")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Trust this certificate" }));
+    expect(await screen.findByText(/certificate trusted. Check health to sign in/)).toBeInTheDocument();
+    expect(sent.find((r) => r.method === "PUT")?.body).toEqual({ sha256: SHA });
+    expect(await screen.findByText(/Certificate pinned/)).toBeInTheDocument();
+  });
+
+  it("warns loudly when the server no longer presents the pinned certificate", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/integrations": { status: 200, body: { items: [integration({ tls_pin: SHA, tls_trusted: true })] } },
+      "GET /api/v1/integrations/connectors": { status: 200, body: connectors },
+      "POST /api/v1/integrations/in-1/tls/inspect": { status: 200, body: certificate({ sha256: "11:" + SHA.slice(3), matches_pin: false }) },
+    });
+    const user = userEvent.setup();
+    at("/integrations");
+    await user.click(await screen.findByRole("button", { name: "Certificate" }));
+    await user.click(screen.getByRole("button", { name: "Read the server's certificate" }));
+    expect(await screen.findByText(/This is NOT the pinned certificate/)).toBeInTheDocument();
+  });
+
+  it("syncs a tool's assets and reports what changed", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/integrations": { status: 200, body: { items: [integration({ tls_pin: SHA, tls_trusted: true })] } },
+      "GET /api/v1/integrations/connectors": { status: 200, body: connectors },
+      "POST /api/v1/integrations/in-1/sync": {
+        status: 200,
+        body: { provenance: "LIVE", total: 3, created: 3, updated: 0, unchanged: 0, removed: 0, restored: 0, synced_at: "2026-11-27T11:00:00Z", detail: "3 hosts: 3 new, 0 changed, 0 removed, 0 back" },
+      },
+    });
+    const user = userEvent.setup();
+    at("/integrations");
+    await user.click(await screen.findByRole("button", { name: "Sync assets" }));
+    expect(await screen.findByText("Wazuh lab synced (LIVE): 3 hosts: 3 new, 0 changed, 0 removed, 0 back.")).toBeInTheDocument();
   });
 
   it("is read-only for roles that cannot manage tools", async () => {
@@ -113,6 +217,88 @@ describe("Integrations", () => {
     at("/integrations");
     expect(await screen.findByRole("heading", { name: "Catalog" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Register integration" })).not.toBeInTheDocument();
+  });
+});
+
+const asset = (over: Record<string, unknown> = {}) => ({
+  id: "as-1",
+  hostname: "dc01.corp.example",
+  ip_address: "10.20.0.10",
+  os_name: "Microsoft Windows Server 2022",
+  os_version: "10.0.20348",
+  os_platform: "windows",
+  agent_status: "active",
+  agent_version: "Wazuh v4.14.11",
+  groups: ["default", "domain-controllers"],
+  registered_at: "2026-09-01T10:00:00Z",
+  last_seen_at: "2026-11-27T10:59:00Z",
+  first_synced_at: "2026-11-27T10:00:00Z",
+  last_synced_at: "2026-11-27T11:00:00Z",
+  removed_at: null,
+  provenance: "LIVE",
+  integration_id: "in-1",
+  integration_name: "Wazuh lab",
+  connector: "wazuh",
+  source_ref: "001",
+  observed_at: "2026-11-27T11:00:00Z",
+  ...over,
+});
+
+const counts = { total: 2, active: 1, disconnected: 1, never_connected: 0, other: 0, removed: 1 };
+
+describe("Assets", () => {
+  it("lists hosts with where each record came from", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
+      ...SHELL,
+      "GET /api/v1/assets": {
+        status: 200,
+        body: {
+          items: [asset(), asset({ id: "as-2", hostname: "ws-07", agent_status: "disconnected", provenance: "SIMULATED", integration_name: "Demo Wazuh", source_ref: "004" })],
+          total: 2,
+          counts,
+        },
+      },
+    });
+    at("/assets");
+    expect(await screen.findByText("dc01.corp.example")).toBeInTheDocument();
+    expect(screen.getAllByText("Microsoft Windows Server 2022 10.0.20348")).toHaveLength(2);
+    expect(screen.getByText("Wazuh lab · agent 001")).toBeInTheDocument();
+    expect(screen.getByText("SIMULATED")).toBeInTheDocument();
+    expect(screen.getAllByText("Disconnected").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("default, domain-controllers")).toHaveLength(2);
+  });
+
+  it("filters by status and shows removed hosts on request", async () => {
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
+      ...SHELL,
+      "GET /api/v1/assets": { status: 200, body: { items: [asset()], total: 1, counts } },
+      "GET /api/v1/assets?status=disconnected": { status: 200, body: { items: [], total: 0, counts } },
+      "GET /api/v1/assets?status=disconnected&include_removed=true": {
+        status: 200,
+        body: { items: [asset({ agent_status: "disconnected", removed_at: "2026-11-27T11:00:00Z" })], total: 1, counts },
+      },
+    });
+    const user = userEvent.setup();
+    at("/assets");
+    await screen.findByText("dc01.corp.example");
+    await user.selectOptions(screen.getByLabelText("Agent status"), "disconnected");
+    expect(await screen.findByText("No hosts match these filters.")).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Include removed hosts"));
+    expect(await screen.findByText("REMOVED")).toBeInTheDocument();
+    expect(sent.map((r) => r.path)).toContain("/api/v1/assets?status=disconnected&include_removed=true");
+  });
+
+  it("explains where assets come from when there are none", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/assets": { status: 200, body: { items: [], total: 0, counts: { ...counts, total: 0, active: 0, disconnected: 0, removed: 0 } } },
+    });
+    at("/assets");
+    const empty = await screen.findByText(/No assets yet/);
+    expect(within(empty).getByRole("link", { name: "Integrations" })).toHaveAttribute("href", "/integrations");
   });
 });
 

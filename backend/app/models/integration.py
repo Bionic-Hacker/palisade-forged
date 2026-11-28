@@ -10,6 +10,7 @@ is labelled LIVE (or IMPORTED, for file-import connectors), a SIMULATED integrat
 labelled SIMULATED and never counts towards posture.
 
 Health checks are an append-only history, and the first table to carry provenance labels.
+Assets (app/models/asset.py) are the first data an integration's sync produces.
 """
 
 from __future__ import annotations
@@ -77,6 +78,12 @@ class Integration(Base):
             "(credential_sealed IS NULL) = (credential_fingerprint IS NULL)",
             name="credential_fingerprint_matches",
         ),
+        CheckConstraint(
+            "tls_pin_sha256 IS NULL OR tls_pin_sha256 ~ '^[0-9a-f]{64}$'", name="tls_pin_format"
+        ),
+        CheckConstraint(
+            "(tls_pin_sha256 IS NULL) = (tls_pinned_at IS NULL)", name="tls_pin_has_time"
+        ),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -93,6 +100,12 @@ class Integration(Base):
     credential_sealed: Mapped[bytes | None] = mapped_column(LargeBinary)
     credential_fingerprint: Mapped[str | None] = mapped_column(String(32))
     credential_set_at: Mapped[datetime | None] = timestamp()
+    # The SHA-256 of the one certificate this server may present (ADR-0009). When set, it
+    # replaces the CA check: a self-signed lab tool is trusted exactly, never "verify off".
+    tls_pin_sha256: Mapped[str | None] = mapped_column(String(64))
+    tls_pinned_at: Mapped[datetime | None] = timestamp()
+    last_synced_at: Mapped[datetime | None] = timestamp()
+    sync_detail: Mapped[str | None] = mapped_column(String(200))
     health: Mapped[Health] = mapped_column(
         StrEnumType(Health, 16), nullable=False, default=Health.UNKNOWN
     )

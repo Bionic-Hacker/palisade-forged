@@ -1,6 +1,9 @@
 # Secrets — never commit
 # Encrypted database backups (make backup): kept on this machine, never in git.
 backups/
+# make wazuh: the fetched upstream deployment and the generated lab secrets.
+lab/wazuh/upstream/
+lab/wazuh/state/
 .env
 .env.*
 !.env.example

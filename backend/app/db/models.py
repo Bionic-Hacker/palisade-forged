@@ -6,6 +6,7 @@ Alembic's environment and the test fixtures import it. Each slice adds its model
 from app.db.base import Base
 from app.models import (  # noqa: F401  (registers the tables)
     approval,
+    asset,
     audit,
     integration,
     rate_limit,

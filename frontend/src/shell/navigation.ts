@@ -9,7 +9,7 @@ export interface NavItem {
   label: string;
   /** Visible to roles holding this permission; null means every signed-in account. */
   permission: string | null;
-  /** Built in Phase 1, or planned for a later phase. */
+  /** Built, or planned for a later slice. */
   ready: boolean;
   summary: string;
 }
@@ -50,8 +50,8 @@ export const NAVIGATION: NavGroup[] = [
         path: "/assets",
         label: "Assets",
         permission: "assets:read",
-        ready: false,
-        summary: "One inventory reconciled from Fleet, Wazuh and MeshCentral, each asset with an owner.",
+        ready: true,
+        summary: "Hosts reported by connected tools (Wazuh agents first), each with where the record came from.",
       },
       {
         path: "/exceptions",

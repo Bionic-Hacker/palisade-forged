@@ -24,7 +24,7 @@ def _labelled_tables():  # type: ignore[no-untyped-def]
 
 
 def test_there_is_at_least_one_labelled_table() -> None:
-    assert [t.name for t in _labelled_tables()] == ["integration_health_checks"]
+    assert sorted(t.name for t in _labelled_tables()) == ["assets", "integration_health_checks"]
 
 
 @pytest.mark.parametrize("table", _labelled_tables(), ids=lambda t: t.name)

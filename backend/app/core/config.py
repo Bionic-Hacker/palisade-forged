@@ -126,6 +126,9 @@ class Settings(BaseSettings):
     # only addresses inside these networks (an enterprise names its tool subnets here). Link-local
     # and metadata addresses are refused regardless, and loopback is refused when deployed.
     integration_probe_timeout_seconds: float = Field(default=5.0, ge=1.0, le=15.0)
+    # Signed-in calls to a tool's API (health with a login, syncs). Longer than a probe: Wazuh's
+    # sign-in alone can take several seconds on a busy lab machine.
+    integration_api_timeout_seconds: float = Field(default=30.0, ge=1.0, le=120.0)
     integration_egress_cidrs: Annotated[list[str], NoDecode] = Field(default_factory=list)
     # Argon2id cost. Defaults follow RFC 9106's second recommended profile (64 MiB, t=3, p=4).
     password_hash_memory_kib: int = Field(default=65536, ge=1024)

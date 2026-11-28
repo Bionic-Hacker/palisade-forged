@@ -179,7 +179,7 @@ function Sidebar({ latest, open }: { latest: AuditEntry | null; open: boolean })
               </NavLink>
             </>
           ) : (
-            <span className="font-mono">Phase 1 · local</span>
+            <span className="font-mono">Phase 2 · local</span>
           )}
         </div>
       </nav>
