@@ -185,7 +185,7 @@ class SafeSession:
             # issued it. urllib3 compares the digest in constant time after the handshake and
             # before a single byte of the request is sent (tests/unit/test_safe_http.py proves a
             # different certificate is refused with nothing sent).
-            # nosemgrep: python.lang.security.audit.network.disabled-cert-validation.disabled-cert-validation
+            # nosemgrep: python.lang.security.audit.network.disabled-cert-validation.disabled-cert-validation  # noqa: E501
             return urllib3.HTTPSConnectionPool(
                 str(self.ip),
                 t.port,
