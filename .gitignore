@@ -1,4 +1,6 @@
 # Secrets — never commit
+# Encrypted database backups (make backup): kept on this machine, never in git.
+backups/
 .env
 .env.*
 !.env.example

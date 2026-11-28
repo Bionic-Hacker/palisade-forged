@@ -69,6 +69,7 @@ class AuditAction(StrEnum):
     INTEGRATION_PAUSED = "integration.paused"
     INTEGRATION_RESUMED = "integration.resumed"
     INTEGRATION_DISCONNECTED = "integration.disconnected"
+    KEYS_ROTATED = "security.keys_rotated"
 
 
 @dataclass(frozen=True)

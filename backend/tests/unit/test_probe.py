@@ -51,15 +51,23 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
 
+class _Server(ThreadingHTTPServer):
+    # Request threads are joined on close: a daemon thread still writing to stderr when the
+    # interpreter exits aborts the whole pytest process (seen in CI as a fatal error at shutdown).
+    daemon_threads = False
+
+
 @pytest.fixture
 def server() -> Iterator[int]:
     _Handler.seen = []
     _Handler.routes = {"/401": 401, "/302": 302, "/404": 404, "/500": 500}
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    httpd = _Server(("127.0.0.1", 0), _Handler)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     yield httpd.server_address[1]
     httpd.shutdown()
+    httpd.server_close()  # waits for request threads (a /slow one sleeps) before the test ends
+    thread.join()
 
 
 def _local(port: int, host: str = "127.0.0.1") -> Target:

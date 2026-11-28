@@ -27,7 +27,9 @@ x-app-config: &app-config
 
 services:
   db:
-    image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    build:
+      context: ./db
+      dockerfile: server.Dockerfile
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?set in .env}
       POSTGRES_USER: ${POSTGRES_USER:?set in .env}
@@ -84,6 +86,8 @@ services:
       PALISADE_JWT_SIGNING_KEY: ${PALISADE_JWT_SIGNING_KEY:-}
       PALISADE_JWT_PREVIOUS_SIGNING_KEY: ${PALISADE_JWT_PREVIOUS_SIGNING_KEY:-}
       PALISADE_MFA_ENCRYPTION_KEY: ${PALISADE_MFA_ENCRYPTION_KEY:-}
+      # Only during a key rotation (docs/runbooks/key-rotation.md); empty the rest of the time.
+      PALISADE_MFA_PREVIOUS_ENCRYPTION_KEY: ${PALISADE_MFA_PREVIOUS_ENCRYPTION_KEY:-}
       PALISADE_PUBLIC_ORIGINS: ${PALISADE_PUBLIC_ORIGINS:-http://localhost:${PALISADE_WEB_PORT:-8080}}
       # Trust X-Forwarded-For only from the edge network, where the web (nginx) container is the
       # only other member. nginx overwrites the header with the real client.

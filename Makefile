@@ -4,7 +4,7 @@ SHELL := /bin/bash
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
 
 .PHONY: help env env-check dev down logs clean migrate smoke verify-hardening create-tenant create-admin \
-        verify-audit permissions-matrix install test \
+        verify-audit rotate-keys new-key backup restore image-freshness permissions-matrix install test \
         test-backend test-frontend lint typecheck security secrets-scan lock-backend precommit check
 
 help: ## Show available targets
@@ -56,6 +56,21 @@ create-admin: ## Create an ADMINISTRATOR with a one-time password: make create-a
 
 verify-audit: ## Verify every tenant's audit log hash chain
 	docker compose exec api python -m app.cli verify-audit
+
+rotate-keys: ## Re-encrypt MFA secrets and credentials under the current key (CHECK=1: report only)
+	docker compose exec api python -m app.cli rotate-keys $(if $(CHECK),--check,)
+
+new-key: ## Print a new encryption key for a rotation (docs/runbooks/key-rotation.md)
+	@docker compose exec api python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+
+backup: ## Encrypted database backup into backups/ (docs/runbooks/backup-restore.md)
+	./scripts/backup.sh
+
+restore: ## REPLACE the database with a backup: make restore FILE=backups/palisade-<time>.dump.gpg
+	./scripts/restore.sh "$(FILE)"
+
+image-freshness: ## Report pinned base images whose tag has moved on (security rebuilds)
+	./scripts/image-freshness.sh
 
 permissions-matrix: ## Regenerate docs/security/permission-matrix.md from the code
 	cd backend && python -m app.security.permissions > ../docs/security/permission-matrix.md

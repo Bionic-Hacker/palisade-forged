@@ -21,16 +21,19 @@ from collections.abc import Sequence
 from typing import TextIO
 
 from pydantic import EmailStr, TypeAdapter, ValidationError
-from sqlalchemy import select, text
+from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import DbRole, Settings, get_settings
 from app.db.session import build_engine, build_session_factory
 from app.db.tenancy import bind_tenant
 from app.models.audit import AuditResult
+from app.models.integration import Integration
 from app.models.tenant import Tenant
 from app.models.user import Role, User
+from app.security.mfa import MfaService
 from app.security.passwords import PasswordHasher, generate_temporary_password
+from app.security.secrets import CredentialError, SecretBox
 from app.services import audit
 from app.services.audit import SYSTEM_CONTEXT, AuditAction, verify_chain
 
@@ -152,6 +155,101 @@ def verify_audit(db: Session, out: TextIO) -> int:
     return 1 if broken else 0
 
 
+def rotate_keys(db: Session, settings: Settings, out: TextIO, *, check: bool) -> int:
+    """Re-encrypt every MFA secret and integration credential under the current key.
+
+    Run after making the old key the previous one (docs/runbooks/key-rotation.md). Safe to run
+    again: only what the previous key alone can read is touched. With --check, nothing changes:
+    it reports what is still under the previous key and exits 1 if anything is, so the previous
+    key is removed only once this exits 0. Exit 2 if any secret cannot be read by either key.
+    """
+    if settings.mfa_previous_encryption_key is None and not check:
+        print("No previous key is configured, so nothing can be under it. Nothing to do.", file=out)
+    mfa, box = MfaService(settings), SecretBox(settings)
+    remaining, unreadable = 0, 0
+    for tenant in db.scalars(select(Tenant).order_by(Tenant.slug)).all():
+        bind_tenant(db, tenant.id)
+        secrets_moved = credentials_moved = 0
+        users = db.scalars(
+            select(User).where(
+                or_(User.mfa_secret.is_not(None), User.mfa_pending_secret.is_not(None))
+            )
+        )
+        for user in users:
+            for field in ("mfa_secret", "mfa_pending_secret"):
+                token = getattr(user, field)
+                try:
+                    if token is None or not mfa.needs_rotation(token):
+                        continue
+                except RuntimeError:
+                    unreadable += 1
+                    print(f"{tenant.slug}: UNREADABLE {field} for user {user.id}", file=out)
+                    continue
+                secrets_moved += 1
+                if not check:
+                    setattr(user, field, mfa.rotate(token))
+        for integration in db.scalars(
+            select(Integration).where(Integration.credential_sealed.is_not(None))
+        ):
+            sealed = integration.credential_sealed
+            ids = {"integration_id": integration.id, "tenant_id": integration.tenant_id}
+            try:
+                if sealed is None or not box.needs_rotation(sealed, **ids):
+                    continue
+            except CredentialError:
+                unreadable += 1
+                print(
+                    f"{tenant.slug}: UNREADABLE credential for integration {integration.id}",
+                    file=out,
+                )
+                continue
+            credentials_moved += 1
+            if not check:
+                integration.credential_sealed, integration.credential_fingerprint = box.reseal(
+                    sealed, **ids
+                )
+        remaining += secrets_moved + credentials_moved
+        verb = "still under the previous key" if check else "re-encrypted under the current key"
+        print(
+            f"{tenant.slug}: {secrets_moved} MFA secrets and "
+            f"{credentials_moved} credentials {verb}",
+            file=out,
+        )
+        if check or not (secrets_moved or credentials_moved):
+            db.rollback()
+            continue
+        audit.record(
+            db,
+            action=AuditAction.KEYS_ROTATED,
+            result=AuditResult.SUCCESS,
+            actor=CLI_ACTOR,
+            ctx=SYSTEM_CONTEXT,
+            resource_type="encryption_key",
+            resource_id="mfa_encryption_key",
+            # Counts, under key names clear of the redaction patterns (secret, credential...).
+            details={
+                "mfa_enrollments": secrets_moved,
+                "integration_logins": credentials_moved,
+                "via": "cli",
+            },
+            tenant_id=tenant.id,
+        )
+        db.commit()
+    if unreadable:
+        print(
+            f"{unreadable} secret(s) could not be read by either key: keep the previous key.",
+            file=out,
+        )
+        return 2
+    if check:
+        if remaining:
+            print("Run `make rotate-keys` before removing the previous key.", file=out)
+        else:
+            print("Nothing is under the previous key: it can be removed.", file=out)
+        return 1 if remaining else 0
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -167,6 +265,13 @@ def build_parser() -> argparse.ArgumentParser:
     admin.add_argument("--name", default="Administrator")
     admin.add_argument("--tenant", default="lab", help="tenant slug (default: lab)")
     commands.add_parser("verify-audit", help="verify every tenant's audit hash chain")
+    rotate = commands.add_parser(
+        "rotate-keys",
+        help="re-encrypt MFA secrets and integration credentials under the current key",
+    )
+    rotate.add_argument(
+        "--check", action="store_true", help="report what is still under the previous key"
+    )
     return parser
 
 
@@ -183,6 +288,8 @@ def main(
                 return create_tenant(db, args.slug, args.name, out)
             if args.command == "create-admin":
                 return create_admin(db, settings, args.email, args.name, args.tenant, out)
+            if args.command == "rotate-keys":
+                return rotate_keys(db, settings, out, check=args.check)
             return verify_audit(db, out)
     finally:
         engine.dispose()

@@ -1,0 +1,6 @@
+# Accepted image findings for the Trivy gate (ci.yml, job "images"). One CVE per line, each with
+# who accepted it, why, and when it is reviewed again. Empty means nothing is accepted.
+#
+# Example:
+#   # Not reachable: the API never parses untrusted XML. Accepted by D. Mack, review 2027-01-31.
+#   CVE-2026-00000

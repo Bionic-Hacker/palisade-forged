@@ -11,8 +11,11 @@ the same interface, so the blueprint scales by configuration rather than rewrite
 It is the successor to [SentinelEdge](https://github.com/Bionic-Hacker/Sentinel-Edge), seeded from
 its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 
-> **Status: Phase 1 complete (v0.1.0).** The evidence that every Phase 1 control works, the
-> commit history and the known gaps are in the [Phase 1 exit review](docs/phase-1-exit-review.md).
+> **Status: Phase 1 complete (v0.1.0); Phase 2 in progress.** The evidence that every Phase 1
+> control works, the commit history and the known gaps are in the
+> [Phase 1 exit review](docs/phase-1-exit-review.md). Phase 2, Slice 1 closes three of those gaps:
+> encryption key rotation, encrypted and restore-tested backups, and image scanning with an SBOM
+> ([ADR-0008](docs/adr/0008-key-rotation-backups-image-scanning.md)).
 >
 > **What it includes:** on the Slice 1 foundation, sign-in
 > with Argon2id and mandatory TOTP MFA, short-lived tokens with rotating refresh and reuse
@@ -65,6 +68,19 @@ Four-eyes approvals need a second person: create a second administrator with `ma
 | `migrate` | — | one-shot Alembic run as `palisade_migrator`, before the API starts |
 | `db` | internal network only | PostgreSQL 17, never published to the host |
 
+Operations, each with a runbook:
+
+```bash
+make backup                                         # encrypted, verified backup into backups/
+make restore FILE=backups/palisade-<time>.dump.gpg  # replace the database, then verify the audit chains
+make rotate-keys CHECK=1                            # is anything still under a previous key?
+```
+
+[Backup and restore](docs/runbooks/backup-restore.md) and
+[key rotation](docs/runbooks/key-rotation.md) say when and how. Keep `PALISADE_BACKUP_PASSPHRASE`
+and `PALISADE_MFA_ENCRYPTION_KEY` from `.env` in a password manager: without them no backup can be
+restored.
+
 `make help` lists every target. `make down` stops the stack; `make clean` also deletes its data.
 
 Running another stack on 8080/8000 (SentinelEdge uses both)? Set `PALISADE_WEB_PORT` and
@@ -80,7 +96,8 @@ Every change is tested on localhost before it reaches GitHub:
    Bandit, pip-audit, npm audit, Gitleaks.
 2. `make dev && make smoke && make verify-hardening` on the running stack.
 3. The owner runs the slice on their own machine and confirms it works.
-4. Only then is the slice pushed; CI repeats every gate, including the full Docker stack.
+4. Only then is the slice pushed; CI repeats every gate, including the full Docker stack, a
+   backup and restore round trip, and a Trivy scan of every image (with a CycloneDX SBOM).
 
 ## Repository layout
 
@@ -88,9 +105,10 @@ Every change is tested on localhost before it reaches GitHub:
 backend/    FastAPI service, Alembic migrations, tests (unit, API, security, integration)
 frontend/   React + TypeScript SPA (Vite, Tailwind), served by hardened nginx
 db/         bootstrap-roles.sh: the same database privilege model locally, in CI and in AWS
-scripts/    smoke test, hardening checks, test-database wrapper, start-up diagnostics
+scripts/    smoke test, hardening checks, backup and restore, test-database wrapper, start-up diagnostics
 scanning/   Semgrep project rules (tested against annotated examples)
 docs/adr/   architecture decision records
+docs/runbooks/  operating procedures: backup and restore, key rotation
 ```
 
 ## Architecture and plan

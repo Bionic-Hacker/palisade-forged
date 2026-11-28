@@ -2,6 +2,9 @@
 
 - Secrets are encrypted at rest with Fernet (AES-128-CBC + HMAC-SHA256) using a key held outside
   the database, so a database dump alone does not yield working second factors.
+- The key rotates without downtime: new secrets are encrypted under the current key, and a
+  previous key is accepted for decryption until `rotate-keys` re-encrypts everything
+  (docs/runbooks/key-rotation.md).
 - A code is accepted for the current 30-second step or one step either side (clock drift), and
   only if its step is newer than the last one accepted, so codes cannot be replayed.
 - Recovery codes are single-use, high-entropy, and stored only as hashes.
@@ -15,7 +18,7 @@ import re
 import secrets
 
 import pyotp
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
 from app.core.clock import utcnow
 from app.core.config import Settings
@@ -32,7 +35,12 @@ _ALLOWED_DRIFT_STEPS = 1
 class MfaService:
     def __init__(self, settings: Settings) -> None:
         _, encryption_key = settings.require_auth_secrets()
-        self._fernet = Fernet(encryption_key.get_secret_value().encode())
+        self._current = Fernet(encryption_key.get_secret_value().encode())
+        keys = [self._current]
+        if settings.mfa_previous_encryption_key is not None:
+            keys.append(Fernet(settings.mfa_previous_encryption_key.get_secret_value().encode()))
+        # Encrypts with the first key; decrypts with any of them.
+        self._fernet = MultiFernet(keys)
 
     @staticmethod
     def new_secret() -> str:
@@ -46,6 +54,22 @@ class MfaService:
             return self._fernet.decrypt(token).decode()
         except InvalidToken as exc:
             # Wrong key or tampered ciphertext: never fall back to accepting the code.
+            raise RuntimeError("MFA secret could not be decrypted") from exc
+
+    def needs_rotation(self, token: bytes) -> bool:
+        """True if the token is readable only under the previous key."""
+        try:
+            self._current.decrypt(token)
+        except InvalidToken:
+            self.decrypt(token)  # raises if no key at all can read it
+            return True
+        return False
+
+    def rotate(self, token: bytes) -> bytes:
+        """Re-encrypt under the current key (a token already under it is re-encrypted too)."""
+        try:
+            return self._fernet.rotate(token)
+        except InvalidToken as exc:
             raise RuntimeError("MFA secret could not be decrypted") from exc
 
     @staticmethod

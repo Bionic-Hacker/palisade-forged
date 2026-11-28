@@ -9,6 +9,9 @@ Credentials are bound to their integration: the integration's ID and tenant are 
 alongside the ciphertext. A ciphertext copied onto another integration row, or into another
 tenant, does not decrypt.
 
+Rotation follows the MFA key (docs/runbooks/key-rotation.md): with a previous deployment key
+configured, credentials sealed under it still open, and `reseal` moves them to the current key.
+
 The ``SecretBox`` interface is the seam for an enterprise deployment, where the same calls go to
 HashiCorp Vault, AWS KMS or Azure Key Vault and the database keeps only a reference.
 """
@@ -19,10 +22,12 @@ import base64
 import hashlib
 import hmac
 import uuid
+from dataclasses import dataclass
 
 from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from pydantic import SecretStr
 
 from app.core.config import Settings
 
@@ -37,34 +42,72 @@ def _binding(integration_id: uuid.UUID, tenant_id: uuid.UUID) -> bytes:
     return f"{tenant_id}/{integration_id}".encode()
 
 
-class SecretBox:
-    def __init__(self, settings: Settings) -> None:
-        _, master = settings.require_auth_secrets()
+@dataclass(frozen=True)
+class _Keys:
+    fernet: Fernet
+    mac: bytes
+
+    @classmethod
+    def derive(cls, master: SecretStr) -> _Keys:
         material = base64.urlsafe_b64decode(master.get_secret_value().encode())
         derived = HKDF(algorithm=hashes.SHA256(), length=64, salt=None, info=_PURPOSE).derive(
             material
         )
-        self._fernet = Fernet(base64.urlsafe_b64encode(derived[:32]))
-        self._mac_key = derived[32:]
+        return cls(Fernet(base64.urlsafe_b64encode(derived[:32])), derived[32:])
 
-    def _tag(self, binding: bytes, token: bytes) -> bytes:
-        return hmac.new(self._mac_key, binding + b"|" + token, hashlib.sha256).digest()
+    def tag(self, binding: bytes, token: bytes) -> bytes:
+        return hmac.new(self.mac, binding + b"|" + token, hashlib.sha256).digest()
+
+    def open(self, binding: bytes, sealed: bytes) -> str | None:
+        """The plaintext if these keys sealed it for this binding; None otherwise."""
+        tag, token = sealed[:32], sealed[32:]
+        if not hmac.compare_digest(tag, self.tag(binding, token)):
+            return None
+        try:
+            return self.fernet.decrypt(token).decode()
+        except InvalidToken:
+            return None
+
+
+class SecretBox:
+    def __init__(self, settings: Settings) -> None:
+        _, master = settings.require_auth_secrets()
+        self._current = _Keys.derive(master)
+        previous = settings.mfa_previous_encryption_key
+        self._previous = _Keys.derive(previous) if previous is not None else None
 
     def seal(self, secret: str, *, integration_id: uuid.UUID, tenant_id: uuid.UUID) -> bytes:
-        token = self._fernet.encrypt(secret.encode())
-        return self._tag(_binding(integration_id, tenant_id), token) + token
+        token = self._current.fernet.encrypt(secret.encode())
+        return self._current.tag(_binding(integration_id, tenant_id), token) + token
 
     def open(self, sealed: bytes, *, integration_id: uuid.UUID, tenant_id: uuid.UUID) -> str:
-        tag, token = sealed[:32], sealed[32:]
-        expected = self._tag(_binding(integration_id, tenant_id), token)
-        if not hmac.compare_digest(tag, expected):
-            raise CredentialError("credential does not belong to this integration")
-        try:
-            return self._fernet.decrypt(token).decode()
-        except InvalidToken as exc:
-            raise CredentialError("credential could not be decrypted") from exc
+        binding = _binding(integration_id, tenant_id)
+        for keys in (self._current, self._previous):
+            if keys is not None and (plain := keys.open(binding, sealed)) is not None:
+                return plain
+        raise CredentialError("credential does not belong to this integration, or cannot be read")
+
+    def needs_rotation(
+        self, sealed: bytes, *, integration_id: uuid.UUID, tenant_id: uuid.UUID
+    ) -> bool:
+        """True if only the previous key can open it. Raises if no key can."""
+        if self._current.open(_binding(integration_id, tenant_id), sealed) is not None:
+            return False
+        self.open(sealed, integration_id=integration_id, tenant_id=tenant_id)
+        return True
+
+    def reseal(
+        self, sealed: bytes, *, integration_id: uuid.UUID, tenant_id: uuid.UUID
+    ) -> tuple[bytes, str]:
+        """Re-seal under the current key; returns the new ciphertext and its new fingerprint."""
+        plain = self.open(sealed, integration_id=integration_id, tenant_id=tenant_id)
+        return (
+            self.seal(plain, integration_id=integration_id, tenant_id=tenant_id),
+            self.fingerprint(plain),
+        )
 
     def fingerprint(self, secret: str) -> str:
         """A short label so people can tell which credential is set. Keyed, so a weak password
-        cannot be guessed offline from it."""
-        return "hmac:" + hmac.new(self._mac_key, secret.encode(), hashlib.sha256).hexdigest()[:12]
+        cannot be guessed offline from it (and it changes when the key rotates)."""
+        digest = hmac.new(self._current.mac, secret.encode(), hashlib.sha256).hexdigest()
+        return "hmac:" + digest[:12]

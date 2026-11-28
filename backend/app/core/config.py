@@ -93,6 +93,10 @@ class Settings(BaseSettings):
     # before a rotation stay valid until they expire. Remove it after the access token lifetime.
     jwt_previous_signing_key: SecretStr | None = None
     mfa_encryption_key: SecretStr | None = None  # Fernet key: encrypts TOTP secrets at rest
+    # Key rotation (runbooks/key-rotation.md): the previous key, accepted for decryption only, so
+    # secrets encrypted before a rotation stay readable until `rotate-keys` re-encrypts them.
+    # Remove it once `rotate-keys --check` reports nothing left under it.
+    mfa_previous_encryption_key: SecretStr | None = None
     access_token_ttl_seconds: int = Field(default=600, ge=60, le=3600)
     refresh_token_ttl_seconds: int = Field(default=8 * 3600, ge=300, le=7 * 24 * 3600)
     session_max_age_seconds: int = Field(default=24 * 3600, ge=300, le=30 * 24 * 3600)
@@ -191,7 +195,11 @@ class Settings(BaseSettings):
         return [ipaddress.ip_network(c, strict=True) for c in self.integration_egress_cidrs]
 
     @field_validator(
-        "jwt_signing_key", "jwt_previous_signing_key", "mfa_encryption_key", mode="before"
+        "jwt_signing_key",
+        "jwt_previous_signing_key",
+        "mfa_encryption_key",
+        "mfa_previous_encryption_key",
+        mode="before",
     )
     @classmethod
     def _empty_is_unset(cls, value: object) -> object:
@@ -207,7 +215,7 @@ class Settings(BaseSettings):
             raise ValueError("JWT signing keys must be at least 32 bytes")
         return value
 
-    @field_validator("mfa_encryption_key")
+    @field_validator("mfa_encryption_key", "mfa_previous_encryption_key")
     @classmethod
     def _valid_fernet_key(cls, value: SecretStr | None) -> SecretStr | None:
         if value is not None:
@@ -216,6 +224,19 @@ class Settings(BaseSettings):
             except ValueError as exc:
                 raise ValueError("mfa_encryption_key must be a urlsafe-base64 32-byte key") from exc
         return value
+
+    @model_validator(mode="after")
+    def _previous_key_differs(self) -> Settings:
+        current, previous = self.mfa_encryption_key, self.mfa_previous_encryption_key
+        if previous is not None and current is None:
+            raise ValueError("mfa_previous_encryption_key needs a current mfa_encryption_key")
+        if (
+            previous is not None
+            and current is not None
+            and previous.get_secret_value() == current.get_secret_value()
+        ):
+            raise ValueError("mfa_previous_encryption_key must differ from the current key")
+        return self
 
     @model_validator(mode="after")
     def _enforce_secure_defaults(self) -> Settings:
