@@ -53,6 +53,18 @@ key. These come first.
 - **Accepted findings are explicit.** `.trivyignore` lists each accepted CVE with who accepted it,
   why, and a review date. It starts empty.
 - **A CycloneDX SBOM per image** is kept as a CI artifact for 90 days.
+- **Pins are checked for staleness.** Digest pins stop same-tag security rebuilds from arriving,
+  and Dependabot proposes new versions, not new digests. `make image-freshness` (also run in CI,
+  warning only) reports every pinned image whose tag has moved on.
+- **What the first scan found, and the fixes.** Moving to current digests was not enough:
+  - *web:* the stable nginx image pins nginx 1.30.6, with four critical fixes not yet in
+    nginx.org's stable packages. The base is now `nginx-unprivileged:mainline-alpine` (nginx
+    recommends mainline; same layout, user and configuration), plus `apk upgrade`.
+  - *db:* the local server is now a small image (`db/server.Dockerfile`): `apk upgrade`, and
+    gosu, whose bundled Go runtime lagged Go's security releases by a year, is deleted and replaced
+    by a two-line script over Alpine's `su-exec` (same command line, so the official entrypoint is
+    unchanged). Overwriting it in place was not enough: the scanner still saw the Go binary in
+    the lower layer until the deletion was recorded.
 - **Trivy is installed from its release, checked against a pinned SHA-256,** not through a
   third-party GitHub Action: a hash-pinned binary cannot change underneath the pipeline, and
   security-tool actions are a known supply-chain target.
