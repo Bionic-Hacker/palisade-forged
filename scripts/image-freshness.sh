@@ -26,6 +26,6 @@ while read -r pinned; do
     [[ -n "${GITHUB_ACTIONS:-}" ]] && echo "::warning title=Stale image pin::$ref now points to $current"
   fi
 done < <(grep -rhoE '[a-z0-9./-]+:[A-Za-z0-9._-]+@sha256:[a-f0-9]{64}' \
-  backend/Dockerfile frontend/Dockerfile db/Dockerfile docker-compose.yml Makefile | sort -u)
+  backend/Dockerfile frontend/Dockerfile db/Dockerfile db/server.Dockerfile docker-compose.yml Makefile | sort -u)
 
 echo "$stale stale pin(s)."

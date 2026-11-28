@@ -1,0 +1,16 @@
+# syntax=docker/dockerfile:1.7
+# Palisade Forged database server for the local stack: the official PostgreSQL image, plus the OS
+# security fixes published since it was built (the Trivy gate blocks on a fixable HIGH or
+# CRITICAL finding, ADR-0008).
+#
+# The image drops from root to the postgres user with gosu, a Go binary whose bundled Go runtime
+# lags behind Go's security releases. It is replaced by su-exec, Alpine's small C equivalent with
+# the same command line (`gosu postgres cmd` == `su-exec postgres cmd`), so the entrypoint is
+# unchanged. In AWS the database is RDS and none of this ships.
+
+# checkov:skip=CKV_DOCKER_2: the health check is defined in docker-compose.yml (pg_isready over TCP)
+# checkov:skip=CKV_DOCKER_3: the entrypoint starts as root only to chown the data directory, then drops to postgres
+FROM postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+RUN apk upgrade --no-cache \
+ && apk add --no-cache su-exec \
+ && ln -sf "$(command -v su-exec)" /usr/local/bin/gosu

@@ -210,7 +210,6 @@ jobs:
         run: |
           make env
           docker compose build
-          docker compose pull db
       - name: Scan every image (blocking on fixable HIGH or CRITICAL) and write an SBOM for each
         run: |
           mkdir -p sbom
