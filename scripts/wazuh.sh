@@ -116,17 +116,20 @@ certificates() {
 server_certificate() {
   # Read from inside the manager, not over the network: this is the independent copy that the
   # fingerprint Palisade Forged shows must match.
-  compose exec -T wazuh.manager cat /var/ossec/api/configuration/ssl/server.crt
+  # </dev/null: exec would otherwise swallow whatever is on stdin (a request body being piped).
+  compose exec -T wazuh.manager cat /var/ossec/api/configuration/ssl/server.crt </dev/null
 }
 
 fingerprint() { server_certificate | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2; }
 
 # curl to this machine's Wazuh API, pinned to the server's own key (never a blind -k).
+API_PIN=""
 api() {
-  local pin
-  pin=$(server_certificate | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der |
-    openssl dgst -sha256 -binary | openssl base64)
-  curl --silent --show-error --insecure --pinnedpubkey "sha256//$pin" "$@"
+  if [[ -z "$API_PIN" ]]; then
+    API_PIN=$(server_certificate | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der |
+      openssl dgst -sha256 -binary | openssl base64)
+  fi
+  curl --silent --show-error --insecure --pinnedpubkey "sha256//$API_PIN" "$@"
 }
 
 # Small, fixed readers for Wazuh's JSON answers (stdin), so no answer is ever evaluated.
