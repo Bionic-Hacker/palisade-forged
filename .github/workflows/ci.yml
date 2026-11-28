@@ -204,6 +204,8 @@ jobs:
           echo "${TRIVY_SHA256}  /tmp/trivy.tgz" | sha256sum --check --strict
           sudo tar -xzf /tmp/trivy.tgz -C /usr/local/bin trivy
           trivy --version
+      - name: Pinned base images still current? (warns, never fails)
+        run: ./scripts/image-freshness.sh
       - name: Build the images exactly as `make dev` does
         run: |
           make env

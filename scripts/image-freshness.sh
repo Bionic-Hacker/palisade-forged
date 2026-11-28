@@ -8,7 +8,7 @@
 #
 #   ./scripts/image-freshness.sh     # needs docker buildx and registry access
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 2
 
 stale=0
 while read -r pinned; do
