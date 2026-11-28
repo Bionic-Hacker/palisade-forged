@@ -45,7 +45,7 @@ jobs:
       # Ephemeral PostgreSQL for integration and security tests, bound to the runner only.
       # The admin password is unique per run and the database is destroyed with the job.
       postgres:
-        image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
         env:
           POSTGRES_DB: palisade_test
           POSTGRES_USER: palisade_admin

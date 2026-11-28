@@ -6,7 +6,7 @@
 # - Scanned by Trivy on every CI run (scripts/scan.sh, ADR-0020). Debian 13 (trixie), the
 #   current stable release: Debian 12 is oldstable and receives fewer security fixes.
 
-ARG PYTHON_IMAGE=python:3.12-slim-trixie@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f
+ARG PYTHON_IMAGE=python:3.12-slim-trixie@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
 
 # checkov:skip=CKV_DOCKER_7: the base image is a build argument whose default above is pinned
 FROM ${PYTHON_IMAGE} AS builder
