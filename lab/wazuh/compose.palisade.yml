@@ -1,0 +1,48 @@
+# Palisade Forged's changes to the official Wazuh single-node deployment (wazuh-docker, pinned in
+# scripts/wazuh.sh). `make wazuh` merges this file over Wazuh's own docker-compose.yml, so the
+# upstream files stay untouched and upgrading is a version bump. See docs/runbooks/wazuh-lab.md.
+#
+# What changes, and why:
+#   * nothing listens beyond this machine except the two agent ports: the server API, the
+#     dashboard and the indexer are bound to 127.0.0.1 or not published at all;
+#   * the API's admin user (wazuh-wui) gets a generated password instead of the published default;
+#   * the manager joins the palisade-tools network, so the Palisade Forged API reaches it as
+#     https://wazuh.manager:55000 and nothing else of Wazuh's is reachable from Palisade;
+#   * a small Linux agent (lab-linux-01) enrolls, so the first sync has a real host to show.
+# Needs Docker Compose 2.24.4 or later (the !override and !reset tags).
+
+services:
+  wazuh.manager:
+    ports: !override
+      - "1514:1514" # agent events (agents on your network connect here)
+      - "1515:1515" # agent enrollment
+      - "127.0.0.1:55000:55000" # server API: this machine only
+    environment:
+      API_PASSWORD: ${WAZUH_API_PASSWORD:?run make wazuh}
+    networks: [default, palisade-tools]
+
+  wazuh.indexer:
+    ports: !reset [] # the manager and dashboard reach it inside Wazuh's own network
+
+  wazuh.dashboard:
+    ports: !override
+      - "127.0.0.1:${WAZUH_DASHBOARD_PORT:-5601}:5601"
+    environment:
+      API_PASSWORD: ${WAZUH_API_PASSWORD:?run make wazuh}
+    volumes:
+      # The dashboard's API connection, written with the generated password (replaces upstream's).
+      - ${WAZUH_STATE:?run make wazuh}/wazuh.yml:/usr/share/wazuh-dashboard/data/wazuh/config/wazuh.yml
+
+  lab-agent:
+    image: wazuh/wazuh-agent:${WAZUH_VERSION:?run make wazuh}
+    hostname: lab-linux-01
+    restart: unless-stopped
+    environment:
+      WAZUH_MANAGER_SERVER: wazuh.manager
+      WAZUH_AGENT_NAME: lab-linux-01
+      WAZUH_AGENT_GROUP: default
+    depends_on: [wazuh.manager]
+
+networks:
+  palisade-tools:
+    external: true # created by Palisade Forged's own stack (make dev)

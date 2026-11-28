@@ -60,6 +60,10 @@ check "database port is not published to the host" \
   bash -c "! docker inspect -f '{{json .NetworkSettings.Ports}}' $(container_id db) | grep -q HostPort"
 check "database network is internal (no route out)" \
   bash -c "[[ \$(docker network inspect -f '{{.Internal}}' palisade_data) == true ]]"
+check "tools network is internal (a lab tool reaches nothing else through it)" \
+  bash -c "[[ \$(docker network inspect -f '{{.Internal}}' palisade-tools) == true ]]"
+check "of Palisade's containers, only the API is on the tools network" \
+  bash -c "! docker inspect -f '{{json .NetworkSettings.Networks}}' $(container_id db) $(container_id web) | grep -q palisade-tools"
 check "API is bound to localhost only" \
   bash -c "docker compose port api 8000 | grep -q '^127.0.0.1:'"
 check "web is bound to localhost only" \

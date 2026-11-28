@@ -64,7 +64,7 @@ def estate(db_app: FastAPI, db_client: TestClient, migrator_engine: Engine) -> d
             "connector": "wazuh",
             "name": "Wazuh lab",
             "base_url": "https://wazuh.lab",
-            "credential": "wazuh-api-password",
+            "credential": "palisade:wazuh-api-password",
         },
     )
     assert created.status_code == 201, created.text
@@ -122,7 +122,7 @@ def test_rotation_moves_everything_and_then_the_old_key_can_go(
                 integration_id=integration.id,
                 tenant_id=integration.tenant_id,
             )
-            == "wazuh-api-password"
+            == "palisade:wazuh-api-password"
         )
         assert integration.credential_fingerprint != before
 

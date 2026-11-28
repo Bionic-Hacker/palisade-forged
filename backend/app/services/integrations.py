@@ -11,13 +11,19 @@ What it guarantees:
   * a health probe is an outbound connection, so it goes through the SSRF-safe probe
     (app/integrations/probe.py) and a per-user rate limit; a refused address is audited;
   * every health check is stored with its provenance: LIVE for a real tool, SIMULATED for a
-    simulated one (which makes no network call at all).
+    simulated one (which makes no network call at all);
+  * a stored login is sent only to a server that is trusted: its certificate verified by a CA, or
+    pinned by an engineer after comparing fingerprints (ADR-0009). Pinning checks the server
+    presents that certificate now; changing the address forgets the pin with the credential;
+  * a sync (Wazuh agents into Assets) holds no database lock while it talks to the tool, writes
+    everything it learned in one transaction, never deletes an asset, and is audited with counts.
 """
 
 from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -42,7 +48,19 @@ from app.integrations.probe import (
     parse_target,
 )
 from app.integrations.probe import probe as run_probe
+from app.integrations.safe_http import (
+    Certificate,
+    SafeSession,
+    Tls,
+    TransportError,
+    display_pin,
+    fetch_certificate,
+    normalise_pin,
+)
+from app.integrations.simulated import simulated_wazuh_agents
+from app.integrations.wazuh import WazuhAgent, WazuhClient, WazuhError, split_login
 from app.models.approval import ApprovalRequest
+from app.models.asset import Asset
 from app.models.audit import AuditResult
 from app.models.integration import (
     Health,
@@ -54,11 +72,13 @@ from app.models.integration import (
 from app.models.user import User
 from app.schemas.approvals import ApprovalOut
 from app.schemas.integrations import (
+    CertificateOut,
     ConnectorOut,
     HealthCheckOut,
     IntegrationCreate,
     IntegrationOut,
     IntegrationUpdate,
+    SyncOut,
 )
 from app.security.secrets import SecretBox
 from app.services import audit
@@ -66,6 +86,7 @@ from app.services.approvals import ApprovalAction, ApprovalService, Executor
 from app.services.audit import AuditAction, RequestContext
 
 Prober = Callable[..., ProbeResult]
+CertificateFetcher = Callable[..., Certificate]
 
 
 def not_found() -> ApiError:
@@ -84,6 +105,8 @@ def connector_out(c: Connector) -> ConnectorOut:
         produces=sorted(c.produces),
         summary=c.summary,
         default_port=c.default_port,
+        authenticated_health=c.authenticated_health,
+        syncs_assets=c.syncs_assets,
     )
 
 
@@ -91,6 +114,10 @@ def data_provenance(integration: Integration, connector: Connector) -> Provenanc
     if integration.mode is IntegrationMode.SIMULATED:
         return Provenance.SIMULATED
     return Provenance.IMPORTED if connector.ingestion is Ingestion.IMPORT else Provenance.LIVE
+
+
+def tls_policy(integration: Integration) -> Tls:
+    return Tls(verify=integration.verify_tls, pin_sha256=integration.tls_pin_sha256)
 
 
 def to_out(integration: Integration) -> IntegrationOut:
@@ -105,12 +132,17 @@ def to_out(integration: Integration) -> IntegrationOut:
         data_provenance=data_provenance(integration, c),
         status=integration.status,
         verify_tls=integration.verify_tls,
+        tls_pin=display_pin(integration.tls_pin_sha256) if integration.tls_pin_sha256 else None,
+        tls_pinned_at=integration.tls_pinned_at,
+        tls_trusted=tls_policy(integration).trusted,
         credential_set=integration.credential_sealed is not None,
         credential_fingerprint=integration.credential_fingerprint,
         credential_set_at=integration.credential_set_at,
         health=integration.health,
         health_detail=integration.health_detail,
         last_checked_at=integration.last_checked_at,
+        last_synced_at=integration.last_synced_at,
+        sync_detail=integration.sync_detail,
         created_by=integration.created_by_label,
         created_at=integration.created_at,
         updated_at=integration.updated_at,
@@ -127,12 +159,14 @@ class IntegrationService:
         ctx: RequestContext,
         box: SecretBox,
         prober: Prober = run_probe,
+        certificate_fetcher: CertificateFetcher = fetch_certificate,
     ) -> None:
         self.db = db
         self.settings = settings
         self.ctx = ctx
         self.box = box
         self.prober = prober
+        self.certificate_fetcher = certificate_fetcher
 
     # --- helpers --------------------------------------------------------------------------
 
@@ -207,6 +241,15 @@ class IntegrationService:
                 "credential_not_used",
                 f"{connector.name} does not take a stored credential.",
             )
+        if connector.credential is CredentialKind.USERNAME_PASSWORD:
+            try:
+                split_login(credential)
+            except ValueError:
+                raise ApiError(
+                    422,
+                    "invalid_credential_format",
+                    f"{connector.name} takes a username and a password (username:password).",
+                ) from None
         integration.credential_sealed = self.box.seal(
             credential, integration_id=integration.id, tenant_id=integration.tenant_id
         )
@@ -218,6 +261,25 @@ class IntegrationService:
         integration.credential_sealed = None
         integration.credential_fingerprint = None
         integration.credential_set_at = None
+
+    def _net(self) -> dict[str, object]:
+        """The outbound-connection rules every call to a tool follows."""
+        return {
+            "timeout_seconds": self.settings.integration_probe_timeout_seconds,
+            "allow_loopback": not self.settings.is_deployed,
+            "egress_networks": self.settings.egress_networks(),
+        }
+
+    def _blocked(self, actor: User, integration_id: uuid.UUID, exc: UnsafeTargetError) -> None:
+        """An address that passed validation resolved somewhere forbidden: audited, denied."""
+        self._audit(
+            AuditAction.INTEGRATION_PROBE_BLOCKED,
+            actor,
+            self._get(integration_id),
+            AuditResult.DENIED,
+            reason=str(exc),
+        )
+        self.db.commit()
 
     def _approvals(self) -> ApprovalService:
         return ApprovalService(db=self.db, settings=self.settings, ctx=self.ctx)
@@ -362,6 +424,11 @@ class IntegrationService:
                 # Never send a credential to a server it was not issued for.
                 credential_wiped = integration.credential_sealed is not None
                 self._wipe_credential(integration)
+                # A pin vouches for one server's certificate; a new address is a new server.
+                if integration.tls_pin_sha256 is not None:
+                    before["tls_pin"] = integration.tls_pin_sha256
+                integration.tls_pin_sha256 = None
+                integration.tls_pinned_at = None
                 integration.health = Health.UNKNOWN
                 integration.health_detail = None
 
@@ -461,32 +528,39 @@ class IntegrationService:
             result = ProbeResult(ProbeOutcome.HEALTHY, "simulated: no network call was made")
             provenance, source = Provenance.SIMULATED, None
         else:
-            # Read what we need, then let go of the row: the probe can take seconds.
-            base_url, verify_tls = integration.base_url, integration.verify_tls
-            self.db.commit()
             provenance, source = Provenance.LIVE, integration.id
-            if base_url is None:  # pragma: no cover - guarded by the address rules
+            if integration.base_url is None:  # pragma: no cover - guarded by the address rules
                 raise ApiError(409, "address_required", "This integration has no address.")
+            target = self._target(integration.base_url, connector)
+            tls = tls_policy(integration)
+            login = self._login_if_usable(integration, connector, tls)
+            # Read what we need, then let go of the row: talking to the tool can take seconds.
+            self.db.commit()
             try:
-                result = self.prober(
-                    self._target(base_url, connector),
-                    path=connector.health_path,
-                    verify_tls=verify_tls,
-                    timeout_seconds=self.settings.integration_probe_timeout_seconds,
-                    allow_loopback=not self.settings.is_deployed,
-                    egress_networks=self.settings.egress_networks(),
-                )
+                if login is not None:
+                    result = self._signed_in_check(target, tls, login)
+                else:
+                    result = self.prober(
+                        target,
+                        path=connector.health_path,
+                        verify_tls=tls.verify,
+                        **self._net(),
+                    )
+                    if connector.authenticated_health and result.outcome is ProbeOutcome.HEALTHY:
+                        result = ProbeResult(
+                            result.outcome,
+                            f"{result.detail} (reachable only: {self._why_unsigned(integration)})",
+                            result.status_code,
+                            result.latency_ms,
+                        )
             except UnsafeTargetError as exc:
-                # The address passed validation but resolved somewhere forbidden: DNS changed,
-                # or someone is probing for internal services. Recorded, and audited as denied.
                 result = ProbeResult(ProbeOutcome.DOWN, f"refused: {exc}")
-                integration = self._get(integration_id)
-                self._audit(
-                    AuditAction.INTEGRATION_PROBE_BLOCKED,
-                    principal.user,
-                    integration,
-                    AuditResult.DENIED,
-                    reason=str(exc),
+                self._blocked(principal.user, integration_id, exc)
+            if result.detail == "TLS verification failed" and tls.pin_sha256 is None:
+                result = ProbeResult(
+                    result.outcome,
+                    "TLS verification failed: if the server uses its own certificate, "
+                    "read it and pin it",
                 )
 
         check_label(provenance, source)
@@ -529,6 +603,275 @@ class IntegrationService:
             source_integration_id=record.source_integration_id,
         )
 
+    def _login_if_usable(
+        self, integration: Integration, connector: Connector, tls: Tls
+    ) -> str | None:
+        """The stored login, if this connector signs in and the server is trusted with it."""
+        if not connector.authenticated_health or integration.credential_sealed is None:
+            return None
+        if not tls.trusted or not (integration.base_url or "").startswith("https://"):
+            return None
+        return self.box.open(
+            integration.credential_sealed,
+            integration_id=integration.id,
+            tenant_id=integration.tenant_id,
+        )
+
+    @staticmethod
+    def _why_unsigned(integration: Integration) -> str:
+        if integration.credential_sealed is None:
+            return "no login stored"
+        if not (integration.base_url or "").startswith("https://"):
+            return "a login is only sent over https"
+        return "pin the server's certificate to sign in"
+
+    def _signed_in_check(self, target: Target, tls: Tls, login: str) -> ProbeResult:
+        started = utcnow()
+        try:
+            with SafeSession(target, tls=tls, **self._net()) as session:  # type: ignore[arg-type]
+                client = WazuhClient(session, login)
+                info = client.info()
+                summary = client.agent_summary()
+        except TransportError as exc:
+            # WazuhError (it answered, but refused or misbehaved) is a degraded tool; a
+            # transport failure (refused, timed out, wrong certificate) is a down one.
+            outcome = ProbeOutcome.DEGRADED if isinstance(exc, WazuhError) else ProbeOutcome.DOWN
+            return ProbeResult(outcome, str(exc))
+        latency = int((utcnow() - started).total_seconds() * 1000)
+        return ProbeResult(
+            ProbeOutcome.HEALTHY,
+            f"signed in as {client.username}: Wazuh {info.version} on {info.hostname}, "
+            f"{summary.active} of {summary.total} agents active",
+            200,
+            latency,
+        )
+
+    # --- certificates ---------------------------------------------------------------------
+
+    def _https_target(self, integration: Integration) -> Target:
+        connector = CONNECTORS[integration.connector]
+        if not integration.base_url or not integration.base_url.startswith("https://"):
+            raise ApiError(409, "not_https", "Only an https address has a certificate to pin.")
+        if integration.mode is not IntegrationMode.LIVE:
+            raise ApiError(409, "simulated", "A simulated integration has no server to trust.")
+        return self._target(integration.base_url, connector)
+
+    def _fetch(self, principal: Principal, integration: Integration) -> Certificate:
+        target = self._https_target(integration)
+        integration_id = integration.id
+        self.db.commit()  # no lock held during the handshake
+        try:
+            return self.certificate_fetcher(target, **self._net())
+        except UnsafeTargetError as exc:
+            self._blocked(principal.user, integration_id, exc)
+            raise ApiError(422, "invalid_address", f"Address refused: {exc}") from None
+        except TransportError as exc:
+            raise ApiError(
+                502, "tool_unreachable", f"Could not read the certificate: {exc}."
+            ) from None
+
+    def inspect_certificate(
+        self, principal: Principal, integration_id: uuid.UUID
+    ) -> CertificateOut:
+        integration = self._get(integration_id)
+        pinned = integration.tls_pin_sha256
+        cert = self._fetch(principal, integration)
+        return CertificateOut(
+            sha256=display_pin(cert.sha256),
+            subject=cert.subject,
+            issuer=cert.issuer,
+            self_signed=cert.self_signed,
+            not_before=cert.not_before,
+            not_after=cert.not_after,
+            dns_names=list(cert.dns_names),
+            key=cert.key,
+            matches_pin=None if pinned is None else cert.sha256 == pinned,
+        )
+
+    def pin_certificate(
+        self, principal: Principal, integration_id: uuid.UUID, sha256: str
+    ) -> IntegrationOut:
+        try:
+            wanted = normalise_pin(sha256)
+        except ValueError as exc:
+            raise ApiError(422, "invalid_fingerprint", f"{str(exc).capitalize()}.") from None
+        integration = self._get(integration_id)
+        if integration.status is IntegrationStatus.DISCONNECTED:
+            raise ApiError(409, "disconnected", "This integration is disconnected for good.")
+        # Pin only what the server presents now: a typo, or a server that changed since the
+        # engineer looked, is refused rather than locking the integration out.
+        presented = self._fetch(principal, integration)
+        if presented.sha256 != wanted:
+            raise ApiError(
+                409,
+                "fingerprint_mismatch",
+                "The server is not presenting that certificate. Check the fingerprint again.",
+            )
+        integration = self._get(integration_id, lock=True)
+        previous = integration.tls_pin_sha256
+        integration.tls_pin_sha256 = wanted
+        integration.tls_pinned_at = utcnow()
+        integration.updated_at = integration.tls_pinned_at
+        self._audit(
+            AuditAction.INTEGRATION_TLS_PINNED,
+            principal.user,
+            integration,
+            sha256=display_pin(wanted),
+            replaced=display_pin(previous) if previous else None,
+            subject=presented.subject,
+            not_after=presented.not_after.isoformat(),
+        )
+        self.db.commit()
+        return to_out(integration)
+
+    def unpin_certificate(self, principal: Principal, integration_id: uuid.UUID) -> IntegrationOut:
+        integration = self._get(integration_id, lock=True)
+        if integration.tls_pin_sha256 is None:
+            return to_out(integration)
+        previous = integration.tls_pin_sha256
+        integration.tls_pin_sha256 = None
+        integration.tls_pinned_at = None
+        integration.updated_at = utcnow()
+        self._audit(
+            AuditAction.INTEGRATION_TLS_UNPINNED,
+            principal.user,
+            integration,
+            sha256=display_pin(previous),
+        )
+        self.db.commit()
+        return to_out(integration)
+
+    # --- assets ---------------------------------------------------------------------------
+
+    def sync_assets(self, principal: Principal, integration_id: uuid.UUID) -> SyncOut:
+        integration = self._get(integration_id)
+        connector = CONNECTORS[integration.connector]
+        if not connector.syncs_assets:
+            raise ApiError(409, "sync_not_supported", f"{connector.name} has no assets to sync.")
+        if integration.status is not IntegrationStatus.ACTIVE:
+            raise ApiError(409, "not_active", "Only an active integration can be synced.")
+
+        if integration.mode is IntegrationMode.SIMULATED:
+            agents = simulated_wazuh_agents(utcnow())
+            provenance, source = Provenance.SIMULATED, None
+        else:
+            provenance, source = Provenance.LIVE, integration.id
+            tls = tls_policy(integration)
+            login = self._login_if_usable(integration, connector, tls)
+            if login is None:
+                raise ApiError(
+                    409,
+                    "cannot_sign_in",
+                    f"Cannot sign in to {integration.name}: {self._why_unsigned(integration)}.",
+                )
+            target = self._target(integration.base_url or "", connector)
+            self.db.commit()  # no lock held while the tool answers
+            try:
+                with SafeSession(target, tls=tls, **self._net()) as session:  # type: ignore[arg-type]
+                    agents = WazuhClient(session, login).agents()
+            except UnsafeTargetError as exc:
+                self._blocked(principal.user, integration_id, exc)
+                raise ApiError(422, "invalid_address", f"Address refused: {exc}") from None
+            except TransportError as exc:
+                self._sync_failed(principal.user, integration_id, str(exc))
+                raise ApiError(502, "sync_failed", f"The sync failed: {exc}.") from None
+        check_label(provenance, source)
+        return self._apply_sync(principal.user, integration_id, agents, provenance, source)
+
+    def _sync_failed(self, actor: User, integration_id: uuid.UUID, reason: str) -> None:
+        integration = self._get(integration_id, lock=True)
+        integration.sync_detail = f"failed: {reason}"[:200]
+        self._audit(
+            AuditAction.INTEGRATION_SYNCED, actor, integration, AuditResult.FAILURE, reason=reason
+        )
+        self.db.commit()
+
+    def _apply_sync(
+        self,
+        actor: User,
+        integration_id: uuid.UUID,
+        agents: list[WazuhAgent],
+        provenance: Provenance,
+        source: uuid.UUID | None,
+    ) -> SyncOut:
+        # The row lock serialises concurrent syncs of one integration.
+        integration = self._get(integration_id, lock=True)
+        now = utcnow()
+        existing = {
+            a.source_ref: a
+            for a in self.db.scalars(select(Asset).where(Asset.integration_id == integration.id))
+        }
+        tally = _Tally()
+        seen: set[str] = set()
+        for agent in agents:
+            seen.add(agent.agent_id)
+            observed = _observed(agent)
+            row = existing.get(agent.agent_id)
+            if row is None:
+                self.db.add(
+                    Asset(
+                        id=uuid.uuid4(),
+                        tenant_id=integration.tenant_id,
+                        integration_id=integration.id,
+                        first_synced_at=now,
+                        last_synced_at=now,
+                        observed_at=now,
+                        provenance=provenance,
+                        source_integration_id=source,
+                        source_ref=agent.agent_id,
+                        **observed,
+                    )
+                )
+                tally.created += 1
+                continue
+            changed = any(getattr(row, k) != v for k, v in observed.items())
+            for key, value in observed.items():
+                setattr(row, key, value)
+            row.last_synced_at = now
+            row.observed_at = now
+            if row.removed_at is not None:
+                row.removed_at = None
+                tally.restored += 1
+            elif changed:
+                tally.updated += 1
+            else:
+                tally.unchanged += 1
+        for ref, row in existing.items():
+            if ref not in seen and row.removed_at is None:
+                row.removed_at = now
+                row.last_synced_at = now
+                tally.removed += 1
+
+        detail = (
+            f"{len(agents)} hosts: {tally.created} new, {tally.updated} changed, "
+            f"{tally.removed} removed, {tally.restored} back"
+        )
+        integration.last_synced_at = now
+        integration.sync_detail = detail
+        self._audit(
+            AuditAction.INTEGRATION_SYNCED,
+            actor,
+            integration,
+            provenance=provenance.value,
+            total=len(agents),
+            created=tally.created,
+            updated=tally.updated,
+            removed=tally.removed,
+            restored=tally.restored,
+        )
+        self.db.commit()
+        return SyncOut(
+            provenance=provenance,
+            total=len(agents),
+            created=tally.created,
+            updated=tally.updated,
+            unchanged=tally.unchanged,
+            removed=tally.removed,
+            restored=tally.restored,
+            synced_at=now,
+            detail=detail,
+        )
+
     # --- approved actions -----------------------------------------------------------------
 
     def approval_executors(self) -> dict[ApprovalAction, Executor]:
@@ -559,3 +902,29 @@ class IntegrationService:
 
     def _execute_disconnect(self, request: ApprovalRequest, approver: User) -> None:
         self._apply_disconnect(approver, self._approved_target(request), approval=request)
+
+
+@dataclass
+class _Tally:
+    created: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    removed: int = 0
+    restored: int = 0
+
+
+def _observed(agent: WazuhAgent) -> dict[str, object]:
+    """The asset columns a sync sets from what the tool reported."""
+    observed: dict[str, object] = {
+        "hostname": agent.name,
+        "ip_address": agent.ip,
+        "os_name": agent.os_name,
+        "os_version": agent.os_version,
+        "os_platform": agent.os_platform,
+        "agent_status": agent.status,
+        "agent_version": agent.agent_version,
+        "groups": list(agent.groups),
+        "registered_at": agent.registered_at,
+        "last_seen_at": agent.last_seen_at,
+    }
+    return observed

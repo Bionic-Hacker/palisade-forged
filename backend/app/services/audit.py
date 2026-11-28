@@ -69,6 +69,9 @@ class AuditAction(StrEnum):
     INTEGRATION_PAUSED = "integration.paused"
     INTEGRATION_RESUMED = "integration.resumed"
     INTEGRATION_DISCONNECTED = "integration.disconnected"
+    INTEGRATION_TLS_PINNED = "integration.tls_pinned"
+    INTEGRATION_TLS_UNPINNED = "integration.tls_unpinned"
+    INTEGRATION_SYNCED = "integration.synced"
     KEYS_ROTATED = "security.keys_rotated"
 
 

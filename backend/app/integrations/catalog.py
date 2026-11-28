@@ -10,8 +10,8 @@ Each connector states:
 
 The catalog is code, reviewed like code. A tenant connects an *integration*: an instance of a
 connector with its own address and credential (app/models/integration.py). Deep, per-tool health
-checks and data ingestion arrive with each connector in Phase 2; the registry, credentials,
-provenance and health model are what this slice puts in place.
+checks and data ingestion arrive connector by connector in Phase 2: Wazuh first (ADR-0009), which
+signs in for its health check and syncs its agents into Assets.
 """
 
 from __future__ import annotations
@@ -75,6 +75,10 @@ class Connector:
     summary: str
     default_port: int | None = None
     health_path: str = "/"
+    # Signs in for its health check (app/integrations/<key>.py), not just a reachability probe.
+    authenticated_health: bool = False
+    # Pulls its hosts into Assets on "Sync assets".
+    syncs_assets: bool = False
 
 
 _C = Connector
@@ -96,6 +100,8 @@ CONNECTORS: Mapping[str, Connector] = MappingProxyType(
                 "SIEM and XDR: agent alerts, file integrity, agent inventory and vulnerability "
                 "detection, read from the Wazuh server API.",
                 default_port=55000,
+                authenticated_health=True,
+                syncs_assets=True,
             ),
             _C(
                 "velociraptor",

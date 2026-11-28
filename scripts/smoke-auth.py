@@ -374,7 +374,7 @@ def main() -> int:
         and sim_check.get("source_integration_id") is None,
         f"{status} {sim_check.get('provenance')}",
     )
-    secret = f"smoke-credential-{run}"
+    secret = f"palisade:smoke-credential-{run}"  # a Wazuh login is username:password
     status, live = eng1.call(
         "POST",
         "/api/v1/integrations",

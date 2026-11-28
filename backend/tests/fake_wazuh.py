@@ -1,0 +1,201 @@
+"""A stand-in Wazuh server API over real TLS, with a self-signed certificate (like a lab Wazuh).
+
+It implements the four endpoints the connector uses, records every request it receives (so a
+test can prove a login was or was not sent), and can be changed mid-test: agents added, removed,
+the login rotated, a path forbidden.
+"""
+
+from __future__ import annotations
+
+import base64
+import datetime as dt
+import hashlib
+import json
+import ssl
+import tempfile
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
+
+TOKEN = "fake-wazuh-jwt"
+
+
+def self_signed(common_name: str = "wazuh.manager") -> tuple[bytes, bytes, str]:
+    """(certificate PEM, key PEM, SHA-256 of the DER certificate as hex)."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])
+    now = dt.datetime.now(dt.UTC)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - dt.timedelta(days=1))
+        .not_valid_after(now + dt.timedelta(days=365))
+        .add_extension(
+            x509.SubjectAlternativeName([x509.DNSName(common_name), x509.DNSName("localhost")]),
+            critical=False,
+        )
+        .sign(key, hashes.SHA256())
+    )
+    der = cert.public_bytes(serialization.Encoding.DER)
+    return (
+        cert.public_bytes(serialization.Encoding.PEM),
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        ),
+        hashlib.sha256(der).hexdigest(),
+    )
+
+
+def agent(agent_id: str, name: str, status: str = "active", **extra: Any) -> dict[str, Any]:
+    item: dict[str, Any] = {
+        "id": agent_id,
+        "name": name,
+        "ip": extra.pop("ip", f"10.0.0.{int(agent_id) + 10}"),
+        "status": status,
+        "os": {"name": "Ubuntu", "version": "24.04 LTS", "platform": "ubuntu"},
+        "version": "Wazuh v4.14.11",
+        "group": ["default"],
+        "dateAdd": "2026-11-01T10:00:00+00:00",
+        "lastKeepAlive": "2026-11-27T22:00:00+00:00",
+    }
+    item.update(extra)
+    return item
+
+
+@dataclass
+class FakeWazuh:
+    url: str
+    sha256: str
+    username: str = "palisade"
+    password: str = "Read-only-Lab-1!"  # nosec B105
+    agents: list[dict[str, Any]] = field(default_factory=list)
+    forbidden: set[str] = field(default_factory=set)
+    requests: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def login(self) -> str:
+        return f"{self.username}:{self.password}"
+
+    def authorizations(self) -> list[str]:
+        return [r["headers"].get("authorization", "") for r in self.requests]
+
+
+def _handler(state: FakeWazuh) -> type[BaseHTTPRequestHandler]:
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args: object) -> None:
+            pass
+
+        def _reply(self, status: int, payload: object | None = None) -> None:
+            body = b"" if payload is None else json.dumps(payload).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _record(self) -> tuple[str, dict[str, list[str]]]:
+            parts = urlsplit(self.path)
+            state.requests.append(
+                {
+                    "method": self.command,
+                    "path": parts.path,
+                    "headers": {k.lower(): v for k, v in self.headers.items()},
+                }
+            )
+            return parts.path, parse_qs(parts.query)
+
+        def _bearer_ok(self) -> bool:
+            return self.headers.get("Authorization") == f"Bearer {TOKEN}"
+
+        def do_POST(self) -> None:
+            path, _ = self._record()
+            if path != "/security/user/authenticate":
+                return self._reply(404)
+            expected = base64.b64encode(f"{state.username}:{state.password}".encode()).decode()
+            if self.headers.get("Authorization") != f"Basic {expected}":
+                return self._reply(401, {"title": "Unauthorized", "error": 401})
+            return self._reply(200, {"data": {"token": TOKEN}, "error": 0})
+
+        def do_GET(self) -> None:
+            path, query = self._record()
+            if not self._bearer_ok():
+                return self._reply(401, {"title": "Unauthorized"})
+            if path in state.forbidden:
+                return self._reply(403, {"title": "Permission Denied"})
+            if path == "/":
+                return self._reply(
+                    200,
+                    {
+                        "data": {
+                            "title": "Wazuh API REST",
+                            "api_version": "4.14.11",
+                            "hostname": "wazuh.manager",
+                        },
+                        "error": 0,
+                    },
+                )
+            if path == "/agents/summary/status":
+                counts = {"active": 0, "disconnected": 0, "never_connected": 0, "pending": 0}
+                for a in state.agents:
+                    counts[a["status"]] = counts.get(a["status"], 0) + 1
+                counts["total"] = len(state.agents)
+                return self._reply(200, {"data": {"connection": counts}, "error": 0})
+            if path == "/agents":
+                offset = int(query.get("offset", ["0"])[0])
+                limit = int(query.get("limit", ["500"])[0])
+                page = state.agents[offset : offset + limit]
+                return self._reply(
+                    200,
+                    {
+                        "data": {
+                            "affected_items": page,
+                            "total_affected_items": len(state.agents),
+                        },
+                        "error": 0,
+                    },
+                )
+            return self._reply(404)
+
+    return Handler
+
+
+class _Server(ThreadingHTTPServer):
+    daemon_threads = False  # request threads are joined on close (see tests/unit/test_probe.py)
+
+
+@contextmanager
+def running_fake_wazuh(*, common_name: str = "wazuh.manager") -> Iterator[FakeWazuh]:
+    cert_pem, key_pem, sha256 = self_signed(common_name)
+    with tempfile.TemporaryDirectory() as tmp:
+        cert_file, key_file = Path(tmp, "cert.pem"), Path(tmp, "key.pem")
+        cert_file.write_bytes(cert_pem)
+        key_file.write_bytes(key_pem)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert_file, key_file)
+        state = FakeWazuh(url="", sha256=sha256)
+        httpd = _Server(("127.0.0.1", 0), _handler(state))
+        httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
+        state.url = f"https://127.0.0.1:{httpd.server_address[1]}"
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield state
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            thread.join()

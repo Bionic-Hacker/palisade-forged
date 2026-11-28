@@ -15,7 +15,9 @@ its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 > control works, the commit history and the known gaps are in the
 > [Phase 1 exit review](docs/phase-1-exit-review.md). Phase 2, Slice 1 closes three of those gaps:
 > encryption key rotation, encrypted and restore-tested backups, and image scanning with an SBOM
-> ([ADR-0008](docs/adr/0008-key-rotation-backups-image-scanning.md)).
+> ([ADR-0008](docs/adr/0008-key-rotation-backups-image-scanning.md)). Slice 2 connects the first
+> real tool: Wazuh, signed in with a read-only account over a pinned certificate, its agents
+> synced into a LIVE asset inventory ([ADR-0009](docs/adr/0009-wazuh-connector-pinning-and-assets.md)).
 >
 > **What it includes:** on the Slice 1 foundation, sign-in
 > with Argon2id and mandatory TOTP MFA, short-lived tokens with rotating refresh and reuse
@@ -76,7 +78,17 @@ make restore FILE=backups/palisade-<time>.dump.gpg  # replace the database, then
 make rotate-keys CHECK=1                            # is anything still under a previous key?
 ```
 
-[Backup and restore](docs/runbooks/backup-restore.md) and
+The Wazuh lab (optional, about 4 GB of memory):
+
+```bash
+make wazuh          # the official Wazuh single-node deployment beside the stack, pinned
+make wazuh-login    # what to type into Palisade Forged: address, read-only login, fingerprint
+make smoke-wazuh    # end to end: register, pin the certificate, sign in, sync assets
+make wazuh-down     # stop it; its data is kept
+```
+
+[The Wazuh lab](docs/runbooks/wazuh-lab.md),
+[backup and restore](docs/runbooks/backup-restore.md) and
 [key rotation](docs/runbooks/key-rotation.md) say when and how. Keep `PALISADE_BACKUP_PASSPHRASE`
 and `PALISADE_MFA_ENCRYPTION_KEY` from `.env` in a password manager: without them no backup can be
 restored.
@@ -105,10 +117,11 @@ Every change is tested on localhost before it reaches GitHub:
 backend/    FastAPI service, Alembic migrations, tests (unit, API, security, integration)
 frontend/   React + TypeScript SPA (Vite, Tailwind), served by hardened nginx
 db/         bootstrap-roles.sh: the same database privilege model locally, in CI and in AWS
-scripts/    smoke test, hardening checks, backup and restore, test-database wrapper, start-up diagnostics
+lab/wazuh/   Palisade's changes to the official Wazuh deployment (make wazuh)
+scripts/    smoke tests, hardening checks, the Wazuh lab, backup and restore, test-database wrapper, start-up diagnostics
 scanning/   Semgrep project rules (tested against annotated examples)
 docs/adr/   architecture decision records
-docs/runbooks/  operating procedures: backup and restore, key rotation
+docs/runbooks/  operating procedures: the Wazuh lab, backup and restore, key rotation
 ```
 
 ## Architecture and plan

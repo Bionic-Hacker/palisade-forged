@@ -113,7 +113,7 @@ def test_the_catalog_lists_the_free_tools(db_client: TestClient, eng: dict[str, 
 def test_credentials_are_write_only(
     db_app: FastAPI, db_client: TestClient, eng: dict[str, str], migrator_engine: Engine, tool: str
 ) -> None:
-    created = _create(db_client, eng, base_url=tool, credential="wazuh-wui-Secret#42")
+    created = _create(db_client, eng, base_url=tool, credential="palisade:wazuh-wui-Secret#42")
     assert created.status_code == 201, created.text
     body = created.json()
     assert body["credential_set"] is True
@@ -136,11 +136,11 @@ def test_credentials_are_write_only(
 def test_rotating_a_credential_is_audited_by_fingerprint(
     db_app: FastAPI, db_client: TestClient, eng: dict[str, str], tool: str
 ) -> None:
-    created = _create(db_client, eng, base_url=tool, credential="first-one").json()
+    created = _create(db_client, eng, base_url=tool, credential="palisade:first-one").json()
     rotated = db_client.put(
         f"/api/v1/integrations/{created['id']}/credential",
         headers=eng,
-        json={"credential": "second-one"},
+        json={"credential": "palisade:second-one"},
     ).json()
     assert rotated["credential_fingerprint"] != created["credential_fingerprint"]
     (entry,) = audit_entries(db_app, AuditAction.INTEGRATION_CREDENTIAL_SET)
@@ -152,7 +152,9 @@ def test_changing_the_address_destroys_the_credential(
     db_app: FastAPI, db_client: TestClient, eng: dict[str, str], tool: str
 ) -> None:
     """A credential is never sent to a server it was not issued for."""
-    created = _create(db_client, eng, base_url=tool, credential="issued-for-the-old-server").json()
+    created = _create(
+        db_client, eng, base_url=tool, credential="palisade:issued-for-the-old-server"
+    ).json()
     moved = db_client.patch(
         f"/api/v1/integrations/{created['id']}",
         headers=eng,
@@ -228,7 +230,7 @@ def test_names_are_unique_within_a_tenant_only(
 def test_a_live_probe_is_labelled_live_and_sends_no_credential(
     db_client: TestClient, eng: dict[str, str], tool: str
 ) -> None:
-    integration = _create(db_client, eng, base_url=tool, credential="never-sent").json()
+    integration = _create(db_client, eng, base_url=tool, credential="palisade:never-sent").json()
     check = db_client.post(f"/api/v1/integrations/{integration['id']}/health-check", headers=eng)
     assert check.status_code == 200, check.text
     body = check.json()
@@ -331,7 +333,7 @@ def test_disconnecting_a_live_tool_needs_a_second_engineer_and_destroys_the_cred
     migrator_engine: Engine,
     tool: str,
 ) -> None:
-    integration = _create(db_client, eng, base_url=tool, credential="destroy-me").json()
+    integration = _create(db_client, eng, base_url=tool, credential="palisade:destroy-me").json()
     url = f"/api/v1/integrations/{integration['id']}"
     asked = db_client.post(f"{url}/disconnect", headers=eng, json={"reason": "replaced"})
     assert asked.status_code == 202

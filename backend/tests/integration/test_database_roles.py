@@ -33,13 +33,37 @@ EXPECTED_APP_PRIVILEGES: dict[str, set[str]] = {
     # Never DELETE: data keeps pointing at the integration it came from (provenance).
     "integrations": {"SELECT", "INSERT", "UPDATE"},
     "integration_health_checks": {"SELECT", "INSERT"},  # append-only history
+    # Never DELETE (a host the tool stops reporting is marked removed). UPDATE is column-level.
+    "assets": {"SELECT", "INSERT"},
 }
 
 # Column-level grants beyond the table-level ones above: (table, column) -> privileges.
 EXPECTED_APP_COLUMN_PRIVILEGES: dict[tuple[str, str], set[str]] = {
     # Deciding an approval request writes the decision and nothing else (ADR-0005).
-    ("approval_requests", column): {"UPDATE"}
-    for column in ("status", "decided_by_id", "decided_by_label", "decided_at", "decision_note")
+    **{
+        ("approval_requests", column): {"UPDATE"}
+        for column in ("status", "decided_by_id", "decided_by_label", "decided_at", "decision_note")
+    },
+    # A sync updates what the tool observed, never the provenance label, the owning integration
+    # or the tool's identifier for the host (ADR-0009).
+    **{
+        ("assets", column): {"UPDATE"}
+        for column in (
+            "hostname",
+            "ip_address",
+            "os_name",
+            "os_version",
+            "os_platform",
+            "agent_status",
+            "agent_version",
+            "groups",
+            "registered_at",
+            "last_seen_at",
+            "observed_at",
+            "last_synced_at",
+            "removed_at",
+        )
+    },
 }
 
 

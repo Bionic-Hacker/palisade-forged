@@ -1,7 +1,8 @@
 """The integration registry API (ADR-0006).
 
-Reading needs integrations:read (Administrator, Engineer, Auditor); every change, and every health
-probe (an outbound connection), needs integrations:manage (Security Engineer). Pausing or
+Reading needs integrations:read (Administrator, Engineer, Auditor); every change, and every call
+out to a tool (a health check, reading or pinning its certificate, a sync), needs
+integrations:manage (Security Engineer) and spends the per-user outbound budget. Pausing or
 disconnecting a live tool returns 202 with an approval request for a second engineer.
 """
 
@@ -20,6 +21,7 @@ from app.core.throttling import audit_refusal, rate_limiter
 from app.db.session import get_db
 from app.schemas.approvals import ApprovalOut
 from app.schemas.integrations import (
+    CertificateOut,
     ConnectorList,
     CredentialSet,
     DisconnectRequest,
@@ -29,6 +31,8 @@ from app.schemas.integrations import (
     IntegrationList,
     IntegrationOut,
     IntegrationUpdate,
+    PinRequest,
+    SyncOut,
 )
 from app.security.permissions import Permission
 from app.security.rate_limit import PROBES_PER_USER, RateLimiter, rate_limited
@@ -121,17 +125,14 @@ def disconnect_integration(
     return result
 
 
-@router.post("/{integration_id}/health-check", response_model=HealthCheckOut)
-def check_health(
-    integration_id: uuid.UUID,
+def spend_outbound_budget(
     request: Request,
     principal: Principal = Depends(can_manage),  # noqa: B008
-    service: IntegrationService = Depends(get_integration_service),  # noqa: B008
     limiter: RateLimiter = Depends(rate_limiter),  # noqa: B008
     db: Session = Depends(get_db),  # noqa: B008
-) -> HealthCheckOut:
-    # Each probe is an outbound connection: a budget per user keeps the server from becoming a
-    # port scanner (ADR-0006).
+) -> None:
+    """Each call out to a tool is an outbound connection: a budget per user keeps the server
+    from becoming a port scanner (ADR-0006)."""
     count = limiter.consume(PROBES_PER_USER, str(principal.user.id))
     if count.exceeded:
         if count.first_refusal(counts_failures=False):
@@ -139,7 +140,59 @@ def check_health(
                 db, request_context(request), PROBES_PER_USER, count, actor=principal.user
             )
         raise rate_limited(count.retry_after)
+
+
+@router.post("/{integration_id}/health-check", response_model=HealthCheckOut)
+def check_health(
+    integration_id: uuid.UUID,
+    principal: Principal = Depends(can_manage),  # noqa: B008
+    _: None = Depends(spend_outbound_budget),
+    service: IntegrationService = Depends(get_integration_service),  # noqa: B008
+) -> HealthCheckOut:
     return service.check_health(principal, integration_id)
+
+
+@router.post("/{integration_id}/tls/inspect", response_model=CertificateOut)
+def inspect_certificate(
+    integration_id: uuid.UUID,
+    principal: Principal = Depends(can_manage),  # noqa: B008
+    _: None = Depends(spend_outbound_budget),
+    service: IntegrationService = Depends(get_integration_service),  # noqa: B008
+) -> CertificateOut:
+    """The certificate the server presents now, read without trusting it, to compare and pin."""
+    return service.inspect_certificate(principal, integration_id)
+
+
+@router.put("/{integration_id}/tls/pin", response_model=IntegrationOut)
+def pin_certificate(
+    integration_id: uuid.UUID,
+    body: PinRequest,
+    principal: Principal = Depends(can_manage),  # noqa: B008
+    _: None = Depends(spend_outbound_budget),
+    service: IntegrationService = Depends(get_integration_service),  # noqa: B008
+) -> IntegrationOut:
+    return service.pin_certificate(principal, integration_id, body.sha256)
+
+
+@router.delete("/{integration_id}/tls/pin", response_model=IntegrationOut)
+def unpin_certificate(
+    integration_id: uuid.UUID,
+    principal: Principal = Depends(can_manage),  # noqa: B008
+    service: IntegrationService = Depends(get_integration_service),  # noqa: B008
+) -> IntegrationOut:
+    return service.unpin_certificate(principal, integration_id)
+
+
+@router.post("/{integration_id}/sync", response_model=SyncOut)
+def sync_assets(
+    integration_id: uuid.UUID,
+    principal: Principal = Depends(can_manage),  # noqa: B008
+    _: None = Depends(spend_outbound_budget),
+    service: IntegrationService = Depends(get_integration_service),  # noqa: B008
+) -> SyncOut:
+    """Pull the tool's hosts into Assets: new ones added, changes recorded, missing ones marked
+    removed (never deleted)."""
+    return service.sync_assets(principal, integration_id)
 
 
 @router.get("/{integration_id}/health-checks", response_model=HealthCheckList)

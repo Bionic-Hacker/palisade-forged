@@ -184,6 +184,51 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  wazuh:
+    name: Wazuh lab end to end (make wazuh, register, pin, sign in, sync)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the stack exactly as `make dev` does
+        run: |
+          make env
+          docker compose up --build -d
+          for _ in $(seq 60); do
+            curl -fsS -o /dev/null http://localhost:8080/api/v1/ready && exit 0
+            sleep 3
+          done
+          docker compose logs --tail 80
+          exit 1
+      - name: make wazuh (the official single-node deployment, pinned)
+        run: |
+          sudo sysctl -w vm.max_map_count=262144
+          make wazuh
+      - name: Hardening still holds with Wazuh beside the stack
+        run: ./scripts/verify-hardening.sh
+      - name: Wazuh nothing-beyond-localhost check
+        run: |
+          # Only the agent ports may listen on every interface.
+          docker ps --filter label=com.docker.compose.project=palisade-wazuh \
+            --format '{{.Names}} {{.Ports}}' | tee /tmp/ports
+          ! grep -E '0\.0\.0\.0:(55000|5601|9200|443)' /tmp/ports
+      - name: End to end through Palisade Forged
+        run: make smoke-wazuh
+      - name: Logs on failure
+        if: failure()
+        run: |
+          docker compose logs --tail 100 api
+          ./scripts/wazuh.sh status || true
+          docker compose -p palisade-wazuh logs --tail 150 || true
+      - name: Stop everything
+        if: always()
+        run: |
+          WAZUH_DESTROY_CONFIRM=yes ./scripts/wazuh.sh destroy || true
+          docker compose down -v
+
   images:
     name: Container images (Trivy vulnerability scan, CycloneDX SBOM)
     runs-on: ubuntu-24.04
