@@ -71,9 +71,13 @@ def tool() -> Iterator[str]:
             pass
 
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    httpd.daemon_threads = False  # joined on close, so none outlives the test (see test_probe)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}"
     httpd.shutdown()
+    httpd.server_close()
+    thread.join()
 
 
 def _create(client: TestClient, headers: dict[str, str], **fields: object):  # type: ignore[no-untyped-def]
