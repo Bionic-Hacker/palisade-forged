@@ -168,9 +168,64 @@ jobs:
         run: make smoke
       - name: Container and network hardening
         run: ./scripts/verify-hardening.sh
+      - name: Key rotation check (nothing is left under a previous key)
+        run: make rotate-keys CHECK=1
+      - name: Encrypted backup, restore, then the audit chains and smoke tests again
+        env:
+          RESTORE_CONFIRM: "yes"
+        run: |
+          make backup
+          make restore FILE="$(ls -1 backups/palisade-*.dump.gpg | tail -n 1)"
+          make smoke
       - name: Logs on failure
         if: failure()
         run: docker compose logs --tail 200
       - name: Stop the stack
         if: always()
         run: docker compose down -v
+
+  images:
+    name: Container images (Trivy vulnerability scan, CycloneDX SBOM)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # Trivy is installed from its release, checked against this hash, rather than through a
+      # third-party action: a pinned binary cannot change underneath us.
+      TRIVY_VERSION: "0.76.2"
+      TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Trivy (hash-verified release)
+        run: |
+          curl -fsSLo /tmp/trivy.tgz \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  /tmp/trivy.tgz" | sha256sum --check --strict
+          sudo tar -xzf /tmp/trivy.tgz -C /usr/local/bin trivy
+          trivy --version
+      - name: Build the images exactly as `make dev` does
+        run: |
+          make env
+          docker compose build
+          docker compose pull db
+      - name: Scan every image (blocking on fixable HIGH or CRITICAL) and write an SBOM for each
+        run: |
+          mkdir -p sbom
+          status=0
+          for image in $(docker compose config --images | sort -u); do
+            name=$(echo "$image" | sed 's#[/:@]#_#g')
+            echo "::group::$image"
+            trivy image --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+              --ignorefile .trivyignore --exit-code 1 "$image" || status=1
+            trivy image --quiet --format cyclonedx --output "sbom/${name:0:80}.cdx.json" "$image"
+            echo "::endgroup::"
+          done
+          exit $status
+      - name: Keep the SBOMs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-cyclonedx
+          path: sbom/
+          retention-days: 90
