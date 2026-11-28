@@ -16,12 +16,15 @@ RUN npm run build
 
 FROM ${NGINX_IMAGE} AS runtime
 # OS security fixes published since the pinned base image was built (the scan gate blocks on a
-# fixable high or critical package vulnerability, ADR-0020). The base image runs as UID 101.
+# fixable high or critical package vulnerability, ADR-0008). The base image runs as UID 101.
 USER root
-# nginx itself comes from nginx.org's own Alpine repository (signing key already in the image),
-# which the base image does not keep configured, so it is named here for its updates too.
+# nginx and its modules come from nginx.org's Alpine repository (its signing key is already in
+# the image), installed pinned to one version, so apk upgrade alone never moves them. Re-adding
+# them by name, unpinned, takes the repository's current stable release.
 RUN apk upgrade --no-cache \
- && apk upgrade --no-cache -X "https://nginx.org/packages/alpine/v$(cut -d. -f1,2 /etc/alpine-release)/main"
+ && apk add --no-cache -X "https://nginx.org/packages/alpine/v$(cut -d. -f1,2 /etc/alpine-release)/main" \
+      $(apk info | grep '^nginx') \
+ && nginx -v
 COPY --chown=root:root nginx.conf /etc/nginx/conf.d/default.conf
 COPY --chown=root:root security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --chown=root:root --from=build /build/dist /usr/share/nginx/html

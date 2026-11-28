@@ -11,6 +11,9 @@
 # checkov:skip=CKV_DOCKER_2: the health check is defined in docker-compose.yml (pg_isready over TCP)
 # checkov:skip=CKV_DOCKER_3: the entrypoint starts as root only to chown the data directory, then drops to postgres
 FROM postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+# A two-line script, not a symlink: the scanner must see the Go binary replaced, not shadowed.
 RUN apk upgrade --no-cache \
  && apk add --no-cache su-exec \
- && ln -sf "$(command -v su-exec)" /usr/local/bin/gosu
+ && printf '#!/bin/sh\nexec su-exec "$@"\n' >/usr/local/bin/gosu \
+ && chmod 0755 /usr/local/bin/gosu \
+ && gosu postgres true
