@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 
 import pytest
@@ -34,6 +35,24 @@ LIMITS = {
     "rate_limit_refresh_failures_per_ip": 5,
     "rate_limit_api_requests_per_user": 10,
 }
+
+
+@pytest.fixture(autouse=True)
+def _clear_of_a_window_boundary(migrator_engine: Engine) -> None:
+    """Start each test well inside every rate-limit window.
+
+    Windows are fixed and aligned to the database clock. A test whose attempts straddle a boundary
+    sees the count reset partway (CI once saw 200 where 429 was due), so a boundary under five
+    seconds away is waited out first. Every window is a multiple of the shortest, so its
+    boundaries include all the others.
+    """
+    with migrator_engine.connect() as conn:
+        now = float(conn.execute(text("SELECT extract(epoch FROM clock_timestamp())")).scalar_one())
+    shortest = min(rule.window_seconds for rule in RULES)
+    assert all(rule.window_seconds % shortest == 0 for rule in RULES)
+    remaining = shortest - now % shortest
+    if remaining < 5:
+        time.sleep(remaining + 0.5)
 
 
 @pytest.fixture
