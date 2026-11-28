@@ -425,3 +425,18 @@ def test_a_self_signed_server_checked_against_public_cas_says_to_pin_it(
         "TLS verification failed: if the server uses its own certificate, read it and pin it"
     )
     assert wazuh.requests == []  # the handshake failed: no login was sent
+
+
+def test_signed_in_calls_wait_longer_than_a_reachability_probe(
+    db_app: FastAPI, db_client: TestClient, eng: dict[str, str], wazuh: FakeWazuh
+) -> None:
+    # Seen on a lab laptop: Wazuh's sign-in took longer than the 5-second probe timeout.
+    db_app.state.settings = db_app.state.settings.model_copy(
+        update={"integration_probe_timeout_seconds": 1.0, "integration_api_timeout_seconds": 5.0}
+    )
+    integration_id = _pinned(db_client, eng, wazuh)
+    wazuh.sign_in_delay = 1.5
+    health = db_client.post(f"/api/v1/integrations/{integration_id}/health-check", headers=eng)
+    assert health.json()["outcome"] == "HEALTHY", health.json()
+    sync = db_client.post(f"/api/v1/integrations/{integration_id}/sync", headers=eng)
+    assert sync.status_code == 200

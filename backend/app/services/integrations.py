@@ -262,10 +262,15 @@ class IntegrationService:
         integration.credential_fingerprint = None
         integration.credential_set_at = None
 
-    def _net(self) -> dict[str, object]:
+    def _net(self, *, signed_in: bool = False) -> dict[str, object]:
         """The outbound-connection rules every call to a tool follows."""
+        timeout = (
+            self.settings.integration_api_timeout_seconds
+            if signed_in
+            else self.settings.integration_probe_timeout_seconds
+        )
         return {
-            "timeout_seconds": self.settings.integration_probe_timeout_seconds,
+            "timeout_seconds": timeout,
             "allow_loopback": not self.settings.is_deployed,
             "egress_networks": self.settings.egress_networks(),
         }
@@ -628,7 +633,7 @@ class IntegrationService:
     def _signed_in_check(self, target: Target, tls: Tls, login: str) -> ProbeResult:
         started = utcnow()
         try:
-            with SafeSession(target, tls=tls, **self._net()) as session:  # type: ignore[arg-type]
+            with SafeSession(target, tls=tls, **self._net(signed_in=True)) as session:  # type: ignore[arg-type]
                 client = WazuhClient(session, login)
                 info = client.info()
                 summary = client.agent_summary()
@@ -767,7 +772,7 @@ class IntegrationService:
             target = self._target(integration.base_url or "", connector)
             self.db.commit()  # no lock held while the tool answers
             try:
-                with SafeSession(target, tls=tls, **self._net()) as session:  # type: ignore[arg-type]
+                with SafeSession(target, tls=tls, **self._net(signed_in=True)) as session:  # type: ignore[arg-type]
                     agents = WazuhClient(session, login).agents()
             except UnsafeTargetError as exc:
                 self._blocked(principal.user, integration_id, exc)

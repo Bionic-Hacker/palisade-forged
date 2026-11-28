@@ -14,6 +14,7 @@ import json
 import ssl
 import tempfile
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -85,6 +86,7 @@ class FakeWazuh:
     password: str = "Read-only-Lab-1!"  # nosec B105
     agents: list[dict[str, Any]] = field(default_factory=list)
     forbidden: set[str] = field(default_factory=set)
+    sign_in_delay: float = 0.0  # Wazuh's sign-in is slow on a busy machine
     requests: list[dict[str, Any]] = field(default_factory=list)
 
     @property
@@ -126,6 +128,7 @@ def _handler(state: FakeWazuh) -> type[BaseHTTPRequestHandler]:
             path, _ = self._record()
             if path != "/security/user/authenticate":
                 return self._reply(404)
+            time.sleep(state.sign_in_delay)
             expected = base64.b64encode(f"{state.username}:{state.password}".encode()).decode()
             if self.headers.get("Authorization") != f"Basic {expected}":
                 return self._reply(401, {"title": "Unauthorized", "error": 401})
