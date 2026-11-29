@@ -30,8 +30,7 @@ What it does:
    - on the Wazuh **indexer**, with a role that can only **read the `wazuh-alerts-*` indices**
      (alerts): no other index, no cluster settings, no writes.
 6. Prints what to type into Palisade Forged for both, including each certificate's fingerprint:
-   the API's read from inside the Wazuh manager, the indexer's from the file Wazuh's certificate
-   generator wrote on your machine.
+   each read from inside its own container, never over the network.
 
 `make wazuh-login` prints that again at any time.
 

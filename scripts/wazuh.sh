@@ -126,10 +126,11 @@ server_certificate() {
 
 fingerprint() { server_certificate | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2; }
 
-# The indexer's certificate, from the file Wazuh's certificate generator wrote on this machine.
+# The indexer's certificate, read from inside the indexer (the generator's files on this machine
+# are owned by root), not over the network.
 indexer_fingerprint() {
-  openssl x509 -in "$SINGLE/config/wazuh_indexer_ssl_certs/wazuh.indexer.pem" -noout \
-    -fingerprint -sha256 | cut -d= -f2
+  compose exec -T wazuh.indexer cat /usr/share/wazuh-indexer/config/certs/wazuh.indexer.pem \
+    </dev/null | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2
 }
 
 # curl inside the indexer container, to itself, verifying its certificate against Wazuh's CA.
