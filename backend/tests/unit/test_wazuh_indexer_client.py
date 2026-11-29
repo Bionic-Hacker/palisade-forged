@@ -140,3 +140,11 @@ def test_the_query_tolerates_indices_without_the_sort_fields(
     ]
     since = indexer.searches[-1]["query"]["bool"]["filter"][1]["range"]["timestamp"]["gte"]
     assert since == "2026-11-27T00:00:00Z"
+
+
+def test_the_server_api_registered_as_the_indexer_is_named(
+    indexer: FakeWazuh, client: IndexerClient
+) -> None:
+    indexer.role = "api"
+    with pytest.raises(WazuhError, match=r"not the Wazuh indexer \(the Wazuh server API"):
+        client.count_since(SINCE, min_level=3)

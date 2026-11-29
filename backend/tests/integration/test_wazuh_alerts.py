@@ -358,3 +358,24 @@ def test_the_worker_needs_the_encryption_key_and_not_the_jwt_key() -> None:
     assert box.open(sealed, integration_id=integration_id, tenant_id=tenant_id) == "palisade:x"
     with pytest.raises(RuntimeError, match="PALISADE_MFA_ENCRYPTION_KEY must be set"):
         SecretBox(settings.model_copy(update={"mfa_encryption_key": None}))
+
+
+def test_the_worker_audits_a_failure_when_it_starts_not_every_run(
+    db_app: FastAPI, db_client: TestClient, eng: dict[str, str], wazuh: FakeWazuh
+) -> None:
+    indexer = _register(db_client, eng, wazuh, "wazuh_indexer")
+    wazuh.password = "rotated-on-the-wazuh-side"  # nosec B105
+    settings = make_settings()
+    engine = build_engine(settings, DbRole.APP)
+    factory = build_session_factory(engine)
+    try:
+        for _ in range(3):
+            run_once(engine, factory, settings, SecretBox(settings))
+    finally:
+        engine.dispose()
+    failures = [
+        e for e in audit_entries(db_app, AuditAction.INTEGRATION_SYNCED) if e.result == "failure"
+    ]
+    assert len(failures) == 1
+    detail = db_client.get(f"/api/v1/integrations/{indexer}", headers=eng).json()["sync_detail"]
+    assert detail == "failed: the Wazuh indexer refused the stored login"

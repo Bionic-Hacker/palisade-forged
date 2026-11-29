@@ -125,6 +125,9 @@ class FakeWazuh:
     alerts: list[dict[str, Any]] = field(default_factory=list)  # the indexer's wazuh-alerts-*
     searches: list[dict[str, Any]] = field(default_factory=list)
     search_error: dict[str, Any] | None = None  # answer every search with this 400 body
+    # "both" answers as the server API and the indexer; "api" or "indexer" answers the other's
+    # requests the way the real one does (a tool registered against the wrong address).
+    role: str = "both"
     requests: list[dict[str, Any]] = field(default_factory=list)
 
     @property
@@ -163,6 +166,10 @@ def _handler(state: FakeWazuh) -> type[BaseHTTPRequestHandler]:
             return self.headers.get("Authorization") == f"Bearer {TOKEN}"
 
         def _indexer(self, path: str) -> None:
+            if state.role == "api":
+                return self._reply(
+                    401, {"title": "Unauthorized", "detail": "No authorization token provided"}
+                )
             expected = base64.b64encode(f"{state.username}:{state.password}".encode()).decode()
             if self.headers.get("Authorization") != f"Basic {expected}":
                 return self._reply(401, {"error": "Unauthorized"})
@@ -207,6 +214,8 @@ def _handler(state: FakeWazuh) -> type[BaseHTTPRequestHandler]:
                 return self._indexer(path)
             if path != "/security/user/authenticate":
                 return self._reply(404)
+            if state.role == "indexer":
+                return self._reply(400, {"error": f"no handler found for uri [{path}]"})
             time.sleep(state.sign_in_delay)
             expected = base64.b64encode(f"{state.username}:{state.password}".encode()).decode()
             if self.headers.get("Authorization") != f"Basic {expected}":

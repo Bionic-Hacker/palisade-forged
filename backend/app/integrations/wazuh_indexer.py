@@ -181,6 +181,14 @@ class IndexerClient:
             body=json.dumps(body).encode(),
             max_bytes=MAX_RESPONSE_BYTES,
         )
+        if response.status == 405 or (
+            response.status == 401 and b"authorization token" in response.body.lower()[:400]
+        ):
+            # The Wazuh server API (port 55000) answers an indexer search this way.
+            raise WazuhError(
+                "this is not the Wazuh indexer (the Wazuh server API? Register that as the "
+                "Wazuh tool)"
+            )
         if response.status == 401:
             raise WazuhAuthError("the Wazuh indexer refused the stored login")
         if response.status == 403:

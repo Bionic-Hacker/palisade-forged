@@ -830,7 +830,7 @@ class IntegrationService:
             self._blocked(actor, integration_id, exc)
             raise ApiError(422, "invalid_address", f"Address refused: {exc}") from None
         except TransportError as exc:
-            self._sync_failed(actor, integration_id, str(exc))
+            self._sync_failed(actor, integration_id, str(exc), scheduled=scheduled)
             raise ApiError(502, "sync_failed", f"The sync failed: {exc}.") from None
         check_label(provenance, source)
         if connector.syncs_alerts:
@@ -839,12 +839,22 @@ class IntegrationService:
             )
         return self._apply_sync(actor, integration_id, agents, provenance, source, scheduled)
 
-    def _sync_failed(self, actor: Actor, integration_id: uuid.UUID, reason: str) -> None:
+    def _sync_failed(
+        self, actor: Actor, integration_id: uuid.UUID, reason: str, *, scheduled: bool = False
+    ) -> None:
         integration = self._get(integration_id, lock=True)
-        integration.sync_detail = f"failed: {reason}"[:200]
-        self._audit(
-            AuditAction.INTEGRATION_SYNCED, actor, integration, AuditResult.FAILURE, reason=reason
-        )
+        detail = f"failed: {reason}"[:200]
+        # The scheduler records a failure when it starts or changes, not again every run.
+        repeat = scheduled and integration.sync_detail == detail
+        integration.sync_detail = detail
+        if not repeat:
+            self._audit(
+                AuditAction.INTEGRATION_SYNCED,
+                actor,
+                integration,
+                AuditResult.FAILURE,
+                reason=reason,
+            )
         self.db.commit()
 
     def _apply_sync(
