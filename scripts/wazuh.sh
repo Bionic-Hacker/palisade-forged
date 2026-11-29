@@ -274,6 +274,8 @@ create_palisade_user() {
 login() {
   # shellcheck disable=SC1091
   source "$STATE/wazuh.env"
+  [[ -n "${PALISADE_INDEXER_PASSWORD:-}" ]] ||
+    fail "this lab predates the indexer user: run make wazuh once to add it, then make wazuh-login"
   cat <<EOF
 
 Wazuh $WAZUH_VERSION is running.
