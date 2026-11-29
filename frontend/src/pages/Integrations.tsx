@@ -353,6 +353,11 @@ function Actions({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showCert, setShowCert] = useState(false);
+  const [showLogin, setShowLogin] = useState(false);
+  const takesLogin =
+    integration.mode === "LIVE" &&
+    connector !== undefined &&
+    !["none", "ingest_token"].includes(connector.credential);
   if (!canManage || integration.status === "DISCONNECTED") return null;
   const base = `/api/v1/integrations/${integration.id}`;
   const run = async (what: () => Promise<string>) => {
@@ -428,6 +433,16 @@ function Actions({
               Certificate
             </Button>
           )}
+        {takesLogin && (
+          <Button
+            size="sm"
+            disabled={busy}
+            aria-expanded={showLogin}
+            onClick={() => setShowLogin((v) => !v)}
+          >
+            Replace login
+          </Button>
+        )}
         {integration.status === "ACTIVE" ? (
           <Button
             size="sm"
@@ -472,6 +487,16 @@ function Actions({
           Disconnect
         </Button>
       </ButtonRow>
+      {showLogin && connector && (
+        <LoginPanel
+          integration={integration}
+          connector={connector}
+          onDone={(message) => {
+            setShowLogin(false);
+            onDone(message);
+          }}
+        />
+      )}
       {showCert && (
         <CertificatePanel
           integration={integration}
@@ -482,6 +507,86 @@ function Actions({
         />
       )}
     </div>
+  );
+}
+
+function LoginPanel({
+  integration,
+  connector,
+  onDone,
+}: {
+  integration: Integration;
+  connector: Connector;
+  onDone: (message: string) => void;
+}) {
+  const session = useSession();
+  const [username, setUsername] = useState("");
+  const [secret, setSecret] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pair = connector.credential === "username_password";
+  const credential = pair
+    ? username && secret
+      ? `${username}:${secret}`
+      : ""
+    : secret;
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await session.call(
+        `/api/v1/integrations/${integration.id}/credential`,
+        isIntegrationRecord,
+        {
+          method: "PUT",
+          body: { credential },
+        },
+      );
+      onDone(`${integration.name}: login replaced. Check health to try it.`);
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      onSubmit={(e) => void submit(e)}
+      className="flex flex-col gap-3 border border-rule bg-canvas p-3 text-[13px]"
+      aria-label={`Replace the login for ${integration.name}`}
+    >
+      {error && <Notice tone="error">{error}</Notice>}
+      {pair && (
+        <TextField
+          label="Username"
+          autoComplete="off"
+          pattern="[^:]+"
+          required
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+        />
+      )}
+      <TextField
+        label={pair ? "Password" : "Credential"}
+        type="password"
+        autoComplete="off"
+        required
+        hint="Replaces the stored one at once; the old one is destroyed."
+        value={secret}
+        onChange={(e) => setSecret(e.target.value)}
+      />
+      <ButtonRow>
+        <Button
+          size="sm"
+          variant="primary"
+          type="submit"
+          disabled={busy || !credential}
+        >
+          {busy ? "Saving…" : "Save login"}
+        </Button>
+      </ButtonRow>
+    </form>
   );
 }
 

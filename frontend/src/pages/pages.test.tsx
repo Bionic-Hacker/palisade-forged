@@ -191,6 +191,25 @@ describe("Integrations", () => {
     expect(await screen.findByText(/This is NOT the pinned certificate/)).toBeInTheDocument();
   });
 
+  it("replaces a refused login with a new username and password", async () => {
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/integrations": { status: 200, body: { items: [integration({ health: "DEGRADED", health_detail: "Wazuh refused the stored login" })] } },
+      "GET /api/v1/integrations/connectors": { status: 200, body: connectors },
+      "PUT /api/v1/integrations/in-1/credential": { status: 200, body: integration() },
+    });
+    const user = userEvent.setup();
+    at("/integrations");
+    await user.click(await screen.findByRole("button", { name: "Replace login" }));
+    const form = screen.getByRole("form", { name: "Replace the login for Wazuh lab" });
+    await user.type(within(form).getByLabelText("Username"), "palisade");
+    await user.type(within(form).getByLabelText("Password"), "N3w.Pass");
+    await user.click(within(form).getByRole("button", { name: "Save login" }));
+    expect(await screen.findByText("Wazuh lab: login replaced. Check health to try it.")).toBeInTheDocument();
+    expect(sent.find((r) => r.method === "PUT")?.body).toEqual({ credential: "palisade:N3w.Pass" });
+  });
+
   it("syncs a tool's assets and reports what changed", async () => {
     fakeApi({
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
