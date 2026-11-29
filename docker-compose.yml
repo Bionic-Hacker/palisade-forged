@@ -104,6 +104,32 @@ services:
     ports:
       - "127.0.0.1:${PALISADE_API_PORT:-8000}:8000"
 
+  worker:
+    # Syncs every active integration on a schedule (ADR-0010): the API's image and database role,
+    # none of its web surface. It holds the key that opens stored tool logins, and no JWT key: it
+    # never signs anyone in.
+    <<: *hardening
+    build: ./backend
+    command: ["python", "-m", "app.worker"]
+    environment:
+      <<: *app-config
+      PALISADE_DB_PASSWORD: ${PALISADE_DB_APP_PASSWORD:?run `make env`}
+      PALISADE_MFA_ENCRYPTION_KEY: ${PALISADE_MFA_ENCRYPTION_KEY:-}
+      PALISADE_MFA_PREVIOUS_ENCRYPTION_KEY: ${PALISADE_MFA_PREVIOUS_ENCRYPTION_KEY:-}
+      PALISADE_INTEGRATION_EGRESS_CIDRS: ${PALISADE_INTEGRATION_EGRESS_CIDRS:-}
+      PALISADE_SYNC_INTERVAL_SECONDS: ${PALISADE_SYNC_INTERVAL_SECONDS:-300}
+    healthcheck:
+      # Healthy while it keeps finishing runs: the heartbeat file is touched after each one.
+      test: ["CMD", "python", "-m", "app.worker", "--healthy"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+    tmpfs: [/tmp]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [edge, data, tools]
+
   web:
     <<: *hardening
     build: ./frontend

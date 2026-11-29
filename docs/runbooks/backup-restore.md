@@ -63,10 +63,10 @@ It asks you to type `restore`, then:
 
 1. Decrypts the file. A wrong passphrase, or a file altered by even one byte, stops here with
    nothing changed.
-2. Stops the API and web proxy, so nothing writes during the restore.
+2. Stops the API, the worker and the web proxy, so nothing writes during the restore.
 3. In a single transaction, drops the application schema and rebuilds it from the backup. If any
    statement fails, the whole transaction rolls back and the database is exactly as it was.
-4. Starts the API and web proxy, waits until the API is ready, and verifies every tenant's audit
+4. Starts them again, waits until the API is ready, and verifies every tenant's audit
    chain. A chain that does not verify fails the restore: the evidence did not survive intact.
 
 ```

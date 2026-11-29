@@ -80,6 +80,7 @@ const connectors = {
       default_port: 55000,
       authenticated_health: true,
       syncs_assets: true,
+      syncs_alerts: false,
     },
   ],
 };
@@ -198,7 +199,7 @@ describe("Integrations", () => {
       "GET /api/v1/integrations/connectors": { status: 200, body: connectors },
       "POST /api/v1/integrations/in-1/sync": {
         status: 200,
-        body: { provenance: "LIVE", total: 3, created: 3, updated: 0, unchanged: 0, removed: 0, restored: 0, synced_at: "2026-11-27T11:00:00Z", detail: "3 hosts: 3 new, 0 changed, 0 removed, 0 back" },
+        body: { kind: "assets", provenance: "LIVE", total: 3, created: 3, updated: 0, unchanged: 0, removed: 0, restored: 0, synced_at: "2026-11-27T11:00:00Z", detail: "3 hosts: 3 new, 0 changed, 0 removed, 0 back" },
       },
     });
     const user = userEvent.setup();
@@ -299,6 +300,75 @@ describe("Assets", () => {
     at("/assets");
     const empty = await screen.findByText(/No assets yet/);
     expect(within(empty).getByRole("link", { name: "Integrations" })).toHaveAttribute("href", "/integrations");
+  });
+});
+
+const detection = (over: Record<string, unknown> = {}) => ({
+  id: "de-1",
+  detected_at: "2026-11-28T21:00:00Z",
+  severity: "high",
+  rule_id: "5712",
+  rule_level: 10,
+  title: "sshd: brute force trying to get access to the system.",
+  rule_groups: ["sshd", "authentication_failures"],
+  mitre_techniques: ["T1110.001"],
+  mitre_tactics: ["Credential Access"],
+  host_name: "web01.corp.example",
+  host_ip: "10.20.1.15",
+  agent_id: "003",
+  asset_id: "as-3",
+  location: "/var/log/auth.log",
+  full_log: "<script>alert(1)</script> Invalid user admin from 203.0.113.9",
+  provenance: "LIVE",
+  integration_id: "in-2",
+  integration_name: "Wazuh indexer",
+  connector: "wazuh_indexer",
+  source_ref: "1764363600.2",
+  observed_at: "2026-11-28T21:01:00Z",
+  ...over,
+});
+
+describe("Detections", () => {
+  const last24 = { critical: 1, high: 4, medium: 9, low: 30 };
+
+  it("lists alerts with severity, technique, host and source, and shows the raw log as text", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
+      ...SHELL,
+      "GET /api/v1/detections": {
+        status: 200,
+        body: { items: [detection(), detection({ id: "de-2", severity: "critical", title: "Executable dropped", asset_id: null, host_name: "unknown-host", provenance: "SIMULATED", mitre_techniques: [] })], total: 2, last_24_hours: last24 },
+      },
+    });
+    const user = userEvent.setup();
+    at("/detections");
+    expect(await screen.findByText("sshd: brute force trying to get access to the system.")).toBeInTheDocument();
+    expect(screen.getByText("30")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "T1110.001" });
+    expect(link).toHaveAttribute("href", "https://attack.mitre.org/techniques/T1110/001/");
+    expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
+    expect(screen.getByText("not in Assets")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "in Assets" })).toHaveAttribute("href", "/assets?q=web01.corp.example");
+    expect(screen.getByText("SIMULATED")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "sshd: brute force trying to get access to the system." }));
+    // The log came from a monitored host: rendered as text, never as markup.
+    expect(screen.getByText(/<script>alert\(1\)<\/script> Invalid user admin/)).toBeInTheDocument();
+    expect(document.querySelector("pre script")).toBeNull();
+  });
+
+  it("filters to critical and high", async () => {
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
+      ...SHELL,
+      "GET /api/v1/detections": { status: 200, body: { items: [detection()], total: 1, last_24_hours: last24 } },
+      "GET /api/v1/detections?severity=critical&severity=high": { status: 200, body: { items: [], total: 0, last_24_hours: last24 } },
+    });
+    const user = userEvent.setup();
+    at("/detections");
+    await screen.findByText("sshd: brute force trying to get access to the system.");
+    await user.selectOptions(screen.getByLabelText("Severity"), "critical_high");
+    expect(await screen.findByText("No alerts match these filters.")).toBeInTheDocument();
+    expect(sent.map((r) => r.path)).toContain("/api/v1/detections?severity=critical&severity=high");
   });
 });
 

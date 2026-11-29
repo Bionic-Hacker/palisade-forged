@@ -38,7 +38,13 @@ const HEALTH: Record<Health, [Tone, string]> = {
   DOWN: ["bad", "Down"],
 };
 
-function Register({ connectors, onDone }: { connectors: Connector[]; onDone: (message: string) => void }) {
+function Register({
+  connectors,
+  onDone,
+}: {
+  connectors: Connector[];
+  onDone: (message: string) => void;
+}) {
   const session = useSession();
   const [key, setKey] = useState(connectors[0]?.key ?? "");
   const [name, setName] = useState("");
@@ -50,9 +56,17 @@ function Register({ connectors, onDone }: { connectors: Connector[]; onDone: (me
   const [error, setError] = useState<string | null>(null);
   const connector = connectors.find((c) => c.key === key);
   const needsAddress = mode === "LIVE" && connector?.ingestion === "pull";
-  const takesCredential = mode === "LIVE" && connector && !["none", "ingest_token"].includes(connector.credential);
-  const takesLogin = takesCredential && connector?.credential === "username_password";
-  const secret = takesLogin ? (username && credential ? `${username}:${credential}` : "") : credential;
+  const takesCredential =
+    mode === "LIVE" &&
+    connector &&
+    !["none", "ingest_token"].includes(connector.credential);
+  const takesLogin =
+    takesCredential && connector?.credential === "username_password";
+  const secret = takesLogin
+    ? username && credential
+      ? `${username}:${credential}`
+      : ""
+    : credential;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -73,7 +87,9 @@ function Register({ connectors, onDone }: { connectors: Connector[]; onDone: (me
       setBaseUrl("");
       setCredential("");
       setUsername("");
-      onDone(`${name.trim()} registered.${needsAddress && baseUrl.startsWith("https://") ? " Next: check its certificate, then trust it." : ""}`);
+      onDone(
+        `${name.trim()} registered.${needsAddress && baseUrl.startsWith("https://") ? " Next: check its certificate, then trust it." : ""}`,
+      );
     } catch (failure) {
       setError(errorText(failure));
     } finally {
@@ -88,7 +104,11 @@ function Register({ connectors, onDone }: { connectors: Connector[]; onDone: (me
           <Notice tone="error">{error}</Notice>
         </div>
       )}
-      <SelectField label="Tool" value={key} onChange={(e) => setKey(e.target.value)}>
+      <SelectField
+        label="Tool"
+        value={key}
+        onChange={(e) => setKey(e.target.value)}
+      >
         {connectors.map((c) => (
           <option key={c.key} value={c.key}>
             {c.name}
@@ -96,12 +116,25 @@ function Register({ connectors, onDone }: { connectors: Connector[]; onDone: (me
           </option>
         ))}
       </SelectField>
-      <TextField label="Name" required maxLength={100} placeholder={connector ? `${connector.name} lab` : ""} value={name} onChange={(e) => setName(e.target.value)} />
+      <TextField
+        label="Name"
+        required
+        maxLength={100}
+        placeholder={connector ? `${connector.name} lab` : ""}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
       <SelectField
         label="Mode"
         value={mode}
-        onChange={(e) => setMode(e.target.value === "LIVE" ? "LIVE" : "SIMULATED")}
-        hint={mode === "SIMULATED" ? "A stand-in for demos and training. It never touches the network; its data is labelled SIMULATED." : "A real tool. Its data counts towards posture."}
+        onChange={(e) =>
+          setMode(e.target.value === "LIVE" ? "LIVE" : "SIMULATED")
+        }
+        hint={
+          mode === "SIMULATED"
+            ? "A stand-in for demos and training. It never touches the network; its data is labelled SIMULATED."
+            : "A real tool. Its data counts towards posture."
+        }
       >
         <option value="SIMULATED">Simulated</option>
         <option value="LIVE">Live</option>
@@ -118,8 +151,12 @@ function Register({ connectors, onDone }: { connectors: Connector[]; onDone: (me
         />
       ) : (
         <div className="self-end text-xs text-ink-faint">
-          {mode === "LIVE" && connector?.ingestion === "push" && "This tool sends data in. Ingest tokens arrive with ingestion in Phase 2."}
-          {mode === "LIVE" && connector?.ingestion === "import" && "Results come in as exported report files."}
+          {mode === "LIVE" &&
+            connector?.ingestion === "push" &&
+            "This tool sends data in. Ingest tokens arrive with ingestion in Phase 2."}
+          {mode === "LIVE" &&
+            connector?.ingestion === "import" &&
+            "Results come in as exported report files."}
         </div>
       )}
       {takesLogin && (
@@ -128,7 +165,13 @@ function Register({ connectors, onDone }: { connectors: Connector[]; onDone: (me
             label="Username"
             autoComplete="off"
             pattern="[^:]+"
-            hint={connector?.key === "wazuh" ? "A read-only Wazuh API user (make wazuh creates one called palisade)." : "The tool's API user."}
+            hint={
+              connector?.key === "wazuh"
+                ? "A read-only Wazuh API user (make wazuh creates one called palisade)."
+                : connector?.key === "wazuh_indexer"
+                  ? "An indexer user that can only read the alerts (make wazuh creates one called palisade)."
+                  : "The tool's API user."
+            }
             value={username}
             onChange={(e) => setUsername(e.target.value)}
           />
@@ -153,7 +196,11 @@ function Register({ connectors, onDone }: { connectors: Connector[]; onDone: (me
         />
       )}
       <div className="md:col-span-2">
-        <Button variant="primary" type="submit" disabled={busy || !name.trim() || (needsAddress && !baseUrl)}>
+        <Button
+          variant="primary"
+          type="submit"
+          disabled={busy || !name.trim() || (needsAddress && !baseUrl)}
+        >
           {busy ? "Registering…" : "Register integration"}
         </Button>
       </div>
@@ -161,7 +208,13 @@ function Register({ connectors, onDone }: { connectors: Connector[]; onDone: (me
   );
 }
 
-function CertificatePanel({ integration, onDone }: { integration: Integration; onDone: (message: string) => void }) {
+function CertificatePanel({
+  integration,
+  onDone,
+}: {
+  integration: Integration;
+  onDone: (message: string) => void;
+}) {
   const session = useSession();
   const [cert, setCert] = useState<Certificate | null>(null);
   const [busy, setBusy] = useState(false);
@@ -178,7 +231,14 @@ function CertificatePanel({ integration, onDone }: { integration: Integration; o
       setBusy(false);
     }
   };
-  const read = () => run(async () => setCert(await session.call(`${base}/inspect`, isCertificate, { method: "POST" })));
+  const read = () =>
+    run(async () =>
+      setCert(
+        await session.call(`${base}/inspect`, isCertificate, {
+          method: "POST",
+        }),
+      ),
+    );
   return (
     <div className="flex flex-col gap-3 border border-rule bg-canvas p-3 text-[13px]">
       {error && <Notice tone="error">{error}</Notice>}
@@ -194,8 +254,12 @@ function CertificatePanel({ integration, onDone }: { integration: Integration; o
               disabled={busy}
               onClick={() =>
                 void run(async () => {
-                  await session.call(`${base}/pin`, isIntegrationRecord, { method: "DELETE" });
-                  onDone(`${integration.name}: pin removed. Its login will not be sent until a certificate is trusted again.`);
+                  await session.call(`${base}/pin`, isIntegrationRecord, {
+                    method: "DELETE",
+                  });
+                  onDone(
+                    `${integration.name}: pin removed. Its login will not be sent until a certificate is trusted again.`,
+                  );
                 })
               }
             >
@@ -207,12 +271,15 @@ function CertificatePanel({ integration, onDone }: { integration: Integration; o
         <>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
             <dt className="text-ink-faint">SHA-256</dt>
-            <dd className="font-mono text-xs break-all text-ink">{cert.sha256}</dd>
+            <dd className="font-mono text-xs break-all text-ink">
+              {cert.sha256}
+            </dd>
             <dt className="text-ink-faint">Subject</dt>
             <dd>{cert.subject}</dd>
             <dt className="text-ink-faint">Issuer</dt>
             <dd>
-              {cert.issuer} {cert.self_signed && <Label tone="muted">SELF-SIGNED</Label>}
+              {cert.issuer}{" "}
+              {cert.self_signed && <Label tone="muted">SELF-SIGNED</Label>}
             </dd>
             <dt className="text-ink-faint">Valid</dt>
             <dd>
@@ -221,15 +288,23 @@ function CertificatePanel({ integration, onDone }: { integration: Integration; o
             <dt className="text-ink-faint">Key</dt>
             <dd>{cert.key}</dd>
           </dl>
-          {cert.matches_pin === true && <Notice tone="success">This is the pinned certificate.</Notice>}
+          {cert.matches_pin === true && (
+            <Notice tone="success">This is the pinned certificate.</Notice>
+          )}
           {cert.matches_pin === false && (
-            <Notice tone="error">This is NOT the pinned certificate. If the server&apos;s certificate was not deliberately replaced, stop and find out why.</Notice>
+            <Notice tone="error">
+              This is NOT the pinned certificate. If the server&apos;s
+              certificate was not deliberately replaced, stop and find out why.
+            </Notice>
           )}
           {cert.matches_pin !== true && (
             <>
               <p className="text-ink-muted">
-                Compare this fingerprint with the one on the server itself (<code className="font-mono text-xs">make wazuh</code> prints it). Trust it only if every pair of characters matches: from then on, the
-                stored login is sent only to a server presenting exactly this certificate.
+                Compare this fingerprint with the one on the server itself (
+                <code className="font-mono text-xs">make wazuh</code> prints
+                it). Trust it only if every pair of characters matches: from
+                then on, the stored login is sent only to a server presenting
+                exactly this certificate.
               </p>
               <ButtonRow>
                 <Button
@@ -238,8 +313,13 @@ function CertificatePanel({ integration, onDone }: { integration: Integration; o
                   disabled={busy}
                   onClick={() =>
                     void run(async () => {
-                      await session.call(`${base}/pin`, isIntegrationRecord, { method: "PUT", body: { sha256: cert.sha256 } });
-                      onDone(`${integration.name}: certificate trusted. Check health to sign in.`);
+                      await session.call(`${base}/pin`, isIntegrationRecord, {
+                        method: "PUT",
+                        body: { sha256: cert.sha256 },
+                      });
+                      onDone(
+                        `${integration.name}: certificate trusted. Check health to sign in.`,
+                      );
                     })
                   }
                 >
@@ -287,8 +367,13 @@ function Actions({
   };
   const lifecycle = (path: string, body: object, done: string) =>
     run(async () => {
-      const result = await session.call(path, isIntegrationOrApproval, { method: path.endsWith("disconnect") ? "POST" : "PATCH", body });
-      return "description" in result ? "Sent for approval: a second Security Engineer must agree before a live tool stops." : done;
+      const result = await session.call(path, isIntegrationOrApproval, {
+        method: path.endsWith("disconnect") ? "POST" : "PATCH",
+        body,
+      });
+      return "description" in result
+        ? "Sent for approval: a second Security Engineer must agree before a live tool stops."
+        : done;
     });
   return (
     <div className="flex flex-col gap-2">
@@ -300,7 +385,11 @@ function Actions({
             disabled={busy}
             onClick={() =>
               void run(async () => {
-                const check = await session.call(`${base}/health-check`, isHealthCheck, { method: "POST" });
+                const check = await session.call(
+                  `${base}/health-check`,
+                  isHealthCheck,
+                  { method: "POST" },
+                );
                 return `${integration.name}: ${HEALTH[check.outcome][1].toLowerCase()} (${check.detail}).`;
               })
             }
@@ -308,35 +397,77 @@ function Actions({
             Check health
           </Button>
         )}
-        {integration.status === "ACTIVE" && connector?.syncs_assets && (
+        {integration.status === "ACTIVE" &&
+          (connector?.syncs_assets || connector?.syncs_alerts) && (
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  const sync = await session.call(
+                    `${base}/sync`,
+                    isSyncResult,
+                    { method: "POST" },
+                  );
+                  return `${integration.name} synced (${sync.provenance}): ${sync.detail}.`;
+                })
+              }
+            >
+              {connector?.syncs_alerts ? "Sync alerts" : "Sync assets"}
+            </Button>
+          )}
+        {integration.mode === "LIVE" &&
+          integration.base_url?.startsWith("https://") && (
+            <Button
+              size="sm"
+              disabled={busy}
+              aria-expanded={showCert}
+              onClick={() => setShowCert((v) => !v)}
+            >
+              Certificate
+            </Button>
+          )}
+        {integration.status === "ACTIVE" ? (
           <Button
             size="sm"
             disabled={busy}
             onClick={() =>
-              void run(async () => {
-                const sync = await session.call(`${base}/sync`, isSyncResult, { method: "POST" });
-                return `${integration.name} synced (${sync.provenance}): ${sync.detail}.`;
-              })
+              void lifecycle(
+                base,
+                { status: "PAUSED" },
+                `${integration.name} paused.`,
+              )
             }
           >
-            Sync assets
-          </Button>
-        )}
-        {integration.mode === "LIVE" && integration.base_url?.startsWith("https://") && (
-          <Button size="sm" disabled={busy} aria-expanded={showCert} onClick={() => setShowCert((v) => !v)}>
-            Certificate
-          </Button>
-        )}
-        {integration.status === "ACTIVE" ? (
-          <Button size="sm" disabled={busy} onClick={() => void lifecycle(base, { status: "PAUSED" }, `${integration.name} paused.`)}>
             Pause
           </Button>
         ) : (
-          <Button size="sm" disabled={busy} onClick={() => void lifecycle(base, { status: "ACTIVE" }, `${integration.name} resumed.`)}>
+          <Button
+            size="sm"
+            disabled={busy}
+            onClick={() =>
+              void lifecycle(
+                base,
+                { status: "ACTIVE" },
+                `${integration.name} resumed.`,
+              )
+            }
+          >
             Resume
           </Button>
         )}
-        <Button variant="danger" size="sm" disabled={busy} onClick={() => void lifecycle(`${base}/disconnect`, {}, `${integration.name} disconnected; its credential is destroyed.`)}>
+        <Button
+          variant="danger"
+          size="sm"
+          disabled={busy}
+          onClick={() =>
+            void lifecycle(
+              `${base}/disconnect`,
+              {},
+              `${integration.name} disconnected; its credential is destroyed.`,
+            )
+          }
+        >
           Disconnect
         </Button>
       </ButtonRow>
@@ -355,22 +486,40 @@ function Actions({
 
 function Trust({ integration }: { integration: Integration }) {
   if (integration.mode !== "LIVE" || !integration.base_url) return null;
-  if (!integration.base_url.startsWith("https://")) return <span className="text-xs text-sev-high">Plain http: no login is sent</span>;
+  if (!integration.base_url.startsWith("https://"))
+    return (
+      <span className="text-xs text-sev-high">
+        Plain http: no login is sent
+      </span>
+    );
   if (integration.tls_pin)
     return (
       <span className="text-xs text-ink-faint" title={integration.tls_pin}>
-        Certificate pinned <span className="font-mono">{integration.tls_pin.slice(0, 11)}…</span>
+        Certificate pinned{" "}
+        <span className="font-mono">{integration.tls_pin.slice(0, 11)}…</span>
       </span>
     );
-  if (integration.verify_tls) return <span className="text-xs text-ink-faint">Certificate checked by a public CA</span>;
-  return <span className="text-xs text-sev-high">Certificate not trusted: no login is sent</span>;
+  if (integration.verify_tls)
+    return (
+      <span className="text-xs text-ink-faint">
+        Certificate checked by a public CA
+      </span>
+    );
+  return (
+    <span className="text-xs text-sev-high">
+      Certificate not trusted: no login is sent
+    </span>
+  );
 }
 
 export function Integrations() {
   const session = useSession();
   const canManage = session.can("integrations:manage");
   const [list, reload] = useResource("/api/v1/integrations", isIntegrationList);
-  const [catalog] = useResource("/api/v1/integrations/connectors", isConnectorList);
+  const [catalog] = useResource(
+    "/api/v1/integrations/connectors",
+    isConnectorList,
+  );
   const [done, setDone] = useState<string | null>(null);
   const onDone = (message: string) => {
     setDone(message);
@@ -385,12 +534,24 @@ export function Integrations() {
         description="The tools Palisade Forged collects from. Credentials are write-only, health checks cannot be pointed at internal addresses, and switching off a live tool needs a second engineer."
       />
       {done && <Notice tone="success">{done}</Notice>}
-      <Section title="Connected" aside={list.state === "ready" ? `${list.data.items.length} registered` : undefined}>
+      <Section
+        title="Connected"
+        aside={
+          list.state === "ready"
+            ? `${list.data.items.length} registered`
+            : undefined
+        }
+      >
         {list.state === "loading" && <Loading what="integrations" />}
         {list.state === "error" && <Notice tone="error">{list.message}</Notice>}
         {list.state === "ready" &&
           (list.data.items.length === 0 ? (
-            <Empty>No tools registered yet.{canManage ? " Register one below, or start with a simulated one." : ""}</Empty>
+            <Empty>
+              No tools registered yet.
+              {canManage
+                ? " Register one below, or start with a simulated one."
+                : ""}
+            </Empty>
           ) : (
             <div className="overflow-x-auto">
               <table>
@@ -409,36 +570,62 @@ export function Integrations() {
                       <td>
                         <div className="flex flex-col gap-1">
                           <span>
-                            {i.name} {i.status !== "ACTIVE" && <Label tone="muted">{i.status}</Label>}
+                            {i.name}{" "}
+                            {i.status !== "ACTIVE" && (
+                              <Label tone="muted">{i.status}</Label>
+                            )}
                           </span>
-                          <span className="text-xs text-ink-muted">{i.connector_name}</span>
-                          {i.base_url && <span className="font-mono text-xs text-ink-faint">{i.base_url}</span>}
+                          <span className="text-xs text-ink-muted">
+                            {i.connector_name}
+                          </span>
+                          {i.base_url && (
+                            <span className="font-mono text-xs text-ink-faint">
+                              {i.base_url}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td>
                         <div className="flex flex-col gap-1">
                           <ProvenanceLabel provenance={i.data_provenance} />
-                          <span className="text-xs text-ink-faint">{PROVENANCE_NOTE[i.data_provenance]}</span>
+                          <span className="text-xs text-ink-faint">
+                            {PROVENANCE_NOTE[i.data_provenance]}
+                          </span>
                         </div>
                       </td>
                       <td>
                         <div className="flex flex-col gap-1">
-                          <Status tone={HEALTH[i.health][0]}>{HEALTH[i.health][1]}</Status>
-                          {i.health_detail && <span className="text-xs text-ink-faint">{i.health_detail}</span>}
-                          {i.last_checked_at && <When iso={i.last_checked_at} />}
+                          <Status tone={HEALTH[i.health][0]}>
+                            {HEALTH[i.health][1]}
+                          </Status>
+                          {i.health_detail && (
+                            <span className="text-xs text-ink-faint">
+                              {i.health_detail}
+                            </span>
+                          )}
+                          {i.last_checked_at && (
+                            <When iso={i.last_checked_at} />
+                          )}
                         </div>
                       </td>
                       <td>
                         <div className="flex flex-col gap-1">
                           {i.credential_set ? (
-                            <span className="font-mono text-xs text-ink-soft">{i.credential_fingerprint}</span>
+                            <span className="font-mono text-xs text-ink-soft">
+                              {i.credential_fingerprint}
+                            </span>
                           ) : (
-                            <span className="text-xs text-ink-faint">None stored</span>
+                            <span className="text-xs text-ink-faint">
+                              None stored
+                            </span>
                           )}
                           <Trust integration={i} />
                           {i.sync_detail && (
                             <span className="text-xs text-ink-faint">
-                              Last sync: {i.sync_detail} {i.last_synced_at && <When iso={i.last_synced_at} />}
+                              Last sync: {i.sync_detail}{" "}
+                              {i.last_synced_at && (
+                                <When iso={i.last_synced_at} />
+                              )}
                             </span>
                           )}
                         </div>
@@ -447,7 +634,13 @@ export function Integrations() {
                         <td>
                           <Actions
                             integration={i}
-                            connector={catalog.state === "ready" ? catalog.data.items.find((c) => c.key === i.connector) : undefined}
+                            connector={
+                              catalog.state === "ready"
+                                ? catalog.data.items.find(
+                                    (c) => c.key === i.connector,
+                                  )
+                                : undefined
+                            }
                             canManage={canManage}
                             onDone={onDone}
                           />
@@ -467,7 +660,9 @@ export function Integrations() {
       )}
       <Section title="Catalog" aside="Free tools only">
         {catalog.state === "loading" && <Loading what="the catalog" />}
-        {catalog.state === "error" && <Notice tone="error">{catalog.message}</Notice>}
+        {catalog.state === "error" && (
+          <Notice tone="error">{catalog.message}</Notice>
+        )}
         {catalog.state === "ready" && (
           <div className="overflow-x-auto">
             <table>
@@ -484,11 +679,17 @@ export function Integrations() {
                     <td className="whitespace-nowrap">
                       <div className="flex flex-col gap-1">
                         <span>{c.name}</span>
-                        <span className="text-xs text-ink-faint">{c.open_source ? "Open source" : "Free, not open source"}</span>
+                        <span className="text-xs text-ink-faint">
+                          {c.open_source
+                            ? "Open source"
+                            : "Free, not open source"}
+                        </span>
                       </div>
                     </td>
                     <td className="text-ink-muted">{c.summary}</td>
-                    <td className="whitespace-nowrap text-xs text-ink-soft uppercase">{c.ingestion}</td>
+                    <td className="whitespace-nowrap text-xs text-ink-soft uppercase">
+                      {c.ingestion}
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -78,6 +78,41 @@ def agent(agent_id: str, name: str, status: str = "active", **extra: Any) -> dic
     return item
 
 
+def alert(
+    alert_id: str,
+    *,
+    at: str = "2026-11-28T21:00:00.000+0000",
+    level: int = 5,
+    rule_id: str = "5710",
+    title: str = "sshd: Attempt to login using a non-existent user",
+    agent_id: str = "001",
+    agent_name: str = "dc01.corp.example",
+    mitre: tuple[str, ...] = ("T1110.001",),
+) -> dict[str, Any]:
+    """One alert document as the Wazuh indexer stores it (wazuh-alerts-*)."""
+    return {
+        "timestamp": at,
+        "id": alert_id,
+        "rule": {
+            "id": rule_id,
+            "level": level,
+            "description": title,
+            "groups": ["sshd", "authentication_failed"],
+            "mitre": {"id": list(mitre), "tactic": ["Credential Access"] if mitre else []},
+        },
+        "agent": {"id": agent_id, "name": agent_name, "ip": "10.0.0.11"},
+        "location": "/var/log/auth.log",
+        "full_log": "Nov 28 21:00:00 dc01 sshd[1]: Invalid user admin from 203.0.113.9",
+    }
+
+
+def _epoch_ms(value: str) -> int:
+    text = value.replace("Z", "+00:00")
+    if text[-5] in "+-" and text[-3] != ":":
+        text = f"{text[:-2]}:{text[-2:]}"
+    return int(dt.datetime.fromisoformat(text).timestamp() * 1000)
+
+
 @dataclass
 class FakeWazuh:
     url: str
@@ -87,6 +122,8 @@ class FakeWazuh:
     agents: list[dict[str, Any]] = field(default_factory=list)
     forbidden: set[str] = field(default_factory=set)
     sign_in_delay: float = 0.0  # Wazuh's sign-in is slow on a busy machine
+    alerts: list[dict[str, Any]] = field(default_factory=list)  # the indexer's wazuh-alerts-*
+    searches: list[dict[str, Any]] = field(default_factory=list)
     requests: list[dict[str, Any]] = field(default_factory=list)
 
     @property
@@ -124,8 +161,47 @@ def _handler(state: FakeWazuh) -> type[BaseHTTPRequestHandler]:
         def _bearer_ok(self) -> bool:
             return self.headers.get("Authorization") == f"Bearer {TOKEN}"
 
+        def _indexer(self, path: str) -> None:
+            expected = base64.b64encode(f"{state.username}:{state.password}".encode()).decode()
+            if self.headers.get("Authorization") != f"Basic {expected}":
+                return self._reply(401, {"error": "Unauthorized"})
+            if "/wazuh-alerts-*" in state.forbidden:
+                return self._reply(403, {"error": "no permissions"})
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length) or b"{}")
+            state.searches.append(body)
+            filters = body.get("query", {}).get("bool", {}).get("filter", [])
+            min_level = 0
+            since = None
+            for f in filters:
+                ranges = f.get("range", {})
+                if "rule.level" in ranges:
+                    min_level = ranges["rule.level"]["gte"]
+                if "timestamp" in ranges:
+                    since = _epoch_ms(ranges["timestamp"]["gte"])
+            docs = sorted(
+                (
+                    (_epoch_ms(a["timestamp"]), a["id"], a)
+                    for a in state.alerts
+                    if a["rule"]["level"] >= min_level
+                ),
+                key=lambda t: (t[0], t[1]),
+            )
+            if since is not None:
+                docs = [d for d in docs if d[0] >= since]
+            if path.endswith("/_count"):
+                return self._reply(200, {"count": len(docs)})
+            after = body.get("search_after")
+            if after:
+                docs = [d for d in docs if (d[0], d[1]) > (after[0], after[1])]
+            page = docs[: body.get("size", 10)]
+            hits = [{"_id": f"doc-{aid}", "_source": a, "sort": [ms, aid]} for ms, aid, a in page]
+            return self._reply(200, {"hits": {"total": {"value": len(docs)}, "hits": hits}})
+
         def do_POST(self) -> None:
             path, _ = self._record()
+            if path in ("/wazuh-alerts-*/_search", "/wazuh-alerts-*/_count"):
+                return self._indexer(path)
             if path != "/security/user/authenticate":
                 return self._reply(404)
             time.sleep(state.sign_in_delay)

@@ -182,6 +182,8 @@ export interface Connector {
   authenticated_health: boolean;
   /** Pulls its hosts into Assets on "Sync assets". */
   syncs_assets: boolean;
+  /** Pulls its alerts into Detections on "Sync alerts". */
+  syncs_alerts: boolean;
 }
 const isConnector = (b: unknown): b is Connector =>
   obj(b) &&
@@ -196,6 +198,7 @@ const isConnector = (b: unknown): b is Connector =>
     summary: str,
     authenticated_health: bool,
     syncs_assets: bool,
+    syncs_alerts: bool,
   }) &&
   strings(b["produces"]);
 export const isConnectorList = listOf(isConnector);
@@ -282,6 +285,7 @@ export const isCertificate: Validator<Certificate> = (b): b is Certificate =>
   (b["matches_pin"] === null || bool(b["matches_pin"]));
 
 export interface SyncResult {
+  kind: "assets" | "alerts";
   provenance: Provenance;
   total: number;
   created: number;
@@ -294,7 +298,7 @@ export interface SyncResult {
 }
 export const isSyncResult: Validator<SyncResult> = (b): b is SyncResult =>
   obj(b) &&
-  has(b, { provenance: str, total: num, created: num, updated: num, unchanged: num, removed: num, restored: num, synced_at: str, detail: str });
+  has(b, { kind: str, provenance: str, total: num, created: num, updated: num, unchanged: num, removed: num, restored: num, synced_at: str, detail: str });
 
 /** Pausing or disconnecting a live tool answers 202 with an approval request instead. */
 export const isIntegrationOrApproval: Validator<Integration | Approval> = (b): b is Integration | Approval =>
@@ -364,6 +368,67 @@ export const isAssetPage: Validator<AssetPage> = (b): b is AssetPage =>
   num(b["total"]) &&
   obj(b["counts"]) &&
   has(b["counts"], { total: num, active: num, disconnected: num, never_connected: num, other: num, removed: num });
+
+// --- Detections ------------------------------------------------------------------------------
+
+export type Severity = "critical" | "high" | "medium" | "low";
+
+export interface Detection {
+  id: string;
+  detected_at: string;
+  severity: Severity;
+  rule_id: string;
+  rule_level: number;
+  title: string;
+  rule_groups: string[];
+  mitre_techniques: string[];
+  mitre_tactics: string[];
+  host_name: string | null;
+  host_ip: string | null;
+  agent_id: string | null;
+  asset_id: string | null;
+  location: string | null;
+  full_log: string | null;
+  provenance: Provenance;
+  integration_id: string;
+  integration_name: string;
+  connector: string;
+  source_ref: string;
+  observed_at: string;
+}
+const isDetection = (b: unknown): b is Detection =>
+  obj(b) &&
+  has(b, {
+    id: str,
+    detected_at: str,
+    severity: str,
+    rule_id: str,
+    rule_level: num,
+    title: str,
+    host_name: strOrNull,
+    host_ip: strOrNull,
+    asset_id: strOrNull,
+    full_log: strOrNull,
+    provenance: str,
+    integration_name: str,
+    source_ref: str,
+  }) &&
+  strings(b["mitre_techniques"]) &&
+  strings(b["mitre_tactics"]) &&
+  strings(b["rule_groups"]);
+
+export interface DetectionPage {
+  items: Detection[];
+  total: number;
+  last_24_hours: Record<Severity, number>;
+}
+export const isDetectionPage: Validator<DetectionPage> = (b): b is DetectionPage =>
+  obj(b) &&
+  Array.isArray(b["items"]) &&
+  b["items"].every(isDetection) &&
+  num(b["total"]) &&
+  obj(b["last_24_hours"]) &&
+  has(b["last_24_hours"], { critical: num, high: num, medium: num, low: num });
 
 // --- Audit -----------------------------------------------------------------------------------
 

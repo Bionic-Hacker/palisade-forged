@@ -129,6 +129,14 @@ class Settings(BaseSettings):
     # Signed-in calls to a tool's API (health with a login, syncs). Longer than a probe: Wazuh's
     # sign-in alone can take several seconds on a busy lab machine.
     integration_api_timeout_seconds: float = Field(default=30.0, ge=1.0, le=120.0)
+    # Alerts (ADR-0010): the lowest Wazuh rule level stored (Wazuh logs levels 0-2 as noise),
+    # how far back the first sync of an integration reaches, and the most read in one run (the
+    # rest follow on the next run, from the cursor).
+    alert_min_level: int = Field(default=3, ge=0, le=15)
+    alert_first_sync_hours: int = Field(default=24, ge=1, le=720)
+    alert_sync_max_per_run: int = Field(default=5000, ge=100, le=50_000)
+    # The worker (app/worker.py) syncs every active integration this often.
+    sync_interval_seconds: int = Field(default=300, ge=30, le=86_400)
     integration_egress_cidrs: Annotated[list[str], NoDecode] = Field(default_factory=list)
     # Argon2id cost. Defaults follow RFC 9106's second recommended profile (64 MiB, t=3, p=4).
     password_hash_memory_kib: int = Field(default=65536, ge=1024)

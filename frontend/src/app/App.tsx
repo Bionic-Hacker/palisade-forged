@@ -5,6 +5,7 @@ import { SessionProvider, useSession } from "../auth/session";
 import { Administration } from "../pages/Administration";
 import { Approvals } from "../pages/Approvals";
 import { Assets } from "../pages/Assets";
+import { Detections } from "../pages/Detections";
 import { AuditLog } from "../pages/AuditLog";
 import { Integrations } from "../pages/Integrations";
 import { Overview } from "../pages/Overview";
@@ -18,6 +19,7 @@ const BUILT: Record<string, (profile: Profile) => ReactElement> = {
   "/": (profile) => <Overview profile={profile} />,
   "/approvals": () => <Approvals />,
   "/assets": () => <Assets />,
+  "/detections": () => <Detections />,
   "/integrations": () => <Integrations />,
   "/audit": () => <AuditLog />,
   "/administration": () => <Administration />,

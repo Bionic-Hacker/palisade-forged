@@ -24,6 +24,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -57,11 +58,13 @@ from app.integrations.safe_http import (
     fetch_certificate,
     normalise_pin,
 )
-from app.integrations.simulated import simulated_wazuh_agents
+from app.integrations.simulated import simulated_wazuh_agents, simulated_wazuh_alerts
 from app.integrations.wazuh import WazuhAgent, WazuhClient, WazuhError, split_login
+from app.integrations.wazuh_indexer import Cursor, IndexerClient, WazuhAlert
 from app.models.approval import ApprovalRequest
 from app.models.asset import Asset
 from app.models.audit import AuditResult
+from app.models.detection import Detection, severity_for_wazuh_level
 from app.models.integration import (
     Health,
     Integration,
@@ -86,6 +89,9 @@ from app.services.approvals import ApprovalAction, ApprovalService, Executor
 from app.services.audit import AuditAction, RequestContext
 
 Prober = Callable[..., ProbeResult]
+# Who did it: a signed-in user, or the scheduler (app/worker.py) by name.
+Actor = User | str
+SCHEDULER = "scheduler"
 CertificateFetcher = Callable[..., Certificate]
 
 
@@ -107,6 +113,7 @@ def connector_out(c: Connector) -> ConnectorOut:
         default_port=c.default_port,
         authenticated_health=c.authenticated_health,
         syncs_assets=c.syncs_assets,
+        syncs_alerts=c.syncs_alerts,
     )
 
 
@@ -173,7 +180,7 @@ class IntegrationService:
     def _audit(
         self,
         action: AuditAction,
-        actor: User,
+        actor: Actor,
         integration: Integration,
         result: AuditResult = AuditResult.SUCCESS,
         **details: object,
@@ -275,7 +282,7 @@ class IntegrationService:
             "egress_networks": self.settings.egress_networks(),
         }
 
-    def _blocked(self, actor: User, integration_id: uuid.UUID, exc: UnsafeTargetError) -> None:
+    def _blocked(self, actor: Actor, integration_id: uuid.UUID, exc: UnsafeTargetError) -> None:
         """An address that passed validation resolved somewhere forbidden: audited, denied."""
         self._audit(
             AuditAction.INTEGRATION_PROBE_BLOCKED,
@@ -515,6 +522,9 @@ class IntegrationService:
     # --- health ---------------------------------------------------------------------------
 
     def check_health(self, principal: Principal, integration_id: uuid.UUID) -> HealthCheckOut:
+        return self.run_health_check(principal.user, integration_id)
+
+    def run_health_check(self, actor: Actor, integration_id: uuid.UUID) -> HealthCheckOut:
         integration = self._get(integration_id)
         if integration.status is not IntegrationStatus.ACTIVE:
             raise ApiError(409, "not_active", "Only an active integration can be checked.")
@@ -543,7 +553,7 @@ class IntegrationService:
             self.db.commit()
             try:
                 if login is not None:
-                    result = self._signed_in_check(target, tls, login)
+                    result = self._signed_in_check(connector, target, tls, login)
                 else:
                     result = self.prober(
                         target,
@@ -560,7 +570,7 @@ class IntegrationService:
                         )
             except UnsafeTargetError as exc:
                 result = ProbeResult(ProbeOutcome.DOWN, f"refused: {exc}")
-                self._blocked(principal.user, integration_id, exc)
+                self._blocked(actor, integration_id, exc)
             if result.detail == "TLS verification failed" and tls.pin_sha256 is None:
                 result = ProbeResult(
                     result.outcome,
@@ -579,7 +589,7 @@ class IntegrationService:
             detail=result.detail[:200],
             status_code=result.status_code,
             latency_ms=result.latency_ms,
-            checked_by_id=principal.user.id,
+            checked_by_id=actor.id if isinstance(actor, User) else None,
             checked_at=now,
             provenance=provenance,
             source_integration_id=source,
@@ -591,7 +601,7 @@ class IntegrationService:
         integration.last_checked_at = now
         self._audit(
             AuditAction.INTEGRATION_HEALTH_CHECKED,
-            principal.user,
+            actor,
             integration,
             outcome=record.outcome.value,
             provenance=provenance.value,
@@ -630,26 +640,36 @@ class IntegrationService:
             return "a login is only sent over https"
         return "pin the server's certificate to sign in"
 
-    def _signed_in_check(self, target: Target, tls: Tls, login: str) -> ProbeResult:
+    def _signed_in_check(
+        self, connector: Connector, target: Target, tls: Tls, login: str
+    ) -> ProbeResult:
         started = utcnow()
         try:
             with SafeSession(target, tls=tls, **self._net(signed_in=True)) as session:  # type: ignore[arg-type]
-                client = WazuhClient(session, login)
-                info = client.info()
-                summary = client.agent_summary()
+                if connector.key == "wazuh_indexer":
+                    indexer = IndexerClient(session, login)
+                    since = utcnow() - timedelta(hours=24)
+                    count = indexer.count_since(since, min_level=self.settings.alert_min_level)
+                    detail = (
+                        f"signed in as {indexer.username}: {count} alerts of level "
+                        f"{self.settings.alert_min_level}+ in the last 24 hours"
+                    )
+                else:
+                    client = WazuhClient(session, login)
+                    info = client.info()
+                    summary = client.agent_summary()
+                    detail = (
+                        f"signed in as {client.username}: Wazuh {info.version} on "
+                        f"{info.hostname}, {summary.active} of {summary.total} agents active "
+                        "(plus the manager)"
+                    )
         except TransportError as exc:
             # WazuhError (it answered, but refused or misbehaved) is a degraded tool; a
             # transport failure (refused, timed out, wrong certificate) is a down one.
             outcome = ProbeOutcome.DEGRADED if isinstance(exc, WazuhError) else ProbeOutcome.DOWN
             return ProbeResult(outcome, str(exc))
         latency = int((utcnow() - started).total_seconds() * 1000)
-        return ProbeResult(
-            ProbeOutcome.HEALTHY,
-            f"signed in as {client.username}: Wazuh {info.version} on {info.hostname}, "
-            f"{summary.active} of {summary.total} agents active",
-            200,
-            latency,
-        )
+        return ProbeResult(ProbeOutcome.HEALTHY, detail[:200], 200, latency)
 
     # --- certificates ---------------------------------------------------------------------
 
@@ -746,44 +766,80 @@ class IntegrationService:
         self.db.commit()
         return to_out(integration)
 
-    # --- assets ---------------------------------------------------------------------------
+    # --- syncing: assets and alerts -------------------------------------------------------
 
     def sync_assets(self, principal: Principal, integration_id: uuid.UUID) -> SyncOut:
+        """Kept for the route's name: syncs whatever the connector syncs."""
+        return self.sync(principal.user, integration_id)
+
+    def sync(self, actor: Actor, integration_id: uuid.UUID, *, scheduled: bool = False) -> SyncOut:
+        """Pull what this integration provides: hosts into Assets, or alerts into Detections.
+
+        A scheduled run (app/worker.py) is audited only when it changed something or failed, so
+        the audit log records events, not a heartbeat every few minutes.
+        """
         integration = self._get(integration_id)
         connector = CONNECTORS[integration.connector]
-        if not connector.syncs_assets:
-            raise ApiError(409, "sync_not_supported", f"{connector.name} has no assets to sync.")
+        if not (connector.syncs_assets or connector.syncs_alerts):
+            raise ApiError(409, "sync_not_supported", f"{connector.name} has nothing to sync.")
         if integration.status is not IntegrationStatus.ACTIVE:
             raise ApiError(409, "not_active", "Only an active integration can be synced.")
 
         if integration.mode is IntegrationMode.SIMULATED:
-            agents = simulated_wazuh_agents(utcnow())
             provenance, source = Provenance.SIMULATED, None
-        else:
-            provenance, source = Provenance.LIVE, integration.id
-            tls = tls_policy(integration)
-            login = self._login_if_usable(integration, connector, tls)
-            if login is None:
-                raise ApiError(
-                    409,
-                    "cannot_sign_in",
-                    f"Cannot sign in to {integration.name}: {self._why_unsigned(integration)}.",
+            if connector.syncs_alerts:
+                alerts, cursor = simulated_wazuh_alerts(
+                    utcnow(), Cursor.decode(integration.alert_cursor)
                 )
-            target = self._target(integration.base_url or "", connector)
-            self.db.commit()  # no lock held while the tool answers
-            try:
-                with SafeSession(target, tls=tls, **self._net(signed_in=True)) as session:  # type: ignore[arg-type]
-                    agents = WazuhClient(session, login).agents()
-            except UnsafeTargetError as exc:
-                self._blocked(principal.user, integration_id, exc)
-                raise ApiError(422, "invalid_address", f"Address refused: {exc}") from None
-            except TransportError as exc:
-                self._sync_failed(principal.user, integration_id, str(exc))
-                raise ApiError(502, "sync_failed", f"The sync failed: {exc}.") from None
-        check_label(provenance, source)
-        return self._apply_sync(principal.user, integration_id, agents, provenance, source)
+                return self._apply_alerts(
+                    actor, integration_id, alerts, cursor, provenance, source, scheduled
+                )
+            return self._apply_sync(
+                actor,
+                integration_id,
+                simulated_wazuh_agents(utcnow()),
+                provenance,
+                source,
+                scheduled,
+            )
 
-    def _sync_failed(self, actor: User, integration_id: uuid.UUID, reason: str) -> None:
+        provenance, source = Provenance.LIVE, integration.id
+        tls = tls_policy(integration)
+        login = self._login_if_usable(integration, connector, tls)
+        if login is None:
+            raise ApiError(
+                409,
+                "cannot_sign_in",
+                f"Cannot sign in to {integration.name}: {self._why_unsigned(integration)}.",
+            )
+        target = self._target(integration.base_url or "", connector)
+        cursor = Cursor.decode(integration.alert_cursor)
+        self.db.commit()  # no lock held while the tool answers
+        try:
+            with SafeSession(target, tls=tls, **self._net(signed_in=True)) as session:  # type: ignore[arg-type]
+                if connector.syncs_alerts:
+                    alerts, cursor = IndexerClient(session, login).alerts_after(
+                        since=utcnow() - timedelta(hours=self.settings.alert_first_sync_hours),
+                        cursor=cursor,
+                        min_level=self.settings.alert_min_level,
+                        limit=self.settings.alert_sync_max_per_run,
+                    )
+                else:
+                    agents = WazuhClient(session, login).agents()
+        except UnsafeTargetError as exc:
+            self._blocked(actor, integration_id, exc)
+            raise ApiError(422, "invalid_address", f"Address refused: {exc}") from None
+        except TransportError as exc:
+            self._sync_failed(actor, integration_id, str(exc))
+            raise ApiError(502, "sync_failed", f"The sync failed: {exc}.") from None
+        check_label(provenance, source)
+        if connector.syncs_alerts:
+            return self._apply_alerts(
+                actor, integration_id, alerts, cursor, provenance, source, scheduled
+            )
+        return self._apply_sync(actor, integration_id, agents, provenance, source, scheduled)
+
+    def _sync_failed(self, actor: Actor, integration_id: uuid.UUID, reason: str) -> None:
         integration = self._get(integration_id, lock=True)
         integration.sync_detail = f"failed: {reason}"[:200]
         self._audit(
@@ -793,11 +849,12 @@ class IntegrationService:
 
     def _apply_sync(
         self,
-        actor: User,
+        actor: Actor,
         integration_id: uuid.UUID,
         agents: list[WazuhAgent],
         provenance: Provenance,
         source: uuid.UUID | None,
+        scheduled: bool = False,
     ) -> SyncOut:
         # The row lock serialises concurrent syncs of one integration.
         integration = self._get(integration_id, lock=True)
@@ -853,19 +910,22 @@ class IntegrationService:
         )
         integration.last_synced_at = now
         integration.sync_detail = detail
-        self._audit(
-            AuditAction.INTEGRATION_SYNCED,
-            actor,
-            integration,
-            provenance=provenance.value,
-            total=len(agents),
-            created=tally.created,
-            updated=tally.updated,
-            removed=tally.removed,
-            restored=tally.restored,
-        )
+        if not scheduled or tally.changed:
+            self._audit(
+                AuditAction.INTEGRATION_SYNCED,
+                actor,
+                integration,
+                kind="assets",
+                provenance=provenance.value,
+                total=len(agents),
+                created=tally.created,
+                updated=tally.updated,
+                removed=tally.removed,
+                restored=tally.restored,
+            )
         self.db.commit()
         return SyncOut(
+            kind="assets",
             provenance=provenance,
             total=len(agents),
             created=tally.created,
@@ -873,6 +933,107 @@ class IntegrationService:
             unchanged=tally.unchanged,
             removed=tally.removed,
             restored=tally.restored,
+            synced_at=now,
+            detail=detail,
+        )
+
+    def _wazuh_assets_by_agent(self) -> dict[str, uuid.UUID]:
+        """The tenant's Wazuh assets by agent ID, present ones first, newest sync winning."""
+        rows = self.db.execute(
+            select(Asset.source_ref, Asset.id)
+            .join(Integration, Integration.id == Asset.integration_id)
+            .where(Integration.connector == "wazuh")
+            .order_by(Asset.removed_at.is_(None), Asset.last_synced_at)
+        ).all()
+        return {ref: asset_id for ref, asset_id in rows if ref}
+
+    def _apply_alerts(
+        self,
+        actor: Actor,
+        integration_id: uuid.UUID,
+        alerts: list[WazuhAlert],
+        cursor: Cursor | None,
+        provenance: Provenance,
+        source: uuid.UUID | None,
+        scheduled: bool = False,
+    ) -> SyncOut:
+        integration = self._get(integration_id, lock=True)
+        now = utcnow()
+        refs = [a.alert_id for a in alerts]
+        known: set[str] = set()
+        for chunk in range(0, len(refs), 1000):
+            known.update(
+                r
+                for r in self.db.scalars(
+                    select(Detection.source_ref).where(
+                        Detection.integration_id == integration.id,
+                        Detection.source_ref.in_(refs[chunk : chunk + 1000]),
+                    )
+                )
+                if r
+            )
+        assets = self._wazuh_assets_by_agent()
+        created = 0
+        by_severity: dict[str, int] = {}
+        for alert in alerts:
+            if alert.alert_id in known:
+                continue
+            known.add(alert.alert_id)
+            severity = severity_for_wazuh_level(alert.rule_level)
+            self.db.add(
+                Detection(
+                    id=uuid.uuid4(),
+                    tenant_id=integration.tenant_id,
+                    integration_id=integration.id,
+                    detected_at=alert.detected_at,
+                    severity=severity,
+                    rule_id=alert.rule_id,
+                    rule_level=alert.rule_level,
+                    title=alert.title,
+                    rule_groups=list(alert.rule_groups),
+                    mitre_techniques=list(alert.mitre_techniques),
+                    mitre_tactics=list(alert.mitre_tactics),
+                    agent_id=alert.agent_id,
+                    host_name=alert.agent_name,
+                    host_ip=alert.agent_ip,
+                    asset_id=assets.get(alert.agent_id or ""),
+                    location=alert.location,
+                    full_log=alert.full_log,
+                    provenance=provenance,
+                    source_integration_id=source,
+                    source_ref=alert.alert_id,
+                    observed_at=now,
+                )
+            )
+            created += 1
+            by_severity[severity.value] = by_severity.get(severity.value, 0) + 1
+        if cursor is not None:
+            integration.alert_cursor = cursor.encode()
+        severe = by_severity.get("critical", 0) + by_severity.get("high", 0)
+        detail = f"{len(alerts)} alerts: {created} new ({severe} critical or high)"
+        integration.last_synced_at = now
+        integration.sync_detail = detail
+        if not scheduled or created:
+            self._audit(
+                AuditAction.INTEGRATION_SYNCED,
+                actor,
+                integration,
+                kind="alerts",
+                provenance=provenance.value,
+                total=len(alerts),
+                created=created,
+                new_by_severity=dict(sorted(by_severity.items())),
+            )
+        self.db.commit()
+        return SyncOut(
+            kind="alerts",
+            provenance=provenance,
+            total=len(alerts),
+            created=created,
+            updated=0,
+            unchanged=len(alerts) - created,
+            removed=0,
+            restored=0,
             synced_at=now,
             detail=detail,
         )
@@ -916,6 +1077,10 @@ class _Tally:
     unchanged: int = 0
     removed: int = 0
     restored: int = 0
+
+    @property
+    def changed(self) -> bool:
+        return bool(self.created or self.updated or self.removed or self.restored)
 
 
 def _observed(agent: WazuhAgent) -> dict[str, object]:
