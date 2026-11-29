@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { useSession } from "../auth/session";
 import {
   isCertificate,
@@ -657,6 +658,24 @@ export function Integrations() {
         <Section title="Register a tool">
           <Register connectors={catalog.data.items} onDone={onDone} />
         </Section>
+      )}
+      {!canManage && (
+        <Notice tone="info">
+          Registering, syncing and changing tools needs the{" "}
+          <strong>Security Engineer</strong> role. Your role can see them but
+          not change them: separation of duties keeps granting access and
+          connecting tools in different hands.
+          {session.can("users:manage") && (
+            <>
+              {" "}
+              As an administrator, you can give someone that role in{" "}
+              <Link to="/administration" className="text-brass underline">
+                Administration
+              </Link>
+              .
+            </>
+          )}
+        </Notice>
       )}
       <Section title="Catalog" aside="Free tools only">
         {catalog.state === "loading" && <Loading what="the catalog" />}

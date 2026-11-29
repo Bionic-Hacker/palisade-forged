@@ -247,6 +247,23 @@ const asset = (over: Record<string, unknown> = {}) => ({
 
 const counts = { total: 2, active: 1, disconnected: 1, never_connected: 0, other: 0, removed: 1 };
 
+describe("Integrations for an administrator", () => {
+  it("explains that registering tools needs a Security Engineer, and where to grant it", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
+      ...SHELL,
+      "GET /api/v1/integrations": { status: 200, body: { items: [integration()] } },
+      "GET /api/v1/integrations/connectors": { status: 200, body: connectors },
+    });
+    at("/integrations");
+    const note = await screen.findByText(/needs the/);
+    expect(note).toHaveTextContent("Security Engineer");
+    expect(within(note).getByRole("link", { name: "Administration" })).toHaveAttribute("href", "/administration");
+    expect(screen.queryByRole("heading", { name: "Register a tool" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sync assets" })).toBeNull();
+  });
+});
+
 describe("Assets", () => {
   it("lists hosts with where each record came from", async () => {
     fakeApi({
