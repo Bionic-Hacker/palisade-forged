@@ -408,6 +408,59 @@ describe("Detections", () => {
   });
 });
 
+const account = (over: Record<string, unknown> = {}) => ({
+  id: "u-7",
+  email: "smoke-engineer@example.com",
+  display_name: "Smoke Engineer",
+  role: "SECURITY_ENGINEER",
+  is_active: true,
+  mfa_enabled: true,
+  must_change_password: false,
+  locked: false,
+  last_login_at: "2026-11-28T10:00:00Z",
+  ...over,
+});
+
+describe("Administration: removing accounts", () => {
+  it("deactivates an account, reversibly", async () => {
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated() },
+      ...SHELL,
+      "GET /api/v1/users": { status: 200, body: { items: [account({ id: "u-1", email: "derrick@example.com", display_name: "Derrick Mack", role: "ADMINISTRATOR" }), account()] } },
+      "PATCH /api/v1/users/u-7": { status: 200, body: account({ is_active: false }) },
+    });
+    const user = userEvent.setup();
+    at("/administration");
+    const table = await screen.findByRole("table");
+    const mine = within(table).getByText("Derrick Mack").closest("tr") as HTMLElement;
+    expect(within(mine).getByText("You")).toBeInTheDocument(); // no actions on your own account
+    const row = within(table).getByText("Smoke Engineer").closest("tr") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "Deactivate" }));
+    expect(await screen.findByText(/Smoke Engineer is deactivated/)).toBeInTheDocument();
+    expect(sent.find((r) => r.method === "PATCH")?.body).toEqual({ is_active: false });
+  });
+
+  it("deletes an account only after a second, explicit confirmation", async () => {
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated() },
+      ...SHELL,
+      "GET /api/v1/users": [
+        { status: 200, body: { items: [account()] } },
+        { status: 200, body: { items: [] } },
+      ],
+      "DELETE /api/v1/users/u-7": { status: 204 },
+    });
+    const user = userEvent.setup();
+    at("/administration");
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    expect(sent.some((r) => r.method === "DELETE")).toBe(false);
+    expect(screen.getByText(/for good\?/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete permanently" }));
+    expect(await screen.findByText("smoke-engineer@example.com deleted.")).toBeInTheDocument();
+    expect(sent.some((r) => r.method === "DELETE" && r.path === "/api/v1/users/u-7")).toBe(true);
+  });
+});
+
 describe("Administration", () => {
   it("creates an account and shows its one-time password once", async () => {
     fakeApi({

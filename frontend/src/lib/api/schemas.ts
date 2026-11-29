@@ -4,9 +4,11 @@
 import type { Validator } from "./client";
 
 type Rec = Record<string, unknown>;
-const obj = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
+const obj = (v: unknown): v is Rec =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown): v is string => typeof v === "string";
-const strOrNull = (v: unknown): v is string | null => v === null || typeof v === "string";
+const strOrNull = (v: unknown): v is string | null =>
+  v === null || typeof v === "string";
 const bool = (v: unknown): v is boolean => typeof v === "boolean";
 const num = (v: unknown): v is number => typeof v === "number";
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(str);
@@ -52,10 +54,17 @@ export interface Profile {
 
 export const isProfile: Validator<Profile> = (b): b is Profile =>
   obj(b) &&
-  has(b, { id: str, email: str, display_name: str, role: isRole, mfa_enabled: bool }) &&
+  has(b, {
+    id: str,
+    email: str,
+    display_name: str,
+    role: isRole,
+    mfa_enabled: bool,
+  }) &&
   strings(b["pending_steps"]) &&
   strings(b["permissions"]) &&
-  (b["tenant"] === null || (obj(b["tenant"]) && has(b["tenant"], { id: str, slug: str, name: str })));
+  (b["tenant"] === null ||
+    (obj(b["tenant"]) && has(b["tenant"], { id: str, slug: str, name: str })));
 
 export interface Authenticated {
   status: "authenticated";
@@ -68,20 +77,36 @@ export interface MfaRequired {
   challenge_token: string;
   expires_in: number;
 }
-export const isAuthenticated: Validator<Authenticated> = (b): b is Authenticated =>
-  obj(b) && b["status"] === "authenticated" && str(b["access_token"]) && num(b["expires_in"]) && isProfile(b["user"]);
-export const isLoginOutcome: Validator<Authenticated | MfaRequired> = (b): b is Authenticated | MfaRequired =>
+export const isAuthenticated: Validator<Authenticated> = (
+  b,
+): b is Authenticated =>
+  obj(b) &&
+  b["status"] === "authenticated" &&
+  str(b["access_token"]) &&
+  num(b["expires_in"]) &&
+  isProfile(b["user"]);
+export const isLoginOutcome: Validator<Authenticated | MfaRequired> = (
+  b,
+): b is Authenticated | MfaRequired =>
   isAuthenticated(b) ||
-  (obj(b) && b["status"] === "mfa_required" && str(b["challenge_token"]) && num(b["expires_in"]));
+  (obj(b) &&
+    b["status"] === "mfa_required" &&
+    str(b["challenge_token"]) &&
+    num(b["expires_in"]));
 
 export interface Enrollment {
   secret: string;
   otpauth_uri: string;
 }
 export const isEnrollment: Validator<Enrollment> = (b): b is Enrollment =>
-  obj(b) && str(b["secret"]) && str(b["otpauth_uri"]) && b["otpauth_uri"].startsWith("otpauth://totp/");
+  obj(b) &&
+  str(b["secret"]) &&
+  str(b["otpauth_uri"]) &&
+  b["otpauth_uri"].startsWith("otpauth://totp/");
 
-export const isRecoveryCodes: Validator<{ recovery_codes: string[] }> = (b): b is { recovery_codes: string[] } =>
+export const isRecoveryCodes: Validator<{ recovery_codes: string[] }> = (
+  b,
+): b is { recovery_codes: string[] } =>
   obj(b) && strings(b["recovery_codes"]) && b["recovery_codes"].length > 0;
 
 // --- Users -----------------------------------------------------------------------------------
@@ -97,7 +122,7 @@ export interface UserRecord {
   locked: boolean;
   last_login_at: string | null;
 }
-const isUserRecord = (b: unknown): b is UserRecord =>
+export const isUserRecord = (b: unknown): b is UserRecord =>
   obj(b) &&
   has(b, {
     id: str,
@@ -116,12 +141,18 @@ export interface TemporaryPassword {
   temporary_password: string;
   expires_at: string;
 }
-export const isTemporaryPassword: Validator<TemporaryPassword> = (b): b is TemporaryPassword =>
-  obj(b) && isUserRecord(b["user"]) && str(b["temporary_password"]) && str(b["expires_at"]);
+export const isTemporaryPassword: Validator<TemporaryPassword> = (
+  b,
+): b is TemporaryPassword =>
+  obj(b) &&
+  isUserRecord(b["user"]) &&
+  str(b["temporary_password"]) &&
+  str(b["expires_at"]);
 
 // --- Approvals -------------------------------------------------------------------------------
 
-export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXPIRED" | "FAILED";
+export type ApprovalStatus =
+  "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXPIRED" | "FAILED";
 export interface Approval {
   id: string;
   action: string;
@@ -159,7 +190,12 @@ const isApproval = (b: unknown): b is Approval =>
   }) &&
   party(b["requested_by"]) &&
   (b["decided_by"] === null || party(b["decided_by"]));
-export const isApprovalRecord: Validator<Approval> = (b): b is Approval => isApproval(b);
+export const isApprovalRecord: Validator<Approval> = (b): b is Approval =>
+  isApproval(b);
+/** Some account changes need a second administrator and answer with an approval request. */
+export const isUserOrApproval: Validator<UserRecord | Approval> = (
+  b,
+): b is UserRecord | Approval => isUserRecord(b) || isApproval(b);
 export const isApprovalList = listOf(isApproval);
 
 // --- Integrations ----------------------------------------------------------------------------
@@ -251,7 +287,9 @@ const isIntegration = (b: unknown): b is Integration =>
     sync_detail: strOrNull,
     created_by: str,
   });
-export const isIntegrationRecord: Validator<Integration> = (b): b is Integration => isIntegration(b);
+export const isIntegrationRecord: Validator<Integration> = (
+  b,
+): b is Integration => isIntegration(b);
 export const isIntegrationList = listOf(isIntegration);
 
 export interface HealthCheck {
@@ -264,7 +302,14 @@ export interface HealthCheck {
   provenance: Provenance;
 }
 export const isHealthCheck: Validator<HealthCheck> = (b): b is HealthCheck =>
-  obj(b) && has(b, { id: str, outcome: str, detail: str, checked_at: str, provenance: str });
+  obj(b) &&
+  has(b, {
+    id: str,
+    outcome: str,
+    detail: str,
+    checked_at: str,
+    provenance: str,
+  });
 
 /** The certificate a server presents now, read without trusting it, so a person can pin it. */
 export interface Certificate {
@@ -280,7 +325,15 @@ export interface Certificate {
 }
 export const isCertificate: Validator<Certificate> = (b): b is Certificate =>
   obj(b) &&
-  has(b, { sha256: str, subject: str, issuer: str, self_signed: bool, not_before: str, not_after: str, key: str }) &&
+  has(b, {
+    sha256: str,
+    subject: str,
+    issuer: str,
+    self_signed: bool,
+    not_before: str,
+    not_after: str,
+    key: str,
+  }) &&
   strings(b["dns_names"]) &&
   (b["matches_pin"] === null || bool(b["matches_pin"]));
 
@@ -298,11 +351,23 @@ export interface SyncResult {
 }
 export const isSyncResult: Validator<SyncResult> = (b): b is SyncResult =>
   obj(b) &&
-  has(b, { kind: str, provenance: str, total: num, created: num, updated: num, unchanged: num, removed: num, restored: num, synced_at: str, detail: str });
+  has(b, {
+    kind: str,
+    provenance: str,
+    total: num,
+    created: num,
+    updated: num,
+    unchanged: num,
+    removed: num,
+    restored: num,
+    synced_at: str,
+    detail: str,
+  });
 
 /** Pausing or disconnecting a live tool answers 202 with an approval request instead. */
-export const isIntegrationOrApproval: Validator<Integration | Approval> = (b): b is Integration | Approval =>
-  isIntegration(b) || isApproval(b);
+export const isIntegrationOrApproval: Validator<Integration | Approval> = (
+  b,
+): b is Integration | Approval => isIntegration(b) || isApproval(b);
 
 // --- Assets ----------------------------------------------------------------------------------
 
@@ -367,7 +432,14 @@ export const isAssetPage: Validator<AssetPage> = (b): b is AssetPage =>
   b["items"].every(isAsset) &&
   num(b["total"]) &&
   obj(b["counts"]) &&
-  has(b["counts"], { total: num, active: num, disconnected: num, never_connected: num, other: num, removed: num });
+  has(b["counts"], {
+    total: num,
+    active: num,
+    disconnected: num,
+    never_connected: num,
+    other: num,
+    removed: num,
+  });
 
 // --- Detections ------------------------------------------------------------------------------
 
@@ -422,7 +494,9 @@ export interface DetectionPage {
   total: number;
   last_24_hours: Record<Severity, number>;
 }
-export const isDetectionPage: Validator<DetectionPage> = (b): b is DetectionPage =>
+export const isDetectionPage: Validator<DetectionPage> = (
+  b,
+): b is DetectionPage =>
   obj(b) &&
   Array.isArray(b["items"]) &&
   b["items"].every(isDetection) &&
@@ -463,7 +537,10 @@ export interface AuditPage {
   next_before_seq: number | null;
 }
 export const isAuditPage: Validator<AuditPage> = (b): b is AuditPage =>
-  obj(b) && Array.isArray(b["items"]) && b["items"].every(isAuditEntry) && (b["next_before_seq"] === null || num(b["next_before_seq"]));
+  obj(b) &&
+  Array.isArray(b["items"]) &&
+  b["items"].every(isAuditEntry) &&
+  (b["next_before_seq"] === null || num(b["next_before_seq"]));
 
 export interface ChainStatus {
   intact: boolean;
@@ -473,4 +550,7 @@ export interface ChainStatus {
   problem: string | null;
 }
 export const isChainStatus: Validator<ChainStatus> = (b): b is ChainStatus =>
-  obj(b) && bool(b["intact"]) && num(b["records_checked"]) && str(b["head_hash"]);
+  obj(b) &&
+  bool(b["intact"]) &&
+  num(b["records_checked"]) &&
+  str(b["head_hash"]);
