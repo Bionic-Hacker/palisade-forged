@@ -285,6 +285,16 @@ class Settings(BaseSettings):
             )
         return self.jwt_signing_key, self.mfa_encryption_key
 
+    def require_encryption_key(self) -> SecretStr:
+        """Fail closed without the key that seals MFA secrets and tool logins. The worker needs
+        only this one: it opens stored logins, and never signs anyone in."""
+        if self.mfa_encryption_key is None:
+            raise RuntimeError(
+                "PALISADE_MFA_ENCRYPTION_KEY must be set "
+                "(run `make env` locally; Secrets Manager when deployed)"
+            )
+        return self.mfa_encryption_key
+
     def database_url(self, role: DbRole = DbRole.APP) -> URL:
         """SQLAlchemy URL for the given role. The password is never logged: URL's string form
         masks it, and Settings repr masks SecretStr."""

@@ -346,3 +346,15 @@ def test_the_worker_runs_once_from_the_command_line(
     monkeypatch.setattr(worker, "configure_logging", lambda level: None)
     assert worker.main(["--once"]) == 0
     assert db_client.get("/api/v1/assets", headers=eng).json()["total"] == 6
+
+
+def test_the_worker_needs_the_encryption_key_and_not_the_jwt_key() -> None:
+    # The worker container holds no JWT signing key (it never signs anyone in): opening stored
+    # tool logins must not depend on it. CI caught the worker refusing to start without it.
+    settings = make_settings().model_copy(update={"jwt_signing_key": None})
+    box = SecretBox(settings)
+    integration_id, tenant_id = uuid.uuid4(), uuid.uuid4()
+    sealed = box.seal("palisade:x", integration_id=integration_id, tenant_id=tenant_id)
+    assert box.open(sealed, integration_id=integration_id, tenant_id=tenant_id) == "palisade:x"
+    with pytest.raises(RuntimeError, match="PALISADE_MFA_ENCRYPTION_KEY must be set"):
+        SecretBox(settings.model_copy(update={"mfa_encryption_key": None}))
