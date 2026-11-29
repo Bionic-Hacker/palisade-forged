@@ -101,3 +101,42 @@ def test_cursors_survive_storage_and_reject_garbage() -> None:
     assert Cursor.decode(cursor.encode()) == cursor
     for garbage in (None, "", "not json", "[1]", '[true, "x"]', "[1, 2]", '{"a": 1}'):
         assert Cursor.decode(garbage) is None
+
+
+def test_a_refused_query_carries_the_indexers_reason(
+    indexer: FakeWazuh, client: IndexerClient
+) -> None:
+    indexer.search_error = {
+        "error": {
+            "root_cause": [
+                {
+                    "type": "illegal_argument_exception",
+                    "reason": "Text fields are not optimised for sorting\u0007 [id]",
+                }
+            ],
+            "type": "search_phase_execution_exception",
+        },
+        "status": 400,
+    }
+    with pytest.raises(WazuhError) as refused:
+        client.alerts_after(since=SINCE, cursor=None, min_level=3, limit=10)
+    assert str(refused.value) == (
+        "the Wazuh indexer answered 400 (illegal_argument_exception: "
+        "Text fields are not optimised for sorting [id])"
+    )
+    indexer.search_error = {"error": "a plain string"}
+    with pytest.raises(WazuhError, match=r"^the Wazuh indexer answered 400$"):
+        client.count_since(SINCE, min_level=3)
+
+
+def test_the_query_tolerates_indices_without_the_sort_fields(
+    indexer: FakeWazuh, client: IndexerClient
+) -> None:
+    client.alerts_after(since=SINCE, cursor=None, min_level=3, limit=10)
+    sort = indexer.searches[-1]["sort"]
+    assert sort == [
+        {"timestamp": {"order": "asc", "unmapped_type": "date"}},
+        {"id": {"order": "asc", "unmapped_type": "keyword"}},
+    ]
+    since = indexer.searches[-1]["query"]["bool"]["filter"][1]["range"]["timestamp"]["gte"]
+    assert since == "2026-11-27T00:00:00Z"

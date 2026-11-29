@@ -188,7 +188,9 @@ class IndexerClient:
         if response.status == 404:
             raise WazuhError(f"the Wazuh indexer has no {INDEX} indices yet")
         if response.status != 200:
-            raise WazuhError(f"the Wazuh indexer answered {response.status}")
+            raise WazuhError(
+                f"the Wazuh indexer answered {response.status}{_reason(response.body)}"
+            )
         try:
             parsed = json.loads(response.body)
         except (ValueError, UnicodeDecodeError):
@@ -213,7 +215,12 @@ class IndexerClient:
         while len(found) < limit:
             request: dict[str, Any] = {
                 "size": min(PAGE_SIZE, limit - len(found)),
-                "sort": [{"timestamp": "asc"}, {"id": "asc"}],
+                # unmapped_type: an index matching wazuh-alerts-* that has no such field (an
+                # empty or foreign one) sorts last instead of failing the whole search.
+                "sort": [
+                    {"timestamp": {"order": "asc", "unmapped_type": "date"}},
+                    {"id": {"order": "asc", "unmapped_type": "keyword"}},
+                ],
                 "_source": list(SOURCE_FIELDS),
                 "query": _query(since, cursor, min_level),
             }
@@ -244,8 +251,28 @@ class IndexerClient:
         return found, cursor
 
 
+def _reason(body: bytes) -> str:
+    """OpenSearch's own explanation of a refused request, short and printable, if it gave one."""
+    try:
+        error = json.loads(body).get("error")
+    except (ValueError, UnicodeDecodeError, AttributeError):
+        return ""
+    if not isinstance(error, dict):
+        return ""
+    causes = error.get("root_cause")
+    first = (
+        causes[0] if isinstance(causes, list) and causes and isinstance(causes[0], dict) else error
+    )
+    kind, reason = first.get("type"), first.get("reason")
+    text = ": ".join(str(x) for x in (kind, reason) if isinstance(x, str) and x)
+    printable = "".join(c for c in text if c.isprintable())[:150]
+    return f" ({printable})" if printable else ""
+
+
 def _query(since: datetime, cursor: Cursor | None, min_level: int) -> dict[str, Any]:
     filters: list[dict[str, Any]] = [{"range": {"rule.level": {"gte": min_level}}}]
     if cursor is None:
-        filters.append({"range": {"timestamp": {"gte": since.isoformat()}}})
+        # Whole seconds, Z suffix: the plainest form every date format accepts.
+        stamp = since.astimezone(UTC).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+        filters.append({"range": {"timestamp": {"gte": stamp}}})
     return {"bool": {"filter": filters}}

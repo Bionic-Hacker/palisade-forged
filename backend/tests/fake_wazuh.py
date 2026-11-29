@@ -124,6 +124,7 @@ class FakeWazuh:
     sign_in_delay: float = 0.0  # Wazuh's sign-in is slow on a busy machine
     alerts: list[dict[str, Any]] = field(default_factory=list)  # the indexer's wazuh-alerts-*
     searches: list[dict[str, Any]] = field(default_factory=list)
+    search_error: dict[str, Any] | None = None  # answer every search with this 400 body
     requests: list[dict[str, Any]] = field(default_factory=list)
 
     @property
@@ -170,6 +171,8 @@ def _handler(state: FakeWazuh) -> type[BaseHTTPRequestHandler]:
             length = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(length) or b"{}")
             state.searches.append(body)
+            if state.search_error is not None:
+                return self._reply(400, state.search_error)
             filters = body.get("query", {}).get("bool", {}).get("filter", [])
             min_level = 0
             since = None
