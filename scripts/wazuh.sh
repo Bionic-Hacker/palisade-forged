@@ -8,8 +8,9 @@
 #   make wazuh-destroy    stop it and delete its data, certificates and generated passwords
 #
 # It runs Wazuh's own compose files from a pinned, verified release, with Palisade Forged's
-# changes merged over them (lab/wazuh/compose.palisade.yml), and creates a read-only Wazuh API
-# user, `palisade`, for the connector. Wazuh needs about 4 GB of memory while it runs.
+# changes merged over them (lab/wazuh/compose.palisade.yml), and creates two read-only users
+# called `palisade`: one on the Wazuh API (agents), one on the indexer that can read only the
+# alert indices. Wazuh needs about 4 GB of memory while it runs.
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 2
 
@@ -91,6 +92,9 @@ write_state() {
       echo "PALISADE_WAZUH_PASSWORD=$(password)"
     } >"$STATE/wazuh.env"
   fi
+  # Added in a later version: give an existing lab its own indexer password too.
+  grep -q '^PALISADE_INDEXER_PASSWORD=' "$STATE/wazuh.env" ||
+    echo "PALISADE_INDEXER_PASSWORD=$(password)" >>"$STATE/wazuh.env"
   # shellcheck disable=SC1091  # generated just above
   source "$STATE/wazuh.env"
   cat >"$STATE/wazuh.yml" <<EOF
@@ -121,6 +125,60 @@ server_certificate() {
 }
 
 fingerprint() { server_certificate | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2; }
+
+# The indexer's certificate, read from inside the indexer (the generator's files on this machine
+# are owned by root), not over the network.
+indexer_fingerprint() {
+  compose exec -T wazuh.indexer cat /usr/share/wazuh-indexer/config/certs/wazuh.indexer.pem \
+    </dev/null | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2
+}
+
+# curl inside the indexer container, to itself, verifying its certificate against Wazuh's CA.
+# The request body, if any, comes on stdin.
+indexer_curl() {
+  local user="$1" pass="$2" path="$3"
+  shift 3
+  compose exec -T wazuh.indexer curl --silent --show-error --fail-with-body \
+    --cacert /usr/share/wazuh-indexer/config/certs/root-ca.pem \
+    --resolve wazuh.indexer:9200:127.0.0.1 -u "$user:$pass" \
+    -H "Content-Type: application/json" "https://wazuh.indexer:9200$path" "$@"
+}
+
+# The indexer's admin password: Wazuh's lab default (see the runbook's known limitations).
+INDEXER_ADMIN_PASSWORD="SecretPassword"
+
+ensure_indexer_user() {
+  for attempt in $(seq 40); do
+    if indexer_curl "$PALISADE_USER" "$PALISADE_INDEXER_PASSWORD" /_plugins/_security/authinfo \
+      </dev/null >/dev/null 2>&1; then
+      return 0
+    fi
+    if create_indexer_user 2>"$STATE/last-error"; then
+      continue
+    fi
+    ((attempt % 4 == 0)) && say "  still waiting for the Wazuh indexer to accept changes..."
+    sleep 15
+  done
+  cat "$STATE/last-error" >&2
+  fail "could not create the read-only $PALISADE_USER indexer user"
+}
+
+create_indexer_user() {
+  set -o pipefail
+  local admin=(admin "$INDEXER_ADMIN_PASSWORD")
+  # A role that can read the alert indices and nothing else.
+  indexer_curl "${admin[@]}" /_plugins/_security/api/roles/palisade_alerts_reader -X PUT \
+    --data-binary @- >/dev/null <<'JSON' || return 1
+{"cluster_permissions": [],
+ "index_permissions": [{"index_patterns": ["wazuh-alerts-*"], "allowed_actions": ["read"]}]}
+JSON
+  as_json password "$PALISADE_INDEXER_PASSWORD" |
+    indexer_curl "${admin[@]}" "/_plugins/_security/api/internalusers/$PALISADE_USER" -X PUT \
+      --data-binary @- >/dev/null || return 1
+  as_json_list users "$PALISADE_USER" |
+    indexer_curl "${admin[@]}" /_plugins/_security/api/rolesmapping/palisade_alerts_reader \
+      -X PUT --data-binary @- >/dev/null
+}
 
 # curl to this machine's Wazuh API, pinned to the server's own key (never a blind -k).
 API_PIN=""
@@ -155,6 +213,7 @@ items = json.load(sys.stdin)["data"]["affected_items"]
 print(next(r["id"] for r in items if r["name"] == sys.argv[1]))' "$1"
 }
 as_json() { python3 -c 'import json, sys; print(json.dumps(dict(zip(sys.argv[1::2], sys.argv[2::2]))))' "$@"; }
+as_json_list() { python3 -c 'import json, sys; print(json.dumps({sys.argv[1]: sys.argv[2:]}))' "$@"; }
 
 token_for() {
   api --fail -u "$1:$2" -X POST "$API/security/user/authenticate?raw=true" 2>/dev/null
@@ -215,6 +274,8 @@ create_palisade_user() {
 login() {
   # shellcheck disable=SC1091
   source "$STATE/wazuh.env"
+  [[ -n "${PALISADE_INDEXER_PASSWORD:-}" ]] ||
+    fail "this lab predates the indexer user: run make wazuh once to add it, then make wazuh-login"
   cat <<EOF
 
 Wazuh $WAZUH_VERSION is running.
@@ -232,8 +293,17 @@ In Palisade Forged: Integrations > Register a tool
 Then on the new integration: Certificate > Read the server's certificate.
 Trust it only if its SHA-256 is exactly:
   $(fingerprint)
-
 Then Check health, and Sync assets.
+
+For alerts, register a second tool the same way:
+  Tool            Wazuh indexer
+  Mode            Live
+  Server address  https://wazuh.indexer:9200
+  Username        $PALISADE_USER        (can only read the wazuh-alerts indices)
+  Password        $PALISADE_INDEXER_PASSWORD
+Trust its certificate only if its SHA-256 is exactly:
+  $(indexer_fingerprint)
+Then Check health, and Sync alerts. After that, both sync every few minutes on their own.
 EOF
 }
 
@@ -247,6 +317,8 @@ case "${1:-up}" in
     compose up -d --quiet-pull
     wait_for_api
     ensure_palisade_user
+    say "Creating the read-only indexer user..."
+    ensure_indexer_user
     login
     ;;
   login)
@@ -255,7 +327,11 @@ case "${1:-up}" in
     ;;
   fingerprint)
     [[ -f "$STATE/wazuh.env" ]] || fail "Wazuh has not been set up here yet: make wazuh"
-    fingerprint
+    case "${2:-api}" in
+      api) fingerprint ;;
+      indexer) indexer_fingerprint ;;
+      *) fail "fingerprint api or fingerprint indexer" ;;
+    esac
     ;;
   status)
     [[ -f "$STATE/wazuh.env" ]] || { say "Wazuh is not set up here (make wazuh)."; exit 0; }

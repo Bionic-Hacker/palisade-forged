@@ -70,8 +70,8 @@ export const NAVIGATION: NavGroup[] = [
         path: "/detections",
         label: "Detections",
         permission: "alerts:read",
-        ready: false,
-        summary: "Wazuh, Suricata and Zeek alerts, deduplicated and triaged.",
+        ready: true,
+        summary: "Alerts from connected tools (Wazuh first), each with its severity, MITRE ATT&CK technique and host.",
       },
       {
         path: "/incidents",

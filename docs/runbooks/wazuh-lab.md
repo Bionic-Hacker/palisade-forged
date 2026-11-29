@@ -25,10 +25,12 @@ What it does:
 4. Starts Wazuh with Palisade's changes merged over Wazuh's compose file
    (`lab/wazuh/compose.palisade.yml`): the API and dashboard listen on this machine only, the
    indexer not at all, and the manager joins Palisade's internal `palisade-tools` network.
-5. Creates a Wazuh API user called **`palisade`** with Wazuh's built-in **read-only** role. That
-   is the account Palisade Forged uses: it can read agents and alerts, and change nothing.
-6. Prints what to type into Palisade Forged, including the server certificate's fingerprint read
-   from inside the Wazuh manager.
+5. Creates two users called **`palisade`**, one for each thing Palisade reads:
+   - on the Wazuh **server API**, with Wazuh's built-in **read-only** role (agents);
+   - on the Wazuh **indexer**, with a role that can only **read the `wazuh-alerts-*` indices**
+     (alerts): no other index, no cluster settings, no writes.
+6. Prints what to type into Palisade Forged for both, including each certificate's fingerprint:
+   each read from inside its own container, never over the network.
 
 `make wazuh-login` prints that again at any time.
 
@@ -49,6 +51,18 @@ Sign in as a **Security Engineer**, then **Integrations**:
 5. **Sync assets.** Wazuh's agents appear on the **Assets** page, each labelled LIVE and naming
    the integration and the Wazuh agent ID it came from.
 
+Then the alerts, the same way with the second block `make wazuh` printed:
+
+6. **Register a tool:** Wazuh indexer, mode Live, `https://wazuh.indexer:9200`, username
+   `palisade`, and the indexer password.
+7. **Certificate**, compare with the indexer fingerprint, **Trust this certificate**.
+8. **Check health:** "signed in as palisade: N alerts of level 3+ in the last 24 hours".
+9. **Sync alerts.** The **Detections** page fills with Wazuh's alerts from the last 24 hours, each
+   with its severity, MITRE ATT&CK technique and host, linked to the host in Assets.
+
+From then on you do not need the buttons: the **worker** syncs both every five minutes
+(`PALISADE_SYNC_INTERVAL_SECONDS` in `.env` changes that).
+
 `make smoke-wazuh` does all of this end to end and checks every step.
 
 ## Add your own machines
@@ -67,9 +81,9 @@ Windows, macOS and Linux.
 | `make wazuh` | Start it again (fast after the first time) |
 | `make wazuh-destroy` | Delete Wazuh's data, certificates and lab passwords |
 
-After `make wazuh-destroy` and a new `make wazuh`, the server has a new certificate and the
-`palisade` user a new password: disconnect the old integration in Palisade Forged and register a
-new one (or set the new password and trust the new certificate).
+After `make wazuh-destroy` and a new `make wazuh`, both servers have new certificates and the
+`palisade` users new passwords: disconnect the old integrations in Palisade Forged and register
+new ones (or set the new passwords and trust the new certificates).
 
 ## Known lab limitations
 
@@ -79,7 +93,8 @@ new one (or set the new password and trust the new certificate).
   internal users file and re-running its security tool (Wazuh's documentation: "Changing the
   default password of Wazuh users"); the cloud deployment does that from the start.
 - **Wazuh's images are pinned by version tag**, not by digest, as Wazuh publishes them.
-- **Syncing is on demand** (the Sync assets button). Scheduled syncs come with Wazuh alerts.
+- **The indexer's `palisade` user is created with the indexer's `admin` account**, which has
+  Wazuh's lab default password (above). Inside the indexer container only.
 
 ## Troubleshooting
 
@@ -93,3 +108,6 @@ new one (or set the new password and trust the new certificate).
   one.
 - **"Wazuh refused the stored login":** the password changed on the Wazuh side. Put the current
   one in (from `make wazuh-login`).
+- **"the Wazuh indexer has no wazuh-alerts-\* indices yet":** a brand-new lab has not written an
+  alert yet. Give it a few minutes; the worker keeps trying.
+- **Nothing new on Detections:** `docker compose logs worker` shows each run and why a sync failed.

@@ -16,7 +16,7 @@ from app.schemas.assets import AssetCounts, AssetList, AssetOut
 KNOWN_STATUSES = ("active", "disconnected", "never_connected")
 
 
-def _escape_like(text: str) -> str:
+def escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
@@ -81,7 +81,7 @@ class AssetService:
         if not include_removed:
             query = query.where(Asset.removed_at.is_(None))
         if q:
-            pattern = f"%{_escape_like(q.strip())}%"
+            pattern = f"%{escape_like(q.strip())}%"
             query = query.where(
                 or_(
                     Asset.hostname.ilike(pattern, escape="\\"),

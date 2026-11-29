@@ -77,6 +77,8 @@ EXPECTED_ACCESS: dict[str, str] = {
     "POST /api/v1/integrations/{integration_id}/sync": "integrations:manage",
     "GET /api/v1/assets": "assets:read",
     "GET /api/v1/assets/{asset_id}": "assets:read",
+    "GET /api/v1/detections": "alerts:read",
+    "GET /api/v1/detections/{detection_id}": "alerts:read",
 }
 
 

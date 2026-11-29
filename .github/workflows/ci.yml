@@ -154,6 +154,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Free disk space (Wazuh's images are large; the runner's toolchains are not needed)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af --volumes >/dev/null
+          df -h /
       - name: Start the stack exactly as `make dev` does
         run: |
           make env
@@ -185,14 +190,22 @@ jobs:
         run: docker compose down -v
 
   wazuh:
-    name: Wazuh lab end to end (make wazuh, register, pin, sign in, sync)
+    name: Wazuh lab end to end (make wazuh, register, pin, sign in, sync, alerts, worker)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 35
     needs: [backend, frontend]
+    env:
+      # A short schedule, so the smoke test can watch the worker sync on its own.
+      PALISADE_SYNC_INTERVAL_SECONDS: "30"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Free disk space (Wazuh's images are large; the runner's toolchains are not needed)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af --volumes >/dev/null
+          df -h /
       - name: Start the stack exactly as `make dev` does
         run: |
           make env
@@ -215,12 +228,13 @@ jobs:
           docker ps --filter label=com.docker.compose.project=palisade-wazuh \
             --format '{{.Names}} {{.Ports}}' | tee /tmp/ports
           ! grep -E '0\.0\.0\.0:(55000|5601|9200|443)' /tmp/ports
+          ! grep -E ':9200->' /tmp/ports
       - name: End to end through Palisade Forged
         run: make smoke-wazuh
       - name: Logs on failure
         if: failure()
         run: |
-          docker compose logs --tail 100 api
+          docker compose logs --tail 100 api worker
           ./scripts/wazuh.sh status || true
           docker compose -p palisade-wazuh logs --tail 150 || true
       - name: Stop everything

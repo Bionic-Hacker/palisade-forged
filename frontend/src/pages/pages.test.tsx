@@ -80,6 +80,7 @@ const connectors = {
       default_port: 55000,
       authenticated_health: true,
       syncs_assets: true,
+      syncs_alerts: false,
     },
   ],
 };
@@ -190,6 +191,25 @@ describe("Integrations", () => {
     expect(await screen.findByText(/This is NOT the pinned certificate/)).toBeInTheDocument();
   });
 
+  it("replaces a refused login with a new username and password", async () => {
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/integrations": { status: 200, body: { items: [integration({ health: "DEGRADED", health_detail: "Wazuh refused the stored login" })] } },
+      "GET /api/v1/integrations/connectors": { status: 200, body: connectors },
+      "PUT /api/v1/integrations/in-1/credential": { status: 200, body: integration() },
+    });
+    const user = userEvent.setup();
+    at("/integrations");
+    await user.click(await screen.findByRole("button", { name: "Replace login" }));
+    const form = screen.getByRole("form", { name: "Replace the login for Wazuh lab" });
+    await user.type(within(form).getByLabelText("Username"), "palisade");
+    await user.type(within(form).getByLabelText("Password"), "N3w.Pass");
+    await user.click(within(form).getByRole("button", { name: "Save login" }));
+    expect(await screen.findByText("Wazuh lab: login replaced. Check health to try it.")).toBeInTheDocument();
+    expect(sent.find((r) => r.method === "PUT")?.body).toEqual({ credential: "palisade:N3w.Pass" });
+  });
+
   it("syncs a tool's assets and reports what changed", async () => {
     fakeApi({
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
@@ -198,7 +218,7 @@ describe("Integrations", () => {
       "GET /api/v1/integrations/connectors": { status: 200, body: connectors },
       "POST /api/v1/integrations/in-1/sync": {
         status: 200,
-        body: { provenance: "LIVE", total: 3, created: 3, updated: 0, unchanged: 0, removed: 0, restored: 0, synced_at: "2026-11-27T11:00:00Z", detail: "3 hosts: 3 new, 0 changed, 0 removed, 0 back" },
+        body: { kind: "assets", provenance: "LIVE", total: 3, created: 3, updated: 0, unchanged: 0, removed: 0, restored: 0, synced_at: "2026-11-27T11:00:00Z", detail: "3 hosts: 3 new, 0 changed, 0 removed, 0 back" },
       },
     });
     const user = userEvent.setup();
@@ -245,6 +265,23 @@ const asset = (over: Record<string, unknown> = {}) => ({
 });
 
 const counts = { total: 2, active: 1, disconnected: 1, never_connected: 0, other: 0, removed: 1 };
+
+describe("Integrations for an administrator", () => {
+  it("explains that registering tools needs a Security Engineer, and where to grant it", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
+      ...SHELL,
+      "GET /api/v1/integrations": { status: 200, body: { items: [integration()] } },
+      "GET /api/v1/integrations/connectors": { status: 200, body: connectors },
+    });
+    at("/integrations");
+    const note = await screen.findByText(/needs the/);
+    expect(note).toHaveTextContent("Security Engineer");
+    expect(within(note).getByRole("link", { name: "Administration" })).toHaveAttribute("href", "/administration");
+    expect(screen.queryByRole("heading", { name: "Register a tool" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sync assets" })).toBeNull();
+  });
+});
 
 describe("Assets", () => {
   it("lists hosts with where each record came from", async () => {
@@ -299,6 +336,128 @@ describe("Assets", () => {
     at("/assets");
     const empty = await screen.findByText(/No assets yet/);
     expect(within(empty).getByRole("link", { name: "Integrations" })).toHaveAttribute("href", "/integrations");
+  });
+});
+
+const detection = (over: Record<string, unknown> = {}) => ({
+  id: "de-1",
+  detected_at: "2026-11-28T21:00:00Z",
+  severity: "high",
+  rule_id: "5712",
+  rule_level: 10,
+  title: "sshd: brute force trying to get access to the system.",
+  rule_groups: ["sshd", "authentication_failures"],
+  mitre_techniques: ["T1110.001"],
+  mitre_tactics: ["Credential Access"],
+  host_name: "web01.corp.example",
+  host_ip: "10.20.1.15",
+  agent_id: "003",
+  asset_id: "as-3",
+  location: "/var/log/auth.log",
+  full_log: "<script>alert(1)</script> Invalid user admin from 203.0.113.9",
+  provenance: "LIVE",
+  integration_id: "in-2",
+  integration_name: "Wazuh indexer",
+  connector: "wazuh_indexer",
+  source_ref: "1764363600.2",
+  observed_at: "2026-11-28T21:01:00Z",
+  ...over,
+});
+
+describe("Detections", () => {
+  const last24 = { critical: 1, high: 4, medium: 9, low: 30 };
+
+  it("lists alerts with severity, technique, host and source, and shows the raw log as text", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
+      ...SHELL,
+      "GET /api/v1/detections": {
+        status: 200,
+        body: { items: [detection(), detection({ id: "de-2", severity: "critical", title: "Executable dropped", asset_id: null, host_name: "unknown-host", provenance: "SIMULATED", mitre_techniques: [] })], total: 2, last_24_hours: last24 },
+      },
+    });
+    const user = userEvent.setup();
+    at("/detections");
+    expect(await screen.findByText("sshd: brute force trying to get access to the system.")).toBeInTheDocument();
+    expect(screen.getByText("30")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "T1110.001" });
+    expect(link).toHaveAttribute("href", "https://attack.mitre.org/techniques/T1110/001/");
+    expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
+    expect(screen.getByText("not in Assets")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "in Assets" })).toHaveAttribute("href", "/assets?q=web01.corp.example");
+    expect(screen.getByText("SIMULATED")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "sshd: brute force trying to get access to the system." }));
+    // The log came from a monitored host: rendered as text, never as markup.
+    expect(screen.getByText(/<script>alert\(1\)<\/script> Invalid user admin/)).toBeInTheDocument();
+    expect(document.querySelector("pre script")).toBeNull();
+  });
+
+  it("filters to critical and high", async () => {
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
+      ...SHELL,
+      "GET /api/v1/detections": { status: 200, body: { items: [detection()], total: 1, last_24_hours: last24 } },
+      "GET /api/v1/detections?severity=critical&severity=high": { status: 200, body: { items: [], total: 0, last_24_hours: last24 } },
+    });
+    const user = userEvent.setup();
+    at("/detections");
+    await screen.findByText("sshd: brute force trying to get access to the system.");
+    await user.selectOptions(screen.getByLabelText("Severity"), "critical_high");
+    expect(await screen.findByText("No alerts match these filters.")).toBeInTheDocument();
+    expect(sent.map((r) => r.path)).toContain("/api/v1/detections?severity=critical&severity=high");
+  });
+});
+
+const account = (over: Record<string, unknown> = {}) => ({
+  id: "u-7",
+  email: "smoke-engineer@example.com",
+  display_name: "Smoke Engineer",
+  role: "SECURITY_ENGINEER",
+  is_active: true,
+  mfa_enabled: true,
+  must_change_password: false,
+  locked: false,
+  last_login_at: "2026-11-28T10:00:00Z",
+  ...over,
+});
+
+describe("Administration: removing accounts", () => {
+  it("deactivates an account, reversibly", async () => {
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated() },
+      ...SHELL,
+      "GET /api/v1/users": { status: 200, body: { items: [account({ id: "u-1", email: "derrick@example.com", display_name: "Derrick Mack", role: "ADMINISTRATOR" }), account()] } },
+      "PATCH /api/v1/users/u-7": { status: 200, body: account({ is_active: false }) },
+    });
+    const user = userEvent.setup();
+    at("/administration");
+    const table = await screen.findByRole("table");
+    const mine = within(table).getByText("Derrick Mack").closest("tr") as HTMLElement;
+    expect(within(mine).getByText("You")).toBeInTheDocument(); // no actions on your own account
+    const row = within(table).getByText("Smoke Engineer").closest("tr") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "Deactivate" }));
+    expect(await screen.findByText(/Smoke Engineer is deactivated/)).toBeInTheDocument();
+    expect(sent.find((r) => r.method === "PATCH")?.body).toEqual({ is_active: false });
+  });
+
+  it("deletes an account only after a second, explicit confirmation", async () => {
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated() },
+      ...SHELL,
+      "GET /api/v1/users": [
+        { status: 200, body: { items: [account()] } },
+        { status: 200, body: { items: [] } },
+      ],
+      "DELETE /api/v1/users/u-7": { status: 204 },
+    });
+    const user = userEvent.setup();
+    at("/administration");
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    expect(sent.some((r) => r.method === "DELETE")).toBe(false);
+    expect(screen.getByText(/for good\?/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete permanently" }));
+    expect(await screen.findByText("smoke-engineer@example.com deleted.")).toBeInTheDocument();
+    expect(sent.some((r) => r.method === "DELETE" && r.path === "/api/v1/users/u-7")).toBe(true);
   });
 });
 

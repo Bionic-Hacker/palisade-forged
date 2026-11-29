@@ -35,6 +35,7 @@ EXPECTED_APP_PRIVILEGES: dict[str, set[str]] = {
     "integration_health_checks": {"SELECT", "INSERT"},  # append-only history
     # Never DELETE (a host the tool stops reporting is marked removed). UPDATE is column-level.
     "assets": {"SELECT", "INSERT"},
+    "detections": {"SELECT", "INSERT"},  # evidence: never edited, never deleted
 }
 
 # Column-level grants beyond the table-level ones above: (table, column) -> privileges.

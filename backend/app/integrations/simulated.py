@@ -1,5 +1,8 @@
 """Built-in stand-ins for SIMULATED integrations: realistic data, no network call (ADR-0006).
 
+A simulated Wazuh indexer produces plausible alerts against the simulated Wazuh's hosts, so the
+Detections page can be shown without a lab (ADR-0010).
+
 A simulated Wazuh lets a demo or a training session show the Assets page working without a lab.
 Everything it produces is labelled SIMULATED, so it can never pass for a real tool and never
 counts towards posture.
@@ -7,9 +10,10 @@ counts towards posture.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from app.integrations.wazuh import WazuhAgent
+from app.integrations.wazuh_indexer import Cursor, WazuhAlert
 
 _HOSTS = (
     ("000", "wazuh.manager", "172.30.90.10", "active", "Amazon Linux", "2023", "amzn", ()),
@@ -83,3 +87,113 @@ def simulated_wazuh_agents(now: datetime) -> list[WazuhAgent]:
             )
         )
     return agents
+
+
+# (rule id, level, description, groups, MITRE technique IDs, MITRE tactics, host index)
+_RULES = (
+    (
+        "5710",
+        5,
+        "sshd: Attempt to login using a non-existent user",
+        ("sshd", "authentication_failed"),
+        ("T1110.001",),
+        ("Credential Access",),
+        3,
+    ),
+    (
+        "5712",
+        10,
+        "sshd: brute force trying to get access to the system. Non existent user.",
+        ("sshd", "authentication_failures"),
+        ("T1110",),
+        ("Credential Access",),
+        3,
+    ),
+    (
+        "5402",
+        3,
+        "Successful sudo to ROOT executed.",
+        ("sudo",),
+        ("T1548.003",),
+        ("Privilege Escalation", "Defense Evasion"),
+        3,
+    ),
+    (
+        "550",
+        7,
+        "Integrity checksum changed.",
+        ("ossec", "syscheck", "syscheck_file"),
+        ("T1565.001",),
+        ("Impact",),
+        2,
+    ),
+    (
+        "60122",
+        5,
+        "Logon failure - Unknown user or bad password.",
+        ("windows", "authentication_failed"),
+        ("T1078", "T1531"),
+        ("Defense Evasion", "Persistence", "Impact"),
+        1,
+    ),
+    (
+        "60204",
+        10,
+        "Multiple Windows logon failures.",
+        ("windows", "authentication_failures"),
+        ("T1110",),
+        ("Credential Access",),
+        4,
+    ),
+    ("19007", 7, "CIS benchmark: Ensure SSH root login is disabled.", ("sca",), (), (), 3),
+    (
+        "92213",
+        12,
+        "Executable file dropped in folder commonly used by malware.",
+        ("windows", "sysmon"),
+        ("T1105",),
+        ("Command and Control",),
+        4,
+    ),
+)
+
+
+def simulated_wazuh_alerts(
+    now: datetime, cursor: Cursor | None
+) -> tuple[list[WazuhAlert], Cursor | None]:
+    """A day of plausible alerts, a few an hour, then a few more each hour after.
+
+    Deterministic per hour, so a re-read hour produces the same alert IDs and nothing is stored
+    twice; the cursor is the last hour already produced.
+    """
+    end = int(now.timestamp()) // 3600
+    start = end - 23 if cursor is None else int(cursor.timestamp) + 1
+    alerts: list[WazuhAlert] = []
+    for hour in range(max(start, end - 23), end + 1):
+        for n in range((hour * 7) % 4):
+            rule = _RULES[(hour * 3 + n * 5) % len(_RULES)]
+            rule_id, level, title, groups, techniques, tactics, host = rule
+            agent_id, name, ip = _HOSTS[host][0], _HOSTS[host][1], _HOSTS[host][2]
+            at = datetime.fromtimestamp(hour * 3600 + (n * 761 + hour) % 3600, tz=UTC)
+            if at > now:
+                continue
+            alert_id = f"sim-{hour}-{n}"
+            alerts.append(
+                WazuhAlert(
+                    alert_id=alert_id,
+                    detected_at=at,
+                    rule_id=rule_id,
+                    rule_level=level,
+                    title=title,
+                    rule_groups=groups,
+                    mitre_techniques=techniques,
+                    mitre_tactics=tactics,
+                    agent_id=agent_id,
+                    agent_name=name,
+                    agent_ip=ip,
+                    location="simulated",
+                    full_log=None,
+                    cursor=Cursor(hour, alert_id),
+                )
+            )
+    return alerts, Cursor(end - 1, "hour")

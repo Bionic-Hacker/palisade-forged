@@ -180,6 +180,12 @@ class WazuhClient:
         )
         if response.status == 401:
             raise WazuhAuthError("Wazuh refused the stored login")
+        if response.status in (400, 404, 405):
+            # The Wazuh indexer (port 9200) answers the server API's sign-in this way.
+            raise WazuhError(
+                f"Wazuh sign-in answered {response.status}: this is not the Wazuh server API "
+                "(the Wazuh indexer? Register that as the Wazuh indexer tool)"
+            )
         if response.status != 200:
             raise WazuhError(f"Wazuh sign-in answered {response.status}")
         data = self._json(response.status, response.body).get("data")

@@ -6,8 +6,9 @@
 #   * nothing listens beyond this machine except the two agent ports: the server API, the
 #     dashboard and the indexer are bound to 127.0.0.1 or not published at all;
 #   * the API's admin user (wazuh-wui) gets a generated password instead of the published default;
-#   * the manager joins the palisade-tools network, so the Palisade Forged API reaches it as
-#     https://wazuh.manager:55000 and nothing else of Wazuh's is reachable from Palisade;
+#   * the manager and the indexer join the palisade-tools network, so Palisade Forged reaches
+#     them as https://wazuh.manager:55000 (agents) and https://wazuh.indexer:9200 (alerts), and
+#     nothing else of Wazuh's is reachable from Palisade;
 #   * a small Linux agent (lab-linux-01) enrolls, so the first sync has a real host to show.
 # Needs Docker Compose 2.24.4 or later (the !override and !reset tags).
 
@@ -22,7 +23,8 @@ services:
     networks: [default, palisade-tools]
 
   wazuh.indexer:
-    ports: !reset [] # the manager and dashboard reach it inside Wazuh's own network
+    ports: !reset [] # not published: the manager and dashboard reach it on Wazuh's own network,
+    networks: [default, palisade-tools] # and Palisade Forged on palisade-tools
 
   wazuh.dashboard:
     ports: !override

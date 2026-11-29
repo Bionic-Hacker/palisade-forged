@@ -106,6 +106,9 @@ class Integration(Base):
     tls_pinned_at: Mapped[datetime | None] = timestamp()
     last_synced_at: Mapped[datetime | None] = timestamp()
     sync_detail: Mapped[str | None] = mapped_column(String(200))
+    # Where the next alert read starts (app.integrations.wazuh_indexer.Cursor), for connectors
+    # that sync alerts.
+    alert_cursor: Mapped[str | None] = mapped_column(String(200))
     health: Mapped[Health] = mapped_column(
         StrEnumType(Health, 16), nullable=False, default=Health.UNKNOWN
     )

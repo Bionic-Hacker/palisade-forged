@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -28,6 +29,8 @@ class ConnectorOut(BaseModel):
     authenticated_health: bool
     # Can pull its assets into the inventory with "Sync assets".
     syncs_assets: bool
+    # Can pull its alerts into Detections with "Sync alerts".
+    syncs_alerts: bool
 
 
 class ConnectorList(BaseModel):
@@ -130,6 +133,7 @@ class PinRequest(StrictModel):
 
 
 class SyncOut(BaseModel):
+    kind: Literal["assets", "alerts"]
     provenance: Provenance
     total: int
     created: int

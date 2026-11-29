@@ -71,7 +71,7 @@ class _Keys:
 
 class SecretBox:
     def __init__(self, settings: Settings) -> None:
-        _, master = settings.require_auth_secrets()
+        master = settings.require_encryption_key()
         self._current = _Keys.derive(master)
         previous = settings.mfa_previous_encryption_key
         self._previous = _Keys.derive(previous) if previous is not None else None

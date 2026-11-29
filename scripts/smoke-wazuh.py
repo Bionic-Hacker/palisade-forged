@@ -10,7 +10,11 @@ As a person would, through the browser entry point:
      fingerprint read from inside the Wazuh manager; a wrong fingerprint is refused; the right
      one is pinned;
   4. the health check signs in to Wazuh; a sync brings Wazuh's agents into Assets, labelled LIVE,
-     including the lab-linux-01 agent once it has enrolled.
+     including the lab-linux-01 agent once it has enrolled;
+  5. the same for the Wazuh indexer: its certificate compared and pinned, a signed-in health
+     check, and a sync that brings Wazuh's alerts into Detections, labelled LIVE and linked to the
+     lab's assets. With PALISADE_SYNC_INTERVAL_SECONDS of 60 or less (CI), it also waits for the
+     worker to sync on its own.
 
 Each run registers a new integration with a unique name.
 """
@@ -36,6 +40,7 @@ check, Client = smoke.check, smoke.Client
 STATE = HERE.parent / "lab" / "wazuh" / "state" / "wazuh.env"
 # Overridable for a stand-in Wazuh (the script's own test); by default, the lab's.
 WAZUH_URL = os.environ.get("PALISADE_WAZUH_URL", "https://wazuh.manager:55000")
+INDEXER_URL = os.environ.get("PALISADE_INDEXER_URL", "https://wazuh.indexer:9200")
 
 
 def lab_setting(name: str) -> str:
@@ -49,11 +54,11 @@ def lab_setting(name: str) -> str:
     sys.exit(f"{name} is missing from {STATE}: run make wazuh again.")
 
 
-def server_fingerprint() -> str:
-    if given := os.environ.get("PALISADE_WAZUH_FINGERPRINT"):
+def server_fingerprint(which: str = "api") -> str:
+    if given := os.environ.get(f"PALISADE_{which.upper()}_FINGERPRINT"):
         return given
     result = subprocess.run(  # noqa: S603 - a fixed script of this repository
-        [str(HERE / "wazuh.sh"), "fingerprint"], capture_output=True, text=True, check=False
+        [str(HERE / "wazuh.sh"), "fingerprint", which], capture_output=True, text=True, check=False
     )
     if result.returncode != 0:
         sys.exit(f"Could not read the Wazuh server certificate: {result.stderr.strip()}")
@@ -166,6 +171,77 @@ def main() -> int:
         str({h: a["agent_status"] for h, a in hosts.items()}),
     )
     print(f"        {sync.get('detail') if isinstance(sync, dict) else sync}")
+
+    # --- Alerts: the Wazuh indexer ---------------------------------------------------------
+    status, indexer = engineer.call(
+        "POST",
+        "/api/v1/integrations",
+        {
+            "connector": "wazuh_indexer",
+            "name": f"Wazuh indexer {run}",
+            "mode": "LIVE",
+            "base_url": INDEXER_URL,
+            "credential": f"palisade:{lab_setting('PALISADE_INDEXER_PASSWORD')}",
+        },
+        token,
+    )
+    check(
+        "engineer registers the Wazuh indexer with its alerts-only login",
+        status == 201,
+        str(indexer),
+    )
+    ibase = f"/api/v1/integrations/{indexer['id']}"
+    status, cert = engineer.call("POST", f"{ibase}/tls/inspect", token=token)
+    expected_indexer = server_fingerprint("indexer")
+    check(
+        "the indexer certificate Palisade reads matches the one Wazuh generated",
+        status == 200 and cert["sha256"] == expected_indexer,
+        f"{cert.get('sha256')} != {expected_indexer}",
+    )
+    engineer.call("PUT", f"{ibase}/tls/pin", {"sha256": cert["sha256"]}, token)
+    status, health = engineer.call("POST", f"{ibase}/health-check", token=token)
+    check(
+        "the indexer health check signs in and counts recent alerts",
+        health.get("outcome") == "HEALTHY" and health["detail"].startswith("signed in as palisade"),
+        str(health),
+    )
+    print(f"        {health.get('detail')}")
+
+    detections: list[dict[str, object]] = []
+    for _ in range(16):  # a fresh lab writes its first alerts within a few minutes
+        status, sync = engineer.call("POST", f"{ibase}/sync", token=token)
+        status, page = engineer.call("GET", "/api/v1/detections?provenance=LIVE", token=token)
+        detections = [d for d in page.get("items", []) if d["integration_id"] == indexer["id"]]
+        if detections:
+            break
+        time.sleep(15)
+    check("a sync brings Wazuh's alerts into Detections", bool(detections), str(sync))
+    print(f"        {sync.get('detail') if isinstance(sync, dict) else sync}")
+    check(
+        "detections are labelled LIVE, with a severity and the agent's host",
+        all(d["provenance"] == "LIVE" and d["severity"] and d["host_name"] for d in detections),
+    )
+    check(
+        "detections from the lab's agents link to their assets",
+        any(d["asset_id"] for d in detections),
+        str({d["host_name"] for d in detections}),
+    )
+
+    interval = int(os.environ.get("PALISADE_SYNC_INTERVAL_SECONDS", "300"))
+    if interval <= 60:
+        status, before = engineer.call("GET", ibase, token=token)
+        time.sleep(interval * 2 + 10)
+        status, after = engineer.call("GET", ibase, token=token)
+        check(
+            "the worker syncs on its own schedule",
+            after["last_synced_at"] != before["last_synced_at"],
+            f"{before['last_synced_at']} -> {after['last_synced_at']}",
+        )
+    else:
+        print(
+            f"  SKIP  the worker's schedule (every {interval}s; "
+            "PALISADE_SYNC_INTERVAL_SECONDS=60 or less checks it)"
+        )
 
     if smoke.failures:
         print(f"{smoke.failures} Wazuh check(s) FAILED")

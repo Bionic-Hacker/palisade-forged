@@ -4,7 +4,7 @@
 #   make restore FILE=backups/palisade-20261127T180000Z.dump.gpg
 #
 # 1. Decrypts with PALISADE_BACKUP_PASSPHRASE (gpg's integrity check refuses a tampered file).
-# 2. Stops the API and web proxy, so nothing writes during the restore.
+# 2. Stops the API, the worker and the web proxy, so nothing writes during the restore.
 # 3. Replaces the application schema in a single transaction: the backup lands whole, or the
 #    database is left exactly as it was.
 # 4. Starts them, waits until the API is ready, and verifies every tenant's audit hash chain. A restore whose chain does not
@@ -35,7 +35,7 @@ work=$(mktemp -d)
 api_stopped=0
 cleanup() {
   rm -rf "$work"
-  if ((api_stopped)); then docker compose start api web >/dev/null || true; fi
+  if ((api_stopped)); then docker compose start api worker web >/dev/null || true; fi
 }
 trap cleanup EXIT
 
@@ -45,8 +45,8 @@ GNUPGHOME="$work" gpg --batch --quiet --yes --no-symkey-cache --pinentry-mode lo
   exit 1
 }
 
-# The web proxy stops too: nginx resolves the API's address once, when it starts.
-docker compose stop web api
+# The worker stops too (it writes), and the web proxy (nginx resolves the API address once).
+docker compose stop web worker api
 api_stopped=1
 # shellcheck disable=SC2016  # $POSTGRES_* expand inside the database container
 # The restore is one transaction: the application schema is dropped (so tables a later migration
@@ -61,7 +61,7 @@ docker compose exec -T db sh -c 'umask 077 && cat >/tmp/restore.dump &&
   echo "The restore failed and was rolled back: the database is unchanged." >&2
   exit 1
 }
-docker compose start api web
+docker compose start api worker web
 api_stopped=0
 
 port=$(sed -n 's/^PALISADE_WEB_PORT=//p' .env)

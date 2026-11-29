@@ -34,7 +34,7 @@ _ALLOWED_DRIFT_STEPS = 1
 
 class MfaService:
     def __init__(self, settings: Settings) -> None:
-        _, encryption_key = settings.require_auth_secrets()
+        encryption_key = settings.require_encryption_key()
         self._current = Fernet(encryption_key.get_secret_value().encode())
         keys = [self._current]
         if settings.mfa_previous_encryption_key is not None:

@@ -125,3 +125,11 @@ def test_a_login_is_username_colon_password(bad: str) -> None:
 
 def test_the_password_may_contain_colons() -> None:
     assert split_login("palisade:a:b:c") == ("palisade", "a:b:c")
+
+
+def test_the_indexer_registered_as_the_server_api_is_named(
+    wazuh: FakeWazuh, session: SafeSession
+) -> None:
+    wazuh.role = "indexer"
+    with pytest.raises(WazuhError, match=r"not the Wazuh server API \(the Wazuh indexer"):
+        WazuhClient(session, wazuh.login).info()

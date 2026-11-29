@@ -20,7 +20,7 @@ check() { # check "<description>" <command...>
 
 container_id() { docker compose ps -q "$1"; }
 
-for svc in api web db; do
+for svc in api worker web db; do
   if [[ -z "$(container_id "$svc")" ]]; then
     echo "Service '$svc' is not running. Start the stack with: make dev" >&2
     exit 2
@@ -40,7 +40,7 @@ if ! curl -fsS -o /dev/null "$API_URL/api/v1/health"; then
 fi
 
 echo "Containers (C-CNT-01)"
-for svc in api web; do
+for svc in api worker web; do
   check "$svc runs as a non-root user" \
     bash -c "[[ \$(docker compose exec -T $svc id -u) != 0 ]]"
   check "$svc root filesystem is read-only" \
@@ -48,7 +48,7 @@ for svc in api web; do
   check "$svc has no effective Linux capabilities" \
     bash -c "docker compose exec -T $svc grep -q '^CapEff:[[:space:]]*0000000000000000$' /proc/1/status"
 done
-for svc in api web db; do
+for svc in api worker web db; do
   check "$svc has no-new-privileges set" \
     bash -c "docker inspect -f '{{json .HostConfig.SecurityOpt}}' $(container_id "$svc") | grep -q 'no-new-privileges:true'"
 done
@@ -64,6 +64,8 @@ check "tools network is internal (a lab tool reaches nothing else through it)" \
   bash -c "[[ \$(docker network inspect -f '{{.Internal}}' palisade-tools) == true ]]"
 check "of Palisade's containers, only the API is on the tools network" \
   bash -c "! docker inspect -f '{{json .NetworkSettings.Networks}}' $(container_id db) $(container_id web) | grep -q palisade-tools"
+check "the worker publishes no port and holds no JWT signing key" \
+  bash -c "! docker inspect -f '{{json .NetworkSettings.Ports}}' $(container_id worker) | grep -q HostPort && ! docker compose exec -T worker printenv PALISADE_JWT_SIGNING_KEY"
 check "API is bound to localhost only" \
   bash -c "docker compose port api 8000 | grep -q '^127.0.0.1:'"
 check "web is bound to localhost only" \

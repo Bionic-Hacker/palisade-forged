@@ -62,6 +62,9 @@ class Asset(ProvenanceMixin, Base):
         ),
         # One row per host per integration: the tool's identifier is the key.
         UniqueConstraint("tenant_id", "integration_id", "source_ref", name="uq_assets_source"),
+        # Target of tenant-composite foreign keys (detections.asset_id): a row can only point at
+        # an asset of its own tenant.
+        UniqueConstraint("tenant_id", "id", name="uq_assets_tenant_id"),
         CheckConstraint("source_ref IS NOT NULL", name="source_ref_required"),
         CheckConstraint(
             "removed_at IS NULL OR removed_at >= first_synced_at", name="removed_after_seen"

@@ -154,7 +154,8 @@ def test_with_the_pin_the_health_check_signs_in(
     health = db_client.post(f"/api/v1/integrations/{integration_id}/health-check", headers=eng)
     assert health.json()["outcome"] == "HEALTHY"
     assert health.json()["detail"] == (
-        "signed in as palisade: Wazuh 4.14.11 on wazuh.manager, 2 of 3 agents active"
+        "signed in as palisade: Wazuh 4.14.11 on wazuh.manager, 2 of 3 agents active "
+        "(plus the manager)"
     )
     assert health.json()["provenance"] == "LIVE"
 

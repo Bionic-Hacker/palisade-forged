@@ -2,7 +2,16 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import approvals, assets, audit_logs, auth, health, integrations, users
+from app.api.v1 import (
+    approvals,
+    assets,
+    audit_logs,
+    auth,
+    detections,
+    health,
+    integrations,
+    users,
+)
 
 api_v1 = APIRouter(prefix="/api/v1")
 api_v1.include_router(health.router)
@@ -12,3 +21,4 @@ api_v1.include_router(audit_logs.router)
 api_v1.include_router(approvals.router)
 api_v1.include_router(integrations.router)
 api_v1.include_router(assets.router)
+api_v1.include_router(detections.router)
