@@ -112,8 +112,10 @@ EOF
   chmod 644 "$STATE/wazuh.yml" # read by the dashboard's own user inside its container
 }
 
+NEW_CERTIFICATES=""
 certificates() {
   if [[ ! -f "$SINGLE/config/wazuh_indexer_ssl_certs/root-ca.pem" ]]; then
+    NEW_CERTIFICATES=1
     say "Generating Wazuh's internal certificates..."
     docker compose -p palisade-wazuh-certs --project-directory "$SINGLE" \
       -f "$SINGLE/generate-indexer-certs.yml" run --rm generator >/dev/null
@@ -159,7 +161,8 @@ ensure_indexer_user() {
     if create_indexer_user 2>"$STATE/last-error"; then
       continue
     fi
-    ((attempt % 4 == 0)) && say "  still waiting for the Wazuh indexer to accept changes..."
+    ((attempt % 4 == 0)) &&
+      say "  still waiting for the Wazuh indexer to accept changes... ($(tail -c 200 "$STATE/last-error" | tr '\n' ' '))"
     sleep 15
   done
   cat "$STATE/last-error" >&2
@@ -422,7 +425,15 @@ case "${1:-up}" in
     write_state
     certificates
     say "Starting Wazuh (manager, indexer, dashboard, and the lab-linux-01 agent)..."
-    compose up -d --quiet-pull wazuh.manager wazuh.indexer wazuh.dashboard lab-agent
+    recreate=()
+    if [[ -n "$NEW_CERTIFICATES" && -n "$(compose ps -q wazuh.indexer 2>/dev/null)" ]]; then
+      # Containers from an earlier run still hold the old certificates: recreate them (their
+      # data volumes are kept), or nothing can verify the indexer against the new CA.
+      say "New certificates: recreating the running Wazuh containers to load them (data is kept)."
+      say "  Afterwards, re-approve the indexer's certificate on Palisade's Integrations page."
+      recreate=(--force-recreate)
+    fi
+    compose up -d --quiet-pull ${recreate[@]+"${recreate[@]}"} wazuh.manager wazuh.indexer wazuh.dashboard lab-agent
     wait_for_api
     ensure_palisade_user
     say "Creating the read-only indexer user..."
