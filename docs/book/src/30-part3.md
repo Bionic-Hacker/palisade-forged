@@ -184,7 +184,7 @@ The recovery for a lab already in this state is in Runbook R9, and both findings
 
 # 15 · Slice 5: findings, and vulnerabilities from Wazuh {#ch-15}
 
-<p class="lede">The second half of the platform: what could be exploited, as owned findings with a history, grouped into the upgrades that fix them (PR #30, ADR-0012).</p>
+<p class="lede">The second half of the platform: what could be exploited, as owned findings with a history, grouped into the upgrades that fix them (PR #31, ADR-0012).</p>
 
 ## Where the data comes from
 
