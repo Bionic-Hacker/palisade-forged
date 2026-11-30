@@ -18,8 +18,11 @@ risk and reporting engine serves them all, with per-CVE reference data (CVSS, EP
 separate `vulnerabilities` table.
 
 Field names and identifiers were taken from Wazuh 4.14.11's own source (its index template, and
-the scanner code that builds each document's ID), not from memory, and confirmed against the real
-index in CI.
+the scanner code that builds each document's ID), not from memory. A CI probe of a brand-new lab
+found the index created at once but empty for over twenty minutes while the manager downloaded its
+feed. CI therefore writes 1,500 synthetic documents of the template's shape, with packages named
+`palisade-ci-synthetic-*`, into a separate index matching the pattern, and the end to end test
+reads them through the real indexer, as the read-only user, across several scroll pages.
 
 ## Decision: one findings table, details beside it
 - **`findings`** holds what every finding has: tenant, integration, kind, title, severity, score,

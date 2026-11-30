@@ -188,7 +188,7 @@ The recovery for a lab already in this state is in Runbook R9, and both findings
 
 ## Where the data comes from
 
-Wazuh's agents report every installed package. Since Wazuh 4.8 the manager matches them against Wazuh's vulnerability feed and keeps the result in the indexer, in `wazuh-states-vulnerabilities-*`, not in the server API. The existing **Wazuh indexer** integration therefore reads vulnerabilities with each alerts sync. Field names and document identifiers were taken from Wazuh 4.14.11's own source (its index template, and the scanner code that builds each document's ID) and confirmed against the real index in CI.
+Wazuh's agents report every installed package. Since Wazuh 4.8 the manager matches them against Wazuh's vulnerability feed and keeps the result in the indexer, in `wazuh-states-vulnerabilities-*`, not in the server API. The existing **Wazuh indexer** integration therefore reads vulnerabilities with each alerts sync. Field names and document identifiers were taken from Wazuh 4.14.11's own source (its index template, and the scanner code that builds each document's ID). A CI probe of a brand-new lab found the index created at once but empty for over twenty minutes while Wazuh downloaded its feed, so CI writes 1,500 synthetic documents of that shape into a separate index matching the pattern and reads them through the real indexer, as the read-only user, across several scroll pages.
 
 That index holds **current state**, not events: one document per CVE per package per agent, rewritten on each scan and removed when the package is fixed. Palisade turns that state into findings with a lifecycle.
 
