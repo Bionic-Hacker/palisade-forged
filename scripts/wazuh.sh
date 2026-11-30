@@ -216,7 +216,9 @@ verify_indexer_user() {
     fail "the $PALISADE_USER indexer user cannot search the vulnerability index (HTTP $code)"
   code=$(status_of "/wazuh-states-vulnerabilities-palisade-check/_doc/x" -X PUT -d '{}')
   [[ "$code" == 403 ]] || fail "the $PALISADE_USER indexer user was not refused a write (HTTP $code)"
-  code=$(status_of "/wazuh-alerts-*" -X DELETE)
+  # A concrete name that does not exist: a wildcard matching no index would answer 200 for any
+  # user, and a check must never risk deleting anything.
+  code=$(status_of "/wazuh-alerts-palisade-check" -X DELETE)
   [[ "$code" == 403 ]] || fail "the $PALISADE_USER indexer user was not refused a delete (HTTP $code)"
   code=$(status_of "/.opendistro_security/_search")
   [[ "$code" == 403 ]] ||
