@@ -84,6 +84,14 @@ class Integration(Base):
         CheckConstraint(
             "(tls_pin_sha256 IS NULL) = (tls_pinned_at IS NULL)", name="tls_pin_has_time"
         ),
+        # The same rule as app.integrations.wazuh_indexer.VULN_INDEX_PATTERN, with plain groups:
+        # SQLAlchemy would take the ":wazuh" of a non-capturing "(?:wazuh" for a bind parameter.
+        CheckConstraint(
+            "vulnerability_index IS NULL OR vulnerability_index ~ "
+            "'^(wazuh-states-vulnerabilities-|palisade-fixture-)"
+            "(\\*|[a-z0-9][a-z0-9._-]{0,79}\\*?)$'",
+            name="vulnerability_index_allowed",
+        ),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -109,6 +117,10 @@ class Integration(Base):
     # Where the next alert read starts (app.integrations.wazuh_indexer.Cursor), for connectors
     # that sync alerts.
     alert_cursor: Mapped[str | None] = mapped_column(String(200))
+    # The index vulnerabilities are read from, for connectors that sync them; NULL is Wazuh's own
+    # (wazuh-states-vulnerabilities-*). Set when the integration is registered and never changed:
+    # pointing a running integration at another index would resolve every finding it had opened.
+    vulnerability_index: Mapped[str | None] = mapped_column(String(100))
     health: Mapped[Health] = mapped_column(
         StrEnumType(Health, 16), nullable=False, default=Health.UNKNOWN
     )

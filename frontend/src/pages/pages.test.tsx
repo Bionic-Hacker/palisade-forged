@@ -108,6 +108,7 @@ const integration = (over: Record<string, unknown> = {}) => ({
   last_checked_at: null,
   last_synced_at: null,
   sync_detail: null,
+  vulnerability_index: null,
   created_by: "erin@example.com",
   created_at: "2026-11-27T10:00:00Z",
   updated_at: "2026-11-27T10:00:00Z",
@@ -189,6 +190,27 @@ describe("Integrations", () => {
     await user.click(await screen.findByRole("button", { name: "Certificate" }));
     await user.click(screen.getByRole("button", { name: "Read the server's certificate" }));
     expect(await screen.findByText(/This is NOT the pinned certificate/)).toBeInTheDocument();
+  });
+
+  it("names a vulnerability index other than Wazuh's own, and stays quiet about the default", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/integrations": {
+        status: 200,
+        body: {
+          items: [
+            integration({ id: "in-2", connector: "wazuh_indexer", connector_name: "Wazuh indexer", name: "Indexer", vulnerability_index: "wazuh-states-vulnerabilities-*" }),
+            integration({ id: "in-3", connector: "wazuh_indexer", connector_name: "Wazuh indexer", name: "Fixture", vulnerability_index: "palisade-fixture-vulnerabilities-run1" }),
+          ],
+        },
+      },
+      "GET /api/v1/integrations/connectors": { status: 200, body: connectors },
+    });
+    at("/integrations");
+    expect(await screen.findByText("palisade-fixture-vulnerabilities-run1")).toBeInTheDocument();
+    expect(screen.getAllByText(/Reads vulnerabilities from/)).toHaveLength(1);
+    expect(screen.queryByText("wazuh-states-vulnerabilities-*")).not.toBeInTheDocument();
   });
 
   it("replaces a refused login with a new username and password", async () => {

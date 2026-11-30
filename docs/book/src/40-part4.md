@@ -337,6 +337,8 @@ make backup && RESTORE_CONFIRM=yes make restore FILE="$(ls -1 backups/*.dump.gpg
 | Nothing new on Detections | A sync is failing | `docker compose logs worker` shows each run and its reason |
 | Vulnerabilities empty; sync says "Wazuh has not written vulnerability data yet" | A new lab: the manager is still downloading its vulnerability feed or scanning agents | Wait; `docker compose -p palisade-wazuh logs wazuh.manager \| grep -i vulnerab` shows progress |
 | Sync says "incomplete read, nothing resolved" | Part of the vulnerability read failed | Nothing was marked fixed; the next sync tries again; the text after the colon says why |
+| Vulnerabilities empty; sync says "0 vulnerabilities", complete | Wazuh scanned the agents and holds nothing: the official agent images carry current packages | Nothing to fix. The runbook's troubleshooting compares the admin's count, Palisade's count and each agent's package inventory to confirm |
+| A `palisade-fixture-vulnerabilities-*` index left after a crashed smoke run | The run stopped before removing it | `./scripts/wazuh.sh fixture drop <index>` |
 | `make wazuh`: "start Palisade Forged first" | The stack is not running | `make dev` first |
 | `make wazuh`: "the palisade-audit-export volume does not exist" | `make dev` has not run with Slice 4 or later | `make dev`, then `make wazuh` |
 | Wazuh API never comes up | Usually low memory | `make wazuh-status`; `docker compose -p palisade-wazuh logs wazuh.manager` |

@@ -263,6 +263,8 @@ export interface Integration {
   last_checked_at: string | null;
   last_synced_at: string | null;
   sync_detail: string | null;
+  /** Where vulnerabilities are read from, for connectors that sync them; null otherwise. */
+  vulnerability_index: string | null;
   created_by: string;
 }
 const isIntegration = (b: unknown): b is Integration =>
@@ -287,6 +289,7 @@ const isIntegration = (b: unknown): b is Integration =>
     last_checked_at: strOrNull,
     last_synced_at: strOrNull,
     sync_detail: strOrNull,
+    vulnerability_index: strOrNull,
     created_by: str,
   });
 export const isIntegrationRecord: Validator<Integration> = (

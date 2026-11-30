@@ -173,6 +173,8 @@ class FakeWazuh:
     role: str = "both"
     # The vulnerability state index (wazuh-states-vulnerabilities-*); None: not created yet.
     vulnerabilities: list[dict[str, Any]] | None = None
+    # Other vulnerability indices an integration may be pointed at (palisade-fixture-*), by name.
+    vulnerability_indices: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     vuln_fail_on_page: int | None = None  # answer this scroll page (1 = the second) with 500
     vuln_shard_failure: bool = False  # report a failed shard on the first page
     vuln_page_size: int | None = None  # override the requested page size
@@ -269,7 +271,14 @@ def _handler(state: FakeWazuh) -> type[BaseHTTPRequestHandler]:
             hits = [{"_id": f"doc-{aid}", "_source": a, "sort": [ms, aid]} for ms, aid, a in page]
             return self._reply(200, {"hits": {"total": {"value": len(docs)}, "hits": hits}})
 
-        def _vulnerabilities(self, path: str, query: dict[str, list[str]]) -> None:
+        def _vulnerabilities(
+            self,
+            path: str,
+            query: dict[str, list[str]],
+            source: list[dict[str, Any]] | None = None,
+            *,
+            other_index: bool = False,
+        ) -> None:
             expected = base64.b64encode(f"{state.username}:{state.password}".encode()).decode()
             if self.headers.get("Authorization") != f"Basic {expected}":
                 return self._reply(401, {"error": "Unauthorized"})
@@ -305,12 +314,14 @@ def _handler(state: FakeWazuh) -> type[BaseHTTPRequestHandler]:
                     },
                 )
             # The first request: allow_no_indices=false makes a missing index a 404.
-            if state.vulnerabilities is None:
+            if not other_index:
+                source = state.vulnerabilities
+            if source is None:
                 return self._reply(
                     404, {"error": {"type": "index_not_found_exception"}, "status": 404}
                 )
             assert "scroll" in query, "the snapshot must be read with a scroll"
-            docs = list(state.vulnerabilities)
+            docs = list(source)
             size = state.vuln_page_size or body.get("size", 10)
             sid = f"scroll{len(state.scrolls_cleared) + len(state.scrolls)}-0"
             state.scrolls[sid] = docs[size:]
@@ -338,6 +349,11 @@ def _handler(state: FakeWazuh) -> type[BaseHTTPRequestHandler]:
             path, query = self._record()
             if path in ("/wazuh-states-vulnerabilities-*/_search", "/_search/scroll"):
                 return self._vulnerabilities(path, query)
+            if path.startswith("/palisade-fixture-") and path.endswith("/_search"):
+                name = path[1 : -len("/_search")]
+                return self._vulnerabilities(
+                    path, query, state.vulnerability_indices.get(name), other_index=True
+                )
             if path in ("/wazuh-alerts-*/_search", "/wazuh-alerts-*/_count"):
                 return self._indexer(path)
             if path != "/security/user/authenticate":

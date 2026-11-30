@@ -10,7 +10,7 @@ import pytest
 from app.integrations.probe import parse_target
 from app.integrations.safe_http import SafeSession, Tls
 from app.integrations.wazuh import WazuhError
-from app.integrations.wazuh_indexer import IndexerClient, parse_vulnerability
+from app.integrations.wazuh_indexer import VULN_INDEX_PATTERN, IndexerClient, parse_vulnerability
 from tests.fake_wazuh import FakeWazuh, running_fake_wazuh, vuln
 
 NET = {"timeout_seconds": 3.0, "allow_loopback": True}
@@ -155,3 +155,60 @@ def test_a_user_without_read_access_is_told_so(indexer: FakeWazuh, client: Index
     indexer.forbidden.add("/wazuh-states-vulnerabilities-*")
     with pytest.raises(WazuhError, match="may not read wazuh-states-vulnerabilities"):
         client.vulnerability_snapshot(limit=1000)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "wazuh-states-vulnerabilities-*",
+        "wazuh-states-vulnerabilities-wazuh.manager",
+        "palisade-fixture-*",
+        "palisade-fixture-vulnerabilities-smoke-1a2b3c",
+        "palisade-fixture-run_7*",
+    ],
+)
+def test_allowed_vulnerability_indices(name: str) -> None:
+    assert VULN_INDEX_PATTERN.fullmatch(name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "wazuh-alerts-*",  # not vulnerability state
+        "wazuh-states-vulnerabilities-",  # the prefix alone
+        "palisade-fixture-a,wazuh-alerts-*",  # several indices
+        "palisade-fixture-a/_doc/1",  # another endpoint
+        "palisade-fixture-a?pretty",  # a query string
+        "palisade-fixture-*a",  # a wildcard that is not the last character
+        "palisade-fixture-A",  # upper case
+        "_all",
+        ".opendistro_security",
+        "palisade-fixture-" + "a" * 81,  # too long
+        "palisade-fixture-a\n",  # a trailing newline ($ alone would allow it)
+    ],
+)
+def test_refused_vulnerability_indices(name: str) -> None:
+    assert not VULN_INDEX_PATTERN.fullmatch(name)
+
+
+def test_a_snapshot_reads_the_index_it_is_given(indexer: FakeWazuh, client: IndexerClient) -> None:
+    indexer.vulnerability_indices["palisade-fixture-run1"] = [vuln("990", "CVE-2099-00001")]
+    snapshot = client.vulnerability_snapshot(limit=100, index="palisade-fixture-run1")
+    assert snapshot.complete
+    assert [f.cve for f in snapshot.findings] == ["CVE-2099-00001"]
+    searched = [r["path"] for r in indexer.requests if r["path"].endswith("/_search")]
+    assert searched == ["/palisade-fixture-run1/_search"]
+
+
+def test_a_missing_fixture_index_names_itself(indexer: FakeWazuh, client: IndexerClient) -> None:
+    snapshot = client.vulnerability_snapshot(limit=100, index="palisade-fixture-gone")
+    assert not snapshot.complete
+    assert snapshot.reason == "no index matches palisade-fixture-gone"
+
+
+def test_an_index_outside_the_pattern_is_never_requested(
+    indexer: FakeWazuh, client: IndexerClient
+) -> None:
+    with pytest.raises(WazuhError, match="not a vulnerability index"):
+        client.vulnerability_snapshot(limit=100, index="wazuh-alerts-*")
+    assert indexer.requests == []

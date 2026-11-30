@@ -328,3 +328,155 @@ def test_the_app_role_cannot_rewrite_a_finding_or_its_history(
                     conn.execute(text(statement))
     finally:
         engine.dispose()
+
+
+FIXTURE = "palisade-fixture-vulnerabilities-test"
+
+
+def _create(client: TestClient, headers: dict[str, str], server: FakeWazuh, **extra: object):  # type: ignore[no-untyped-def]
+    return client.post(
+        "/api/v1/integrations",
+        headers=headers,
+        json={
+            "connector": "wazuh_indexer",
+            "name": f"fixture {uuid.uuid4().hex[:6]}",
+            "mode": "LIVE",
+            "base_url": server.url,
+            "credential": server.login,
+            **extra,
+        },
+    )
+
+
+def test_an_indexer_reads_wazuhs_own_vulnerability_indices_by_default(
+    db_client: TestClient, eng: dict[str, str], wazuh: FakeWazuh
+) -> None:
+    created = _create(db_client, eng, wazuh)
+    assert created.json()["vulnerability_index"] == "wazuh-states-vulnerabilities-*"
+    # Naming the default stores nothing: it is the same integration.
+    named = _create(db_client, eng, wazuh, vulnerability_index="wazuh-states-vulnerabilities-*")
+    assert named.json()["vulnerability_index"] == "wazuh-states-vulnerabilities-*"
+    server_api = db_client.post(
+        "/api/v1/integrations",
+        headers=eng,
+        json={"connector": "wazuh", "name": "manager", "mode": "LIVE", "base_url": wazuh.url},
+    )
+    assert server_api.json()["vulnerability_index"] is None
+
+
+def test_an_indexer_registered_with_a_fixture_index_reads_only_that_index(
+    db_client: TestClient, eng: dict[str, str], wazuh: FakeWazuh, db_app: FastAPI
+) -> None:
+    wazuh.vulnerability_indices[FIXTURE] = [
+        vuln("990", "CVE-2099-00001", "palisade-smoke-fixture", "1.0.0", agent_name="smoke-fixture")
+    ]
+    created = _create(db_client, eng, wazuh, vulnerability_index=FIXTURE)
+    assert created.status_code == 201, created.text
+    assert created.json()["vulnerability_index"] == FIXTURE
+    entry = audit_entries(db_app, AuditAction.INTEGRATION_CREATED)[-1]
+    assert entry.details["vulnerability_index"] == FIXTURE
+    integration = created.json()["id"]
+    seen = db_client.post(f"/api/v1/integrations/{integration}/tls/inspect", headers=eng)
+    db_client.put(
+        f"/api/v1/integrations/{integration}/tls/pin",
+        headers=eng,
+        json={"sha256": seen.json()["sha256"]},
+    )
+
+    v = _sync(db_client, eng, integration)["vulnerabilities"]
+    assert (v["complete"], v["opened"], v["open_now"]) == (True, 1, 1)
+    found = _vulns(db_client, eng)["items"]
+    assert [(f["cve"], f["host_name"]) for f in found] == [("CVE-2099-00001", "smoke-fixture")]
+    searched = {r["path"] for r in wazuh.requests if r["path"].endswith("/_search")}
+    assert f"/{FIXTURE}/_search" in searched
+    assert "/wazuh-states-vulnerabilities-*/_search" not in searched
+
+    # The fixture index is dropped: a missing index resolves nothing.
+    del wazuh.vulnerability_indices[FIXTURE]
+    v = _sync(db_client, eng, integration)["vulnerabilities"]
+    assert (v["complete"], v["resolved"], v["open_now"]) == (False, 0, 1)
+    assert f"no index matches {FIXTURE}" in v["detail"]
+
+
+@pytest.mark.parametrize(
+    ("connector", "index", "code"),
+    [
+        ("wazuh", FIXTURE, "no_vulnerabilities"),
+        ("wazuh_indexer", "wazuh-alerts-*", "vulnerability_index_refused"),
+        ("wazuh_indexer", "palisade-fixture-a,wazuh-alerts-*", "vulnerability_index_refused"),
+        ("wazuh_indexer", "palisade-fixture-a/_doc/1", "vulnerability_index_refused"),
+        ("wazuh_indexer", "_all", "vulnerability_index_refused"),
+    ],
+)
+def test_a_vulnerability_index_outside_the_rules_is_refused(
+    db_client: TestClient,
+    eng: dict[str, str],
+    wazuh: FakeWazuh,
+    connector: str,
+    index: str,
+    code: str,
+) -> None:
+    refused = db_client.post(
+        "/api/v1/integrations",
+        headers=eng,
+        json={
+            "connector": connector,
+            "name": "refused",
+            "mode": "LIVE",
+            "base_url": wazuh.url,
+            "vulnerability_index": index,
+        },
+    )
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["error"]["code"] == code
+
+
+def test_the_vulnerability_index_cannot_be_changed_after_registration(
+    db_client: TestClient, eng: dict[str, str], wazuh: FakeWazuh
+) -> None:
+    integration = _create(db_client, eng, wazuh).json()["id"]
+    changed = db_client.patch(
+        f"/api/v1/integrations/{integration}",
+        headers=eng,
+        json={"vulnerability_index": FIXTURE},
+    )
+    assert changed.status_code == 422
+    after = db_client.get(f"/api/v1/integrations/{integration}", headers=eng).json()
+    assert after["vulnerability_index"] == "wazuh-states-vulnerabilities-*"
+
+
+def test_the_database_refuses_an_index_outside_the_rules(
+    db_client: TestClient, eng: dict[str, str], wazuh: FakeWazuh
+) -> None:
+    integration = _create(db_client, eng, wazuh).json()["id"]
+    from app.core.config import DbRole
+    from app.db.session import build_engine
+    from tests.conftest import make_settings
+
+    engine = build_engine(make_settings(), DbRole.APP)
+    try:
+        for bad in ("wazuh-alerts-*", "palisade-fixture-a,b", "_all", "palisade-fixture-*x"):
+            with engine.begin() as conn:
+                conn.execute(
+                    text("SELECT set_config('palisade.tenant_id', :t, true)"),
+                    {"t": str(LAB_TENANT_ID)},
+                )
+                with pytest.raises(DBAPIError, match="vulnerability_index_allowed"):
+                    conn.execute(
+                        text(
+                            "UPDATE palisade.integrations SET vulnerability_index = :v "
+                            "WHERE id = :i"
+                        ),
+                        {"v": bad, "i": integration},
+                    )
+        with engine.begin() as conn:  # and accepts one inside them
+            conn.execute(
+                text("SELECT set_config('palisade.tenant_id', :t, true)"),
+                {"t": str(LAB_TENANT_ID)},
+            )
+            conn.execute(
+                text("UPDATE palisade.integrations SET vulnerability_index = :v WHERE id = :i"),
+                {"v": "palisade-fixture-run_7*", "i": integration},
+            )
+    finally:
+        engine.dispose()

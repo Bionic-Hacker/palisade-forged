@@ -94,9 +94,28 @@ after it starts, then scans each agent's packages. Until then the sync reads "Wa
 written vulnerability data yet", which is expected; findings appear on their own once Wazuh writes
 them.
 
-The `palisade` indexer user can search the vulnerability index and scroll through it, and nothing
-more; `make wazuh` re-applies its role on every run and checks it is refused a write, a delete
-and any index it was not given.
+**A healthy lab can show no findings at all.** The lab's agents run Wazuh's official agent image,
+which is rebuilt with current packages, so Wazuh often finds no known CVE in them. That is a real
+result, not a fault. `make smoke-wazuh` reports how many findings Wazuh holds, and proves the
+whole lifecycle against a fixture index instead (below). The lab never runs a deliberately
+vulnerable host.
+
+The `palisade` indexer user can search the vulnerability index and the smoke test's fixture
+indices (`palisade-fixture-*`) and scroll through them, and nothing more; `make wazuh` re-applies
+its role on every run and checks it is refused a write, a delete and any index it was not given.
+
+### The smoke test's fixture index
+
+`make smoke-wazuh` writes 1,203 clearly synthetic findings (host `smoke-fixture`, packages
+`palisade-smoke-fixture*`, CVE IDs in 2099) into `palisade-fixture-vulnerabilities-<run>`, and
+registers an indexer integration in its throwaway tenant that reads only that index. It checks
+that the findings open over two pages, one removed is resolved, returned is reopened, and a
+dropped index resolves nothing, then removes the index. Your own tenant never sees them: an
+integration reads Wazuh's own indices unless it was registered with another index, and that
+choice cannot be changed afterwards.
+
+`./scripts/wazuh.sh fixture drop palisade-fixture-vulnerabilities-<run>` removes a fixture index
+a crashed run left behind (it refuses any name outside `palisade-fixture-`).
 
 ## Palisade's own audit trail
 
@@ -192,11 +211,32 @@ new ones (or set the new passwords and trust the new certificates).
 - **Vulnerabilities stays empty; the last sync says "Wazuh has not written vulnerability data
   yet":** the manager is still downloading or applying its vulnerability feed (a new lab), or the
   agents have not been scanned yet. `docker compose -p palisade-wazuh logs wazuh.manager | grep -i
-  vulnerab` shows its progress.
+  vulnerab` shows its progress. One "Error updating feed: [json.exception.out_of_range.401] array
+  index ... is out of range" is Wazuh retrying a download; it is harmless if a later line says
+  "Feed update process completed".
+- **Vulnerabilities stays empty, and the last sync reads "0 vulnerabilities" without "incomplete":**
+  Wazuh read completely and holds nothing. To tell whether that is because the agents' packages
+  have no known CVE (the usual case), ask the indexer as its admin how many findings it holds and
+  how many packages each agent reported. curl asks for the admin's password (the lab default,
+  shown by `make wazuh-login`):
+
+  ```bash
+  docker exec -it palisade-wazuh-wazuh.indexer-1 curl -sk -u admin \
+    "https://localhost:9200/wazuh-states-vulnerabilities-*/_count?pretty"
+  docker exec -it palisade-wazuh-wazuh.indexer-1 curl -sk -u admin \
+    "https://localhost:9200/wazuh-states-inventory-packages-*/_search?size=0&pretty" \
+    -H 'Content-Type: application/json' \
+    -d '{"aggs":{"by_agent":{"terms":{"field":"agent.name"}}}}'
+  ```
+
+  A count of 0 with about a hundred packages per agent: the packages are current, and there is
+  nothing to fix. No packages for an agent: it has not sent its inventory yet (`docker restart
+  palisade-wazuh-lab-agent-1` makes it send one). Findings in the count while Palisade's sync reads
+  0: run `make wazuh` again to re-apply the role, which checks it.
 - **"incomplete read, nothing resolved":** part of the read failed; nothing was marked fixed. The
   next sync tries again. If it persists, the reason after the colon says why.
-- **`make wazuh`: "the palisade indexer user was not refused ..." or "cannot search the
-  vulnerability index":** the indexer role is not what Palisade expects. Run `make wazuh` again
+- **`make wazuh`: "the palisade indexer user was not refused ...", "cannot search the
+  vulnerability index" or "cannot search the smoke test's fixture indices":** the indexer role is not what Palisade expects. Run `make wazuh` again
   (it re-applies the role); if it persists, the indexer's security configuration was changed by
   hand.
 - **Nothing new on Detections:** `docker compose logs worker` shows each run and why a sync failed.

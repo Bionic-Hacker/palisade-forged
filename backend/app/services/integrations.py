@@ -65,6 +65,8 @@ from app.integrations.simulated import (
 )
 from app.integrations.wazuh import WazuhAgent, WazuhClient, WazuhError, split_login
 from app.integrations.wazuh_indexer import (
+    VULN_INDEX,
+    VULN_INDEX_PATTERN,
     Cursor,
     IndexerClient,
     VulnerabilitySnapshot,
@@ -163,6 +165,9 @@ def to_out(integration: Integration) -> IntegrationOut:
         last_checked_at=integration.last_checked_at,
         last_synced_at=integration.last_synced_at,
         sync_detail=integration.sync_detail,
+        vulnerability_index=(
+            integration.vulnerability_index or VULN_INDEX if c.syncs_vulnerabilities else None
+        ),
         created_by=integration.created_by_label,
         created_at=integration.created_at,
         updated_at=integration.updated_at,
@@ -220,6 +225,27 @@ class IntegrationService:
         if found is None:
             raise ApiError(422, "unknown_connector", f"There is no connector called {key!r}.")
         return found
+
+    @staticmethod
+    def _check_vulnerability_index(index: str | None, connector: Connector) -> str | None:
+        """The index to store: None for Wazuh's own, or a name VULN_INDEX_PATTERN allows."""
+        if index is None or index == VULN_INDEX:
+            return None
+        if not connector.syncs_vulnerabilities:
+            raise ApiError(
+                422,
+                "no_vulnerabilities",
+                f"{connector.name} does not sync vulnerabilities: it takes no vulnerability index.",
+            )
+        if not VULN_INDEX_PATTERN.fullmatch(index):
+            raise ApiError(
+                422,
+                "vulnerability_index_refused",
+                "The vulnerability index must be one name or one trailing * under "
+                "wazuh-states-vulnerabilities- or palisade-fixture-: lower case letters, digits, "
+                "dots, dashes and underscores.",
+            )
+        return index
 
     def _target(self, base_url: str, connector: Connector) -> Target:
         try:
@@ -369,6 +395,7 @@ class IntegrationService:
         connector = self._connector(body.connector)
         base_url = self._check_address(body.base_url, connector, body.mode)
         self._check_tls(body.verify_tls)
+        vulnerability_index = self._check_vulnerability_index(body.vulnerability_index, connector)
         if self.db.scalar(select(Integration.id).where(Integration.name == body.name)):
             raise ApiError(409, "name_in_use", "An integration with this name already exists.")
         now = utcnow()
@@ -381,6 +408,7 @@ class IntegrationService:
             mode=body.mode,
             status=IntegrationStatus.ACTIVE,
             verify_tls=body.verify_tls,
+            vulnerability_index=vulnerability_index,
             health=Health.UNKNOWN,
             created_by_id=principal.user.id,
             created_by_label=principal.user.email,
@@ -398,6 +426,7 @@ class IntegrationService:
             mode=integration.mode.value,
             base_url=base_url,
             fingerprint=integration.credential_fingerprint,
+            vulnerability_index=vulnerability_index,
         )
         self.db.commit()
         return to_out(integration)
@@ -851,6 +880,7 @@ class IntegrationService:
         snapshot: VulnerabilitySnapshot | None = None
         cursor = Cursor.decode(integration.alert_cursor)
         tenant = self._tenant_slug(integration)
+        vulnerability_index = integration.vulnerability_index or VULN_INDEX
         self.db.commit()  # no lock held while the tool answers
         try:
             with SafeSession(target, tls=tls, **self._net(signed_in=True)) as session:  # type: ignore[arg-type]
@@ -864,7 +894,7 @@ class IntegrationService:
                         tenant=tenant,
                     )
                     snapshot = (
-                        self._read_vulnerabilities(indexer)
+                        self._read_vulnerabilities(indexer, vulnerability_index)
                         if connector.syncs_vulnerabilities
                         else None
                     )
@@ -1097,11 +1127,13 @@ class IntegrationService:
             detail=detail,
         )
 
-    def _read_vulnerabilities(self, indexer: IndexerClient) -> VulnerabilitySnapshot:
+    def _read_vulnerabilities(self, indexer: IndexerClient, index: str) -> VulnerabilitySnapshot:
         """The vulnerability snapshot, or an incomplete one saying why it could not be read:
         a failed read must not fail the alerts already read with it, and resolves nothing."""
         try:
-            return indexer.vulnerability_snapshot(limit=self.settings.vulnerability_sync_max)
+            return indexer.vulnerability_snapshot(
+                limit=self.settings.vulnerability_sync_max, index=index
+            )
         except (WazuhError, TransportError) as exc:
             return VulnerabilitySnapshot([], frozenset(), complete=False, reason=str(exc)[:150])
 
