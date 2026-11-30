@@ -218,12 +218,15 @@ def test_findings_group_by_package_and_condition(
     _sync(db_client, eng, indexer)
     groups = db_client.get("/api/v1/vulnerabilities/by-package", headers=eng).json()
     assert groups["total"] == 2
-    first, second = groups["items"]
+    # Nothing is known about these CVEs or hosts, so every finding has the same, strictest
+    # deadline (ADR-0013); the wider remediation comes first.
+    second, first = groups["items"]
     assert (first["package_name"], first["worst_severity"], first["host_count"]) == (
         "openssh-server",
         "critical",
         1,
     )
+    assert all(g["most_urgent_tier"] == "3d" and g["earliest_due_at"] for g in groups["items"])
     assert second["package_name"] == "openssl"
     assert second["finding_count"] == 3
     assert second["host_count"] == 2

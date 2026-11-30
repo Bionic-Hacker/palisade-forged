@@ -282,6 +282,9 @@ const asset = (over: Record<string, unknown> = {}) => ({
   integration_name: "Wazuh lab",
   connector: "wazuh",
   source_ref: "001",
+  exposure: "unknown",
+  exposure_set_by: null,
+  exposure_set_at: null,
   observed_at: "2026-11-27T11:00:00Z",
   ...over,
 });
@@ -326,6 +329,48 @@ describe("Assets", () => {
     expect(screen.getByText("SIMULATED")).toBeInTheDocument();
     expect(screen.getAllByText("Disconnected").length).toBeGreaterThan(0);
     expect(screen.getAllByText("default, domain-controllers")).toHaveLength(2);
+  });
+
+  it("lets an engineer say whether a host is internet-facing, and reloads", async () => {
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/assets": [
+        { status: 200, body: { items: [asset()], total: 1, counts } },
+        {
+          status: 200,
+          body: {
+            items: [asset({ exposure: "internal", exposure_set_by: "erin@example.com", exposure_set_at: "2026-11-30T12:00:00Z" })],
+            total: 1,
+            counts,
+          },
+        },
+      ],
+      "PUT /api/v1/assets/as-1/exposure": {
+        status: 200,
+        body: asset({ exposure: "internal", exposure_set_by: "erin@example.com", exposure_set_at: "2026-11-30T12:00:00Z" }),
+      },
+    });
+    const user = userEvent.setup();
+    at("/assets");
+    const select = await screen.findByRole("combobox", { name: "Internet exposure of dc01.corp.example" });
+    expect(select).toHaveValue("unknown");
+    await user.selectOptions(select, "internal");
+    expect(await screen.findByText("by erin@example.com")).toBeInTheDocument();
+    const put = sent.find((r) => r.method === "PUT");
+    expect(put?.path).toBe("/api/v1/assets/as-1/exposure");
+    expect(put?.body).toEqual({ exposure: "internal" });
+  });
+
+  it("shows exposure as text to a role that may not set it", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
+      ...SHELL,
+      "GET /api/v1/assets": { status: 200, body: { items: [asset()], total: 1, counts } },
+    });
+    at("/assets");
+    expect(await screen.findByText("Not set (counted as exposed)")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: /Internet exposure/ })).toBeNull();
   });
 
   it("shows each host's open vulnerabilities, linked to them", async () => {
@@ -539,7 +584,18 @@ describe("Administration", () => {
 });
 
 describe("Vulnerabilities", () => {
-  const open = { critical: 1, high: 2, medium: 0, low: 0, unscored: 1, opened_last_7_days: 3 };
+  const open = {
+    critical: 1,
+    high: 2,
+    medium: 0,
+    low: 0,
+    unscored: 1,
+    opened_last_7_days: 3,
+    overdue: 1,
+    due_within_7_days: 2,
+    forensic_triage: 1,
+    in_kev: 1,
+  };
   const finding = (over: Record<string, unknown> = {}) => ({
     id: "f-1",
     cve: "CVE-2024-6387",
@@ -570,6 +626,17 @@ describe("Vulnerabilities", () => {
     integration_id: "in-2",
     integration_name: "Wazuh indexer",
     source_ref: "001_openssh_CVE-2024-6387",
+    remediation_tier: "14d",
+    due_at: "2026-12-13T10:00:00Z",
+    forensic_triage: false,
+    remediation_basis:
+      "publicly exposed (assumed: exposure not set) · not in KEV · not automatable · total control",
+    kev: false,
+    kev_date_added: null,
+    kev_ransomware: null,
+    kev_forensic_triage: null,
+    epss: 0.42,
+    epss_percentile: 0.97,
     ...over,
   });
   const group = (over: Record<string, unknown> = {}) => ({
@@ -584,6 +651,10 @@ describe("Vulnerabilities", () => {
     finding_count: 3,
     worst_severity: "high",
     max_score: 7.4,
+    earliest_due_at: "2026-12-02T10:00:00Z",
+    most_urgent_tier: "3d",
+    kev: false,
+    forensic_triage: 0,
     ...over,
   });
 
@@ -610,6 +681,56 @@ describe("Vulnerabilities", () => {
     expect(await screen.findByRole("button", { name: "CVE-2023-0286" })).toBeInTheDocument();
     expect(screen.getByText("PACKAGE openssl")).toBeInTheDocument();
     expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities?package=openssl");
+  });
+
+  it("puts deadlines first: KEV, forensic triage, overdue, and the reason why", async () => {
+    const kev = finding({
+      id: "f-9",
+      cve: "CVE-2021-44228",
+      package_name: "log4j",
+      remediation_tier: "3d_triage",
+      due_at: "2020-01-01T00:00:00Z",
+      forensic_triage: true,
+      remediation_basis: "publicly exposed · in KEV since 2021-12-10 · automatable · total control",
+      kev: true,
+      kev_date_added: "2021-12-10",
+      kev_ransomware: true,
+      epss: 0.944,
+    });
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/vulnerabilities": { status: 200, body: { items: [kev], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package": { status: 200, body: { items: [], total: 0 } },
+      "GET /api/v1/vulnerabilities?overdue=true": { status: 200, body: { items: [kev], total: 1, open } },
+      "GET /api/v1/vulnerabilities/f-9": { status: 200, body: { ...kev, events: [] } },
+      "GET /api/v1/vulnerabilities/intelligence": {
+        status: 200,
+        body: {
+          feeds: [
+            { feed: "kev", last_attempt_at: "2026-11-30T12:00:00Z", last_success_at: "2026-11-30T12:00:00Z", version: "2026.11.27", records: 1808, detail: "read from www.cisa.gov" },
+            { feed: "epss", last_attempt_at: "2026-11-30T13:00:00Z", last_success_at: "2026-11-30T12:00:00Z", version: "2026-11-30", records: 3, detail: "api.first.org timed out" },
+          ],
+        },
+      },
+    });
+    const user = userEvent.setup();
+    at("/vulnerabilities");
+    await user.click(await screen.findByRole("button", { name: "By host" }));
+    const table = await screen.findByRole("table");
+    expect(within(table).getByText("3 days + forensic triage")).toBeInTheDocument();
+    expect(within(table).getByText(/overdue by \d+ days/)).toBeInTheDocument();
+    expect(within(table).getByText("KEV")).toBeInTheDocument();
+    expect(within(table).getByText("EPSS 94%")).toBeInTheDocument();
+    expect(screen.getByText("overdue")).toBeInTheDocument(); // a tile
+    expect(await screen.findByText(/CISA KEV catalog 2026.11.27 \(1808 entries\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Last EPSS attempt failed: api.first.org timed out/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "CVE-2021-44228" }));
+    expect(screen.getByText(/in KEV since 2021-12-10/)).toBeInTheDocument();
+    expect(screen.getByText(/already compromised/)).toBeInTheDocument();
+    expect(screen.getByText(/known ransomware use/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Deadline" }), "overdue");
+    expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities?overdue=true");
   });
 
   it("opens a finding to show its description as text and its history", async () => {

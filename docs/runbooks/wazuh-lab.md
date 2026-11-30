@@ -87,7 +87,9 @@ alerts sync also reads that index, as one consistent snapshot, into **Vulnerabil
   nothing, and the integration's last sync says so: "incomplete read, nothing resolved: ...";
 - **By package** shows each upgrade that fixes something, across hosts; **By host** shows every
   finding, and a finding opens to its description, remediation and history;
-- each host on **Assets** shows its open findings by severity.
+- each host on **Assets** shows its open findings by severity;
+- each finding has a remediation deadline under CISA BOD 26-04, from the host's internet exposure
+  and what CISA publishes about the CVE (see [remediation-deadlines.md](remediation-deadlines.md)).
 
 **A new lab has no vulnerability data at first.** The manager downloads its vulnerability feed
 after it starts, then scans each agent's packages. Until then the sync reads "Wazuh has not

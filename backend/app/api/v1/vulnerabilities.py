@@ -11,11 +11,19 @@ from sqlalchemy.orm import Session
 
 from app.core.authz import Principal, require_permission
 from app.core.provenance import Provenance
+from app.core.remediation import Tier
 from app.db.session import get_db
 from app.models.detection import Severity
-from app.schemas.vulnerabilities import PackageGroupList, VulnerabilityDetail, VulnerabilityList
+from app.schemas.vulnerabilities import (
+    IntelFeedOut,
+    IntelStatus,
+    PackageGroupList,
+    VulnerabilityDetail,
+    VulnerabilityList,
+)
 from app.security.permissions import Permission
 from app.services.findings import Filters, VulnerabilityService
+from app.services.intel import feed_status
 
 router = APIRouter(prefix="/vulnerabilities", tags=["vulnerabilities"])
 can_read = require_permission(Permission.VULNERABILITIES_READ)
@@ -30,6 +38,9 @@ def filters(
     opened_within_hours: int | None = Query(default=None, ge=1, le=24 * 365),
     cve: str | None = Query(default=None, max_length=32, pattern=r"^[A-Za-z0-9._-]+$"),
     package: str | None = Query(default=None, max_length=255),
+    tier: list[Tier] | None = Query(default=None),  # noqa: B008
+    overdue: bool = False,
+    kev: bool | None = None,
 ) -> Filters:
     return Filters(
         q=q,
@@ -40,6 +51,9 @@ def filters(
         opened_within_hours=opened_within_hours,
         cve=cve,
         package=package,
+        tier=tier,
+        overdue=overdue,
+        kev=kev,
     )
 
 
@@ -62,6 +76,27 @@ def vulnerabilities_by_package(
     db: Session = Depends(get_db),  # noqa: B008
 ) -> PackageGroupList:
     return VulnerabilityService(db).by_package(f, limit=limit)
+
+
+@router.get("/intelligence", response_model=IntelStatus)
+def intelligence_status(
+    _: Principal = Depends(can_read),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+) -> IntelStatus:
+    """How fresh the public CVE intelligence behind the deadlines is (ADR-0013)."""
+    return IntelStatus(
+        feeds=[
+            IntelFeedOut(
+                feed=f.feed,
+                last_attempt_at=f.last_attempt_at,
+                last_success_at=f.last_success_at,
+                version=f.version,
+                records=f.records,
+                detail=f.detail,
+            )
+            for f in feed_status(db)
+        ]
+    )
 
 
 @router.get("/{vulnerability_id}", response_model=VulnerabilityDetail)

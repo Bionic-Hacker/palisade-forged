@@ -138,6 +138,14 @@ class Settings(BaseSettings):
     alert_sync_max_per_run: int = Field(default=5000, ge=100, le=50_000)
     # Vulnerabilities (ADR-0012): a read larger than this is incomplete and resolves nothing.
     vulnerability_sync_max: int = Field(default=200_000, ge=100, le=5_000_000)
+    # Public CVE intelligence (ADR-0013): the worker reads CISA KEV and FIRST EPSS this often,
+    # asks CISA Vulnrichment again about a CVE after this many days, and asks about at most this
+    # many CVEs per run (the rest follow). Off: deadlines use only what is already stored, and
+    # every unknown is taken as the riskier answer.
+    intel_feeds_enabled: bool = True
+    intel_refresh_hours: int = Field(default=24, ge=1, le=168)
+    intel_ssvc_recheck_days: int = Field(default=7, ge=1, le=90)
+    intel_ssvc_per_run: int = Field(default=300, ge=1, le=5000)
     # The worker (app/worker.py) syncs every active integration this often.
     sync_interval_seconds: int = Field(default=300, ge=30, le=86_400)
     # Where the worker appends the audit log for a SIEM to collect (ADR-0011); unset, no export.

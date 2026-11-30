@@ -26,7 +26,12 @@ its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 > vulnerability state into findings that open, resolve and reopen with a history, grouped into the
 > upgrades that fix them, and the end to end test proves that lifecycle against the real indexer
 > with a fixture index rather than a vulnerable lab host
-> ([ADR-0012](docs/adr/0012-findings-and-vulnerabilities-from-wazuh.md)).
+> ([ADR-0012](docs/adr/0012-findings-and-vulnerabilities-from-wazuh.md)). Slice 6 gives every
+> open finding a remediation deadline under CISA BOD 26-04 (public exposure, CISA KEV, automatable
+> exploitation, total or partial control), read from CISA's and FIRST's public feeds, with forensic
+> triage flagged where the directive requires it
+> ([ADR-0013](docs/adr/0013-remediation-deadlines-bod-26-04.md),
+> [runbook](docs/runbooks/remediation-deadlines.md)).
 >
 > **What it includes:** on the Slice 1 foundation, sign-in
 > with Argon2id and mandatory TOTP MFA, short-lived tokens with rotating refresh and reuse
@@ -94,6 +99,7 @@ The Wazuh lab (optional, about 4 GB of memory):
 make wazuh          # the official Wazuh single-node deployment beside the stack, pinned
 make wazuh-login    # what to type into Palisade Forged: address, read-only login, fingerprint
 make smoke-wazuh    # end to end: register, pin, sign in, sync assets, alerts and vulnerabilities
+make refresh-intel  # read CISA KEV, Vulnrichment and FIRST EPSS now (the worker does it daily)
 make wazuh-down     # stop it; its data is kept
 ```
 

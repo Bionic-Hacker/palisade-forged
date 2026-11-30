@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel
 
 from app.core.provenance import Provenance
+from app.core.remediation import Tier
 from app.models.detection import Severity
 from app.models.finding import FindingEventKind, FindingStatus
 
@@ -42,6 +43,18 @@ class VulnerabilityOut(BaseModel):
     integration_id: uuid.UUID
     integration_name: str
     source_ref: str
+    # The BOD 26-04 deadline (ADR-0013): None until worked out. due_at None in the upgrade tier.
+    remediation_tier: Tier | None
+    due_at: datetime | None
+    forensic_triage: bool
+    remediation_basis: str | None
+    # What CISA and FIRST say about the CVE (None: not known yet).
+    kev: bool
+    kev_date_added: date | None
+    kev_ransomware: bool | None
+    kev_forensic_triage: bool | None  # CISA's own flag on the KEV entry
+    epss: float | None
+    epss_percentile: float | None
 
 
 class VulnerabilityEventOut(BaseModel):
@@ -60,6 +73,11 @@ class OpenCounts(BaseModel):
     low: int
     unscored: int
     opened_last_7_days: int
+    # Deadlines (ADR-0013), across everything open.
+    overdue: int
+    due_within_7_days: int
+    forensic_triage: int
+    in_kev: int
 
 
 class VulnerabilityList(BaseModel):
@@ -91,8 +109,26 @@ class PackageGroup(BaseModel):
     finding_count: int
     worst_severity: Severity | None
     max_score: float | None
+    # The most urgent deadline among its findings (ADR-0013).
+    earliest_due_at: datetime | None
+    most_urgent_tier: Tier | None
+    kev: bool  # any of its CVEs is in CISA's KEV
+    forensic_triage: int  # findings that need forensic triage
 
 
 class PackageGroupList(BaseModel):
     items: list[PackageGroup]
     total: int
+
+
+class IntelFeedOut(BaseModel):
+    feed: str  # kev, vulnrichment, epss
+    last_attempt_at: datetime | None
+    last_success_at: datetime | None
+    version: str | None  # KEV's catalog version, EPSS's score date
+    records: int | None
+    detail: str | None  # where it came from, or why the last attempt failed
+
+
+class IntelStatus(BaseModel):
+    feeds: list[IntelFeedOut]

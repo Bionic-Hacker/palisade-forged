@@ -51,13 +51,25 @@ export const PERMISSIONS = {
     "vulnerabilities:read",
   ],
   EXECUTIVE: ["reports:read"],
+  // As app/security/permissions.py grants them.
   SECURITY_ENGINEER: [
     "alerts:read",
+    "alerts:triage",
+    "assets:manage",
     "assets:read",
+    "cases:manage",
+    "cases:read",
+    "exceptions:read",
+    "exceptions:request",
     "integrations:manage",
     "integrations:read",
     "reports:read",
     "response:execute",
+    "scans:configure",
+    "scans:read",
+    "scans:run",
+    "vulnerabilities:read",
+    "vulnerabilities:triage",
   ],
 } as const;
 

@@ -1,4 +1,5 @@
-"""Reading the asset inventory (ADR-0009). Writing happens only through an integration's sync."""
+"""The asset inventory (ADR-0009). An integration's sync writes what the tool observes; a person
+writes only one thing, the host's internet exposure (ADR-0013), and every change is audited."""
 
 from __future__ import annotations
 
@@ -7,11 +8,17 @@ import uuid
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.authz import Principal
+from app.core.clock import utcnow
 from app.core.errors import ApiError
 from app.core.provenance import Provenance
+from app.core.remediation import Exposure
 from app.models.asset import Asset
+from app.models.audit import AuditResult
 from app.models.integration import Integration
-from app.schemas.assets import AssetCounts, AssetList, AssetOut
+from app.schemas.assets import AssetCounts, AssetList, AssetOut, ExposureUpdate
+from app.services import audit, deadlines
+from app.services.audit import AuditAction, RequestContext
 
 KNOWN_STATUSES = ("active", "disconnected", "never_connected")
 
@@ -42,6 +49,9 @@ def to_out(asset: Asset, integration: Integration) -> AssetOut:
         connector=integration.connector,
         source_ref=asset.source_ref or "",
         observed_at=asset.observed_at,
+        exposure=Exposure(asset.exposure),
+        exposure_set_by=asset.exposure_set_by_label,
+        exposure_set_at=asset.exposure_set_at,
     )
 
 
@@ -110,3 +120,41 @@ class AssetService:
         if row is None:
             raise ApiError(404, "not_found", "Asset not found")
         return to_out(row[0], row[1])
+
+    def set_exposure(
+        self,
+        principal: Principal,
+        asset_id: uuid.UUID,
+        body: ExposureUpdate,
+        ctx: RequestContext,
+    ) -> AssetOut:
+        """Record whether the host is reachable from the internet, audit it, and work out its
+        findings' deadlines again (BOD 26-04 counts exposure first)."""
+        asset = self.db.scalar(select(Asset).where(Asset.id == asset_id).with_for_update())
+        if asset is None:
+            raise ApiError(404, "not_found", "Asset not found")
+        before = asset.exposure
+        if before != body.exposure:
+            asset.exposure = body.exposure
+            asset.exposure_set_by_label = principal.user.email
+            asset.exposure_set_at = utcnow()
+            self.db.flush()  # the recompute reads the exposure from the database
+            changed = deadlines.recompute(self.db, asset_id=asset.id)
+            audit.record(
+                self.db,
+                action=AuditAction.ASSET_EXPOSURE_SET,
+                result=AuditResult.SUCCESS,
+                actor=principal.user,
+                ctx=ctx,
+                resource_type="asset",
+                resource_id=str(asset.id),
+                details={
+                    "hostname": asset.hostname,
+                    "from": before,
+                    "to": body.exposure,
+                    "reason": body.reason,
+                    "deadlines_changed": changed,
+                },
+            )
+            self.db.commit()
+        return self.get(asset_id)

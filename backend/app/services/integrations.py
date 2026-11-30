@@ -97,7 +97,7 @@ from app.schemas.integrations import (
     VulnerabilitySyncOut,
 )
 from app.security.secrets import SecretBox
-from app.services import audit
+from app.services import audit, deadlines
 from app.services.approvals import ApprovalAction, ApprovalService, Executor
 from app.services.audit import AuditAction, RequestContext
 from app.services.findings import apply_snapshot
@@ -1151,6 +1151,10 @@ class IntegrationService:
         tally = apply_snapshot(
             self.db, integration, snapshot, provenance, source, self._wazuh_assets_by_agent()
         )
+        if tally.opened or tally.reopened:
+            # New and reopened findings get their BOD 26-04 deadline now (ADR-0013); the rest
+            # change only when an input does (the daily intelligence refresh, an exposure).
+            deadlines.recompute(self.db)
         detail = tally.detail()
         integration.sync_detail = f"{out.detail}; {detail}"[:500]
         # A scheduled run is audited when it changed something; an incomplete read is recorded

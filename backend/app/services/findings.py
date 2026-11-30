@@ -20,7 +20,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import case, func, or_, select
@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 from app.core.clock import utcnow
 from app.core.errors import ApiError
 from app.core.provenance import Provenance
+from app.core.remediation import Tier
 from app.integrations.wazuh_indexer import VulnerabilitySnapshot, WazuhVulnerability
 from app.models.detection import Severity
 from app.models.finding import (
@@ -40,6 +41,7 @@ from app.models.finding import (
     FindingVulnerability,
 )
 from app.models.integration import Integration
+from app.models.intel import CveIntel
 from app.schemas.vulnerabilities import (
     AssetVulnerabilityCounts,
     OpenCounts,
@@ -238,7 +240,9 @@ def apply_snapshot(
 # --- reading: the Vulnerabilities view ----------------------------------------------------
 
 
-def to_out(f: Finding, v: FindingVulnerability, integration: Integration) -> VulnerabilityOut:
+def to_out(
+    f: Finding, v: FindingVulnerability, integration: Integration, intel: CveIntel | None
+) -> VulnerabilityOut:
     return VulnerabilityOut(
         id=f.id,
         cve=v.cve,
@@ -269,6 +273,16 @@ def to_out(f: Finding, v: FindingVulnerability, integration: Integration) -> Vul
         integration_id=f.integration_id,
         integration_name=integration.name,
         source_ref=f.source_ref or "",
+        remediation_tier=Tier(f.remediation_tier) if f.remediation_tier else None,
+        due_at=f.due_at,
+        forensic_triage=f.forensic_triage,
+        remediation_basis=f.remediation_basis,
+        kev=bool(intel is not None and intel.kev),
+        kev_date_added=intel.kev_date_added if intel is not None else None,
+        kev_ransomware=intel.kev_ransomware if intel is not None else None,
+        kev_forensic_triage=intel.kev_forensic_triage if intel is not None else None,
+        epss=intel.epss if intel is not None else None,
+        epss_percentile=intel.epss_percentile if intel is not None else None,
     )
 
 
@@ -292,9 +306,10 @@ _reopened = (
 
 def _vulnerabilities() -> Any:
     return (
-        select(Finding, FindingVulnerability, Integration)
+        select(Finding, FindingVulnerability, Integration, CveIntel)
         .join(FindingVulnerability, FindingVulnerability.finding_id == Finding.id)
         .join(Integration, Integration.id == Finding.integration_id)
+        .outerjoin(CveIntel, CveIntel.cve == FindingVulnerability.cve)
         .where(Finding.kind == FindingKind.PACKAGE_VULNERABILITY)
     )
 
@@ -309,6 +324,9 @@ class Filters:
     opened_within_hours: int | None = None
     cve: str | None = None
     package: str | None = None
+    tier: list[Tier] | None = None
+    overdue: bool = False  # open and past its deadline
+    kev: bool | None = None
 
     def apply(self, query: Any) -> Any:
         if self.q:
@@ -337,6 +355,12 @@ class Filters:
             query = query.where(FindingVulnerability.cve == self.cve.strip().upper())
         if self.package:
             query = query.where(FindingVulnerability.package_name == self.package)
+        if self.tier:
+            query = query.where(Finding.remediation_tier.in_([t.value for t in self.tier]))
+        if self.overdue:
+            query = query.where(Finding.status == FindingStatus.OPEN, Finding.due_at < utcnow())
+        if self.kev is not None:  # every query filtered here outer-joins cve_intel
+            query = query.where(CveIntel.kev.is_(True) if self.kev else CveIntel.kev.is_not(True))
         return query
 
 
@@ -366,13 +390,43 @@ class VulnerabilityService:
             )
             or 0
         )
-        return OpenCounts(**counts, opened_last_7_days=week)
+        now = utcnow()
+
+        def count_open(*where: Any) -> int:
+            return (
+                self.db.scalar(
+                    select(func.count())
+                    .select_from(Finding)
+                    .join(FindingVulnerability, FindingVulnerability.finding_id == Finding.id)
+                    .outerjoin(CveIntel, CveIntel.cve == FindingVulnerability.cve)
+                    .where(
+                        Finding.kind == FindingKind.PACKAGE_VULNERABILITY,
+                        Finding.status == FindingStatus.OPEN,
+                        *where,
+                    )
+                )
+                or 0
+            )
+
+        return OpenCounts(
+            **counts,
+            opened_last_7_days=week,
+            overdue=count_open(Finding.due_at < now),
+            due_within_7_days=count_open(
+                Finding.due_at >= now, Finding.due_at < now + timedelta(days=7)
+            ),
+            forensic_triage=count_open(Finding.forensic_triage.is_(True)),
+            in_kev=count_open(CveIntel.kev.is_(True)),
+        )
 
     def list(self, filters: Filters, *, limit: int = 200, offset: int = 0) -> VulnerabilityList:
         query = filters.apply(_vulnerabilities())
         total = self.db.scalar(select(func.count()).select_from(query.subquery())) or 0
         rows = self.db.execute(
+            # Soonest deadline first (no deadline last), then the likeliest to be exploited.
             query.order_by(
+                Finding.due_at.asc().nulls_last(),
+                CveIntel.epss.desc().nulls_last(),
                 _severity_rank.desc(),
                 Finding.score.desc().nulls_last(),
                 FindingVulnerability.cve.desc(),
@@ -383,7 +437,9 @@ class VulnerabilityService:
             .offset(offset)
         ).all()
         return VulnerabilityList(
-            items=[to_out(f, v, i) for f, v, i in rows], total=total, open=self._open_counts()
+            items=[to_out(f, v, i, c) for f, v, i, c in rows],
+            total=total,
+            open=self._open_counts(),
         )
 
     def by_package(self, filters: Filters, *, limit: int = 200) -> PackageGroupList:
@@ -400,13 +456,32 @@ class VulnerabilityService:
                     Finding.score,
                     Finding.host_name,
                     Finding.agent_id,
+                    Finding.due_at,
+                    Finding.remediation_tier,
+                    Finding.forensic_triage,
+                    CveIntel.kev,
                 )
                 .join(FindingVulnerability, FindingVulnerability.finding_id == Finding.id)
+                .outerjoin(CveIntel, CveIntel.cve == FindingVulnerability.cve)
                 .where(Finding.kind == FindingKind.PACKAGE_VULNERABILITY)
             ).limit(GROUP_ROW_LIMIT)
         ).all()
         groups: dict[tuple[str, str | None], dict[str, Any]] = {}
-        for package, condition, fixed, version, cve, severity, score, host, agent in rows:
+        for (
+            package,
+            condition,
+            fixed,
+            version,
+            cve,
+            severity,
+            score,
+            host,
+            agent,
+            due,
+            tier,
+            triage,
+            kev,
+        ) in rows:
             g = groups.setdefault(
                 (package, condition),
                 {
@@ -417,9 +492,19 @@ class VulnerabilityService:
                     "findings": 0,
                     "rank": 0,
                     "score": None,
+                    "due": None,
+                    "tier": None,
+                    "kev": False,
+                    "triage": 0,
                 },
             )
             g["findings"] += 1
+            if due is not None and (g["due"] is None or due < g["due"]):
+                g["due"] = due
+            if tier and (g["tier"] is None or Tier(tier).rank < g["tier"].rank):
+                g["tier"] = Tier(tier)
+            g["kev"] = g["kev"] or bool(kev)
+            g["triage"] += int(bool(triage))
             if version:
                 g["versions"].add(version)
             g["hosts"].add(host or agent or "unknown host")
@@ -444,16 +529,24 @@ class VulnerabilityService:
                 finding_count=g["findings"],
                 worst_severity=Severity(names[g["rank"]]) if g["rank"] else None,
                 max_score=g["score"],
+                earliest_due_at=g["due"],
+                most_urgent_tier=g["tier"],
+                kev=g["kev"],
+                forensic_triage=g["triage"],
             )
             for (package, condition), g in groups.items()
         ]
+        # The most urgent remediation first: soonest deadline, then most urgent tier, then the
+        # widest and most severe.
+        far = datetime.max.replace(tzinfo=UTC)
         items.sort(
             key=lambda p: (
-                RANK.get(p.worst_severity.value if p.worst_severity else "", 0),
-                p.host_count,
-                p.max_score or 0,
-            ),
-            reverse=True,
+                p.earliest_due_at or far,
+                p.most_urgent_tier.rank if p.most_urgent_tier else len(Tier),
+                -p.host_count,
+                -RANK.get(p.worst_severity.value if p.worst_severity else "", 0),
+                -(p.max_score or 0),
+            )
         )
         return PackageGroupList(items=items[:limit], total=len(items))
 
@@ -467,7 +560,7 @@ class VulnerabilityService:
             .order_by(FindingEvent.at, FindingEvent.id)
         )
         return VulnerabilityDetail(
-            **to_out(row[0], row[1], row[2]).model_dump(),
+            **to_out(row[0], row[1], row[2], row[3]).model_dump(),
             events=[VulnerabilityEventOut(kind=e.kind, at=e.at) for e in events],
         )
 

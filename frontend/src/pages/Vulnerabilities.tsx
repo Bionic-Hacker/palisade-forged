@@ -2,9 +2,12 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useSession } from "../auth/session";
 import {
+  isIntelStatus,
   isPackageGroupPage,
   isVulnerabilityDetail,
   isVulnerabilityPage,
+  TIERS,
+  type IntelFeed,
   type OpenCounts,
   type PackageGroup,
   type Vulnerability,
@@ -22,28 +25,38 @@ import {
   When,
 } from "../ui/primitives";
 import { ProvenanceLabel } from "../ui/provenance";
+import { Deadline, Exploitation, TIER_LABELS } from "../ui/deadline";
 import { SEVERITIES, SeverityBadge } from "../ui/severity";
 import { useResource } from "./useResource";
 
 type View = "package" | "host";
 
 function Tiles({ open }: { open: OpenCounts }) {
-  const tiles: [string, number][] = [
-    ...SEVERITIES.map((s): [string, number] => [s, open[s]]),
-    ["unscored", open.unscored],
-    ["new · 7 days", open.opened_last_7_days],
+  // Deadlines first (BOD 26-04, ADR-0013), then the tool's severities.
+  const tiles: [string, number, boolean][] = [
+    ["overdue", open.overdue, open.overdue > 0],
+    ["forensic triage", open.forensic_triage, open.forensic_triage > 0],
+    ["due · 7 days", open.due_within_7_days, false],
+    ["in CISA KEV", open.in_kev, false],
+    ["critical", open.critical, false],
+    ["high", open.high, false],
+    ["new · 7 days", open.opened_last_7_days, false],
   ];
   return (
     <dl
-      className="grid grid-cols-2 gap-px border border-rule bg-rule sm:grid-cols-6"
+      className="grid grid-cols-2 gap-px border border-rule bg-rule sm:grid-cols-4 lg:grid-cols-7"
       aria-label="Open vulnerabilities"
     >
-      {tiles.map(([label, value]) => (
+      {tiles.map(([label, value, alarm]) => (
         <div key={label} className="bg-panel px-4 py-3">
           <dt className="font-mono text-[10px] tracking-[0.08em] text-ink-faint uppercase">
             {label}
           </dt>
-          <dd className="mt-1 font-mono text-xl text-ink">{value}</dd>
+          <dd
+            className={`mt-1 font-mono text-xl ${alarm ? "text-sev-critical" : "text-ink"}`}
+          >
+            {value}
+          </dd>
         </div>
       ))}
     </dl>
@@ -96,6 +109,7 @@ function PackageRows({
     <table>
       <thead>
         <tr>
+          <th scope="col">Deadline</th>
           <th scope="col">Worst</th>
           <th scope="col">Package</th>
           <th scope="col">Remediation</th>
@@ -106,6 +120,13 @@ function PackageRows({
       <tbody>
         {groups.map((g) => (
           <tr key={`${g.package_name}|${g.condition ?? ""}`}>
+            <td>
+              <Deadline
+                tier={g.most_urgent_tier}
+                due={g.earliest_due_at}
+                triage={g.forensic_triage > 0}
+              />
+            </td>
             <td>
               <SeverityBadge
                 severity={g.worst_severity}
@@ -131,7 +152,8 @@ function PackageRows({
               <Remediation condition={g.condition} fixed={g.fixed_version} />
             </td>
             <td>
-              <div className="flex flex-wrap gap-1">
+              <div className="flex flex-wrap items-center gap-1">
+                {g.kev && <Exploitation kev epss={null} />}
                 {g.cves.slice(0, 4).map(nvd)}
               </div>
               {g.cve_count > 4 && (
@@ -192,6 +214,14 @@ function HostRow({
     <>
       <tr className={v.status === "resolved" ? "opacity-60" : undefined}>
         <td>
+          <Deadline
+            tier={v.remediation_tier}
+            due={v.due_at}
+            triage={v.forensic_triage}
+            resolved={v.status === "resolved"}
+          />
+        </td>
+        <td>
           <SeverityBadge
             severity={v.severity}
             detail={v.score !== null ? v.score.toFixed(1) : undefined}
@@ -206,6 +236,7 @@ function HostRow({
           >
             {v.cve}
           </button>
+          <Exploitation kev={v.kev} epss={v.epss} />
           {v.status === "resolved" && (
             <div>
               <Label tone="muted">RESOLVED</Label>
@@ -249,8 +280,36 @@ function HostRow({
       </tr>
       {open && (
         <tr>
-          <td colSpan={7} className="bg-canvas">
+          <td colSpan={8} className="bg-canvas">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">
+              <dt className="text-ink-faint">Deadline</dt>
+              <dd>
+                {v.remediation_tier
+                  ? `${TIER_LABELS[v.remediation_tier]}, from when it opened`
+                  : "Not worked out yet"}
+                {v.forensic_triage &&
+                  ". Check the host for signs it is already compromised, not only that it is patched."}
+              </dd>
+              <dt className="text-ink-faint">Why</dt>
+              <dd>{v.remediation_basis ?? "Not worked out yet"}</dd>
+              {v.kev && (
+                <>
+                  <dt className="text-ink-faint">CISA KEV</dt>
+                  <dd>
+                    Listed {v.kev_date_added ?? ""}
+                    {v.kev_ransomware ? " · known ransomware use" : ""}
+                    {v.kev_forensic_triage
+                      ? " · CISA asks for forensic triage"
+                      : ""}
+                  </dd>
+                </>
+              )}
+              <dt className="text-ink-faint">EPSS</dt>
+              <dd>
+                {v.epss !== null && v.epss_percentile !== null
+                  ? `${(v.epss * 100).toFixed(1)}% chance of exploitation in 30 days (higher than ${(v.epss_percentile * 100).toFixed(0)}% of CVEs)`
+                  : "Not scored yet"}
+              </dd>
               <dt className="text-ink-faint">Description</dt>
               {/* Text from the tool's feed: rendered as text, never as markup. */}
               <dd className="whitespace-pre-wrap">{v.title ?? "None"}</dd>
@@ -292,6 +351,76 @@ function HostRow({
   );
 }
 
+/** The last attempt at a feed did not succeed (a later attempt than the last success). */
+function failedLast(f: IntelFeed | undefined): boolean {
+  if (!f?.last_attempt_at) return false;
+  return (
+    !f.last_success_at ||
+    new Date(f.last_attempt_at) > new Date(f.last_success_at)
+  );
+}
+
+/** Where each deadline's facts come from, and how fresh they are. */
+function Intelligence({
+  feeds,
+  canSetExposure,
+}: {
+  feeds: IntelFeed[] | null;
+  canSetExposure: boolean;
+}) {
+  const by = new Map((feeds ?? []).map((f) => [f.feed, f]));
+  const kev = by.get("kev");
+  const epss = by.get("epss");
+  const ssvc = by.get("vulnrichment");
+  const read =
+    feeds !== null && [kev, epss, ssvc].some((f) => f?.last_success_at);
+  return (
+    <div className="flex flex-col gap-1 text-xs text-ink-faint">
+      <p>
+        <Label tone="muted">DEADLINES</Label> CISA BOD 26-04: publicly exposed,
+        in CISA KEV, automatable, total or partial control. A fact nobody has
+        given yet counts as the riskier answer, and says so. Hosts start as
+        &ldquo;exposure not set&rdquo;
+        {canSetExposure ? (
+          <>
+            {" "}
+            (set it on{" "}
+            <Link to="/assets" className="underline">
+              Assets
+            </Link>
+            )
+          </>
+        ) : null}
+        . Severity and score are the tool&apos;s.
+      </p>
+      {read ? (
+        <p>
+          {kev?.last_success_at && (
+            <>
+              CISA KEV catalog {kev.version} ({kev.records} entries), read{" "}
+              <When iso={kev.last_success_at} />.{" "}
+            </>
+          )}
+          {epss?.last_success_at && <>FIRST EPSS scores of {epss.version}. </>}
+          {ssvc?.last_success_at && <>CISA Vulnrichment: {ssvc.detail}. </>}
+          {[kev, epss, ssvc]
+            .filter((f): f is IntelFeed => failedLast(f))
+            .map((f) => (
+              <span key={f.feed} className="text-sev-critical">
+                Last {f.feed.toUpperCase()} attempt failed: {f.detail}.{" "}
+              </span>
+            ))}
+        </p>
+      ) : (
+        <p>
+          CISA KEV, CISA Vulnrichment and FIRST EPSS have not been read yet; the
+          worker reads them daily.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function Vulnerabilities() {
   const session = useSession();
   const [url, setUrl] = useSearchParams();
@@ -303,6 +432,7 @@ export function Vulnerabilities() {
   const [severity, setSeverity] = useState("");
   const [status, setStatus] = useState("open");
   const [opened, setOpened] = useState("");
+  const [deadline, setDeadline] = useState(url.get("deadline") ?? "");
   const [open, setOpen] = useState<string | null>(null);
   const pkg = url.get("package") ?? "";
   const asset = url.get("asset") ?? "";
@@ -319,6 +449,12 @@ export function Vulnerabilities() {
   } else if (severity) params.set("severity", severity);
   if (status !== "open") params.set("status", status);
   if (opened) params.set("opened_within_hours", opened);
+  if (deadline === "overdue") params.set("overdue", "true");
+  else if (deadline === "kev") params.set("kev", "true");
+  else if (deadline === "3days") {
+    params.append("tier", "3d_triage");
+    params.append("tier", "3d");
+  } else if (deadline) params.set("tier", deadline);
   if (pkg) params.set("package", pkg);
   if (asset) params.set("asset_id", asset);
   const query = params.toString();
@@ -330,6 +466,10 @@ export function Vulnerabilities() {
   const [groups] = useResource(
     view === "package" ? `/api/v1/vulnerabilities/by-package${suffix}` : null,
     isPackageGroupPage,
+  );
+  const [intel] = useResource(
+    "/api/v1/vulnerabilities/intelligence",
+    isIntelStatus,
   );
 
   const pick = (name: string) => {
@@ -375,7 +515,7 @@ export function Vulnerabilities() {
       <PageHeader
         crumb="02 EXPOSURE / VULNERABILITIES"
         title="Vulnerabilities"
-        description="CVEs in the packages your tools report, grouped into the upgrades that fix them. A finding resolves only when a complete read from the tool no longer reports it."
+        description="CVEs in the packages your tools report, grouped into the upgrades that fix them, most urgent first. Each deadline follows CISA BOD 26-04; a finding resolves only when a complete read from the tool no longer reports it."
       />
       {page.state === "ready" && <Tiles open={page.data.open} />}
       <Section
@@ -420,7 +560,7 @@ export function Vulnerabilities() {
             </span>
           )}
         </div>
-        <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-4">
+        <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-5">
           <TextField
             label="Search"
             placeholder="CVE, package or host"
@@ -428,6 +568,21 @@ export function Vulnerabilities() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
+          <SelectField
+            label="Deadline"
+            value={deadline}
+            onChange={(e) => setDeadline(e.target.value)}
+          >
+            <option value="">Any</option>
+            <option value="overdue">Overdue</option>
+            <option value="3days">Within 3 days</option>
+            <option value="kev">In CISA KEV</option>
+            {TIERS.map((t) => (
+              <option key={t} value={t}>
+                {TIER_LABELS[t]}
+              </option>
+            ))}
+          </SelectField>
           <SelectField
             label="Severity"
             value={severity}
@@ -484,6 +639,7 @@ export function Vulnerabilities() {
             <table>
               <thead>
                 <tr>
+                  <th scope="col">Deadline</th>
                   <th scope="col">Severity</th>
                   <th scope="col">CVE</th>
                   <th scope="col">Package</th>
@@ -507,11 +663,10 @@ export function Vulnerabilities() {
           </div>
         )}
       </Section>
-      <p className="text-xs text-ink-faint">
-        <Label tone="muted">NOTE</Label> Severity and score are the tool&apos;s,
-        from its vulnerability feed. Prioritisation by CISA KEV and EPSS, owners
-        and SLAs come next.
-      </p>
+      <Intelligence
+        feeds={intel.state === "ready" ? intel.data.feeds : null}
+        canSetExposure={session.can("assets:manage")}
+      />
     </>
   );
 }

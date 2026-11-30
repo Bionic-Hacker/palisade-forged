@@ -4,20 +4,13 @@
 <p class="part-lede">What comes next, and the limits this volume leaves open.</p>
 </div>
 
-# 16 · Next slices and open gaps {#ch-16}
+# 17 · Next slices and open gaps {#ch-17}
 
-## Phase 2, Slice 6: prioritisation
+## Phase 2, Slice 7: risk exceptions
 
-Findings now arrive with a lifecycle; the next slice decides which come first. A per-CVE table filled from CISA's Known Exploited Vulnerabilities catalogue and FIRST's EPSS scores is joined to every finding, and with asset criticality sets a priority and starts an SLA clock, following the model Phase 0 set out. OpenVAS scanning of the lab hosts follows.
+Findings now have deadlines; the next slice lets the organisation decide, accountably, not to meet one. A risk exception is requested for a finding by one role, approved by the Vulnerability Manager under four eyes (ADR-0005), carries a reason and an expiry, and pauses the deadline only while it is in force. It is a record beside the finding, never a change to its deadline or status, so the evidence of what was due and when stays intact. Reports of deadlines met and missed follow, then OpenVAS scanning of the lab hosts.
 
-| Priority | Starting rule (configurable per tenant) | Remediation SLA |
-|---|---|---|
-| P1 | On CISA KEV, or critical and internet-facing | 7 days |
-| P2 | Critical, or high on a critical asset | 15 days |
-| P3 | High | 30 days |
-| P4 | Medium | 90 days |
-| P5 | Low | 180 days |
-{: .caption="Table 16.1 · Phase 0's priority and SLA model, which Phase 3 builds"}
+Phase 0's priority and SLA model (P1 to P5, 7 to 180 days) was replaced in Slice 6 by CISA BOD 26-04's deadlines (Chapter 16).
 
 ## Open gaps
 
@@ -31,7 +24,7 @@ Findings now arrive with a lifecycle; the next slice decides which come first. A
 | Wazuh's indexer admin password is the published lab default | Usable by anything on the machine that reaches the dashboard | The dashboard listens only on this machine and the indexer is unpublished; changing it is part of the cloud deployment |
 | Detections are read-only | Triage needs acknowledge, assign and close | Recorded beside a detection with Incidents (Phase 3), never by editing it |
 | Restore re-sends exported audit records | Wazuh may see records twice after a restore | Accepted: the chain check is unaffected and nothing is lost |
-{: .caption="Table 16.2 · Gaps carried into the next volume"}
+{: .caption="Table 17.1 · Gaps carried into the next volume"}
 
 ## How this book grows
 

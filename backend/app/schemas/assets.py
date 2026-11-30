@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.provenance import Provenance
+from app.core.remediation import Exposure
+from app.schemas.auth import StrictModel
 from app.schemas.vulnerabilities import AssetVulnerabilityCounts
 
 
@@ -33,6 +36,10 @@ class AssetOut(BaseModel):
     connector: str
     source_ref: str
     observed_at: datetime
+    # Is it reachable from the internet (BOD 26-04, ADR-0013)? unknown counts as exposed.
+    exposure: Exposure
+    exposure_set_by: str | None
+    exposure_set_at: datetime | None
     # Open vulnerabilities on this host; None for a role that may not read vulnerabilities.
     open_vulnerabilities: AssetVulnerabilityCounts | None = None
 
@@ -50,3 +57,10 @@ class AssetList(BaseModel):
     items: list[AssetOut]
     total: int  # matching the filters, before the limit
     counts: AssetCounts  # across the whole inventory, removed hosts counted apart
+
+
+class ExposureUpdate(StrictModel):
+    """A person's decision about whether the host is reachable from the internet."""
+
+    exposure: Literal["exposed", "internal"]
+    reason: str | None = Field(default=None, max_length=500)

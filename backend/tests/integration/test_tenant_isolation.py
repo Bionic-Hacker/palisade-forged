@@ -41,8 +41,10 @@ from tests.helpers import (
 # Tables without tenant_id, each justified:
 #   tenants: tenant metadata, not tenant data (read-only to the app role);
 #   rate_limit_counters: sign-in is limited before the tenant is known; holds only HMACs of IPs
-#     and emails, and nothing reads it through the API (ADR-0005).
-GLOBAL_TABLES = {"tenants", "rate_limit_counters"}
+#     and emails, and nothing reads it through the API (ADR-0005);
+#   cve_intel, intel_feeds: what CISA and FIRST publish about a CVE, identical for every tenant
+#     and about none of them; only the worker writes them (ADR-0013).
+GLOBAL_TABLES = {"tenants", "rate_limit_counters", "cve_intel", "intel_feeds"}
 
 
 @pytest.fixture

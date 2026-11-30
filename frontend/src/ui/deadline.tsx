@@ -1,0 +1,94 @@
+import type { Tier } from "../lib/api/schemas";
+
+/** The five BOD 26-04 outcomes, most urgent first (ADR-0013). */
+export const TIER_LABELS: Record<Tier, string> = {
+  "3d_triage": "3 days + forensic triage",
+  "3d": "3 days",
+  "14d": "14 days",
+  "60d": "60 days",
+  upgrade: "Next system upgrade",
+};
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Whole days until `iso` (negative once past), measured from `now`. */
+export function daysUntil(iso: string, now: number = Date.now()): number {
+  const ms = new Date(iso).getTime() - now;
+  return ms >= 0 ? Math.ceil(ms / DAY) : -Math.ceil(-ms / DAY);
+}
+
+export function dueText(iso: string | null, now: number = Date.now()): string {
+  if (!iso) return "no deadline";
+  const days = daysUntil(iso, now);
+  if (days < 0) return `overdue by ${-days} ${-days === 1 ? "day" : "days"}`;
+  if (days === 0) return "due today";
+  return `due in ${days} ${days === 1 ? "day" : "days"}`;
+}
+
+/** A finding's deadline: its tier and how long is left. Red once overdue or with triage. */
+export function Deadline({
+  tier,
+  due,
+  triage,
+  resolved = false,
+}: {
+  tier: Tier | null;
+  due: string | null;
+  triage: boolean;
+  resolved?: boolean;
+}) {
+  if (!tier)
+    return <span className="text-xs text-ink-faint">Not worked out yet</span>;
+  const overdue = !resolved && due !== null && daysUntil(due) < 0;
+  const urgent = overdue || triage || tier === "3d";
+  return (
+    <span className="flex flex-col gap-0.5">
+      <span
+        className={`inline-flex self-start border px-1.5 py-0.5 font-mono text-[10px] tracking-[0.08em] whitespace-nowrap uppercase ${
+          urgent
+            ? "border-sev-critical text-sev-critical"
+            : "border-rule-strong text-ink-muted"
+        }`}
+      >
+        {TIER_LABELS[tier]}
+      </span>
+      {!resolved && (
+        <span
+          className={`text-xs whitespace-nowrap ${overdue ? "font-medium text-sev-critical" : "text-ink-faint"}`}
+        >
+          {dueText(due)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** "KEV" when CISA lists the CVE as exploited in the wild; EPSS as a percentage. */
+export function Exploitation({
+  kev,
+  epss,
+}: {
+  kev: boolean;
+  epss: number | null;
+}) {
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      {kev && (
+        <span
+          className="border border-sev-critical px-1 font-mono text-[10px] tracking-[0.08em] text-sev-critical"
+          title="In CISA's Known Exploited Vulnerabilities catalog"
+        >
+          KEV
+        </span>
+      )}
+      {epss !== null && (
+        <span
+          className="font-mono text-[10px] text-ink-faint"
+          title="FIRST EPSS: the probability of exploitation in the next 30 days"
+        >
+          EPSS {(epss * 100).toFixed(epss < 0.1 ? 1 : 0)}%
+        </span>
+      )}
+    </span>
+  );
+}

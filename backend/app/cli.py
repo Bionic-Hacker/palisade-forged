@@ -3,6 +3,7 @@
     python -m app.cli create-tenant --slug acme --name "Acme Corp"     (schema owner)
     python -m app.cli create-admin --email you@example.com [--name NAME] [--tenant lab]
     python -m app.cli verify-audit
+    python -m app.cli refresh-intel [--force]     (CISA KEV, Vulnrichment, FIRST EPSS; ADR-0013)
 
 create-admin and verify-audit run as the application database role, so row-level security applies
 to them exactly as it does to the API: each binds the tenant it works in. create-tenant is tenant
@@ -36,6 +37,7 @@ from app.security.passwords import PasswordHasher, generate_temporary_password
 from app.security.secrets import CredentialError, SecretBox
 from app.services import audit
 from app.services.audit import SYSTEM_CONTEXT, AuditAction, verify_chain
+from app.services.intel import IntelService
 
 CLI_ACTOR = "cli"
 _email = TypeAdapter(EmailStr)
@@ -272,7 +274,24 @@ def build_parser() -> argparse.ArgumentParser:
     rotate.add_argument(
         "--check", action="store_true", help="report what is still under the previous key"
     )
+    intel = commands.add_parser(
+        "refresh-intel",
+        help="read CISA KEV, CISA Vulnrichment and FIRST EPSS now, then every deadline",
+    )
+    intel.add_argument("--force", action="store_true", help="read every feed even if it is not due")
     return parser
+
+
+def refresh_intel(settings: Settings, out: TextIO, *, force: bool) -> int:
+    """Run one intelligence refresh (ADR-0013) and say what happened."""
+    engine = build_engine(settings, DbRole.APP)
+    try:
+        service = IntelService(build_session_factory(engine), settings)
+        run = service.refresh(force=force)
+    finally:
+        engine.dispose()
+    print(run.summary(), file=out)
+    return 1 if run.failed else 0
 
 
 def main(
@@ -280,6 +299,8 @@ def main(
 ) -> int:
     args = build_parser().parse_args(argv)
     settings = settings or get_settings()
+    if args.command == "refresh-intel":
+        return refresh_intel(settings, out, force=args.force)
     role = DbRole.MIGRATOR if args.command == "create-tenant" else DbRole.APP
     engine = build_engine(settings, role)
     try:

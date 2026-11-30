@@ -12,6 +12,7 @@ from app.models import (  # noqa: F401  (registers the tables)
     detection,
     finding,
     integration,
+    intel,
     rate_limit,
     session,
     tenant,
