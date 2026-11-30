@@ -215,14 +215,24 @@ import json, sys
 items = json.load(sys.stdin)["data"]["affected_items"]
 print(next(r["id"] for r in items if r["name"] == sys.argv[1]))' "$1"
 }
-# "id status config_status group,group" of the named agent, or nothing if it has not enrolled.
+# "id|status|config_status|group,group" of the named agent, or nothing if it has not enrolled.
+# (Fields are |-separated: Wazuh's config status can be "not synced".)
 agent_state() {
   python3 -c '
 import json, sys
 items = json.load(sys.stdin).get("data", {}).get("affected_items") or []
 a = next((i for i in items if i.get("name") == sys.argv[1]), None)
 if a:
-    print(a["id"], a.get("status", "-"), a.get("group_config_status", "-"), ",".join(a.get("group") or []) or "-")' "$1"
+    print("|".join([a["id"], a.get("status", "-"), a.get("group_config_status", "-"),
+                    ",".join(a.get("group") or []) or "-"]))' "$1"
+}
+# The rule id wazuh-logtest matched for an event (stdin: its answer), or the answer itself.
+logtest_rule() {
+  python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+rule = ((body.get("data") or {}).get("output") or {}).get("rule") or {}
+print(rule.get("id") or json.dumps(body)[:600])'
 }
 as_json() { python3 -c 'import json, sys; print(json.dumps(dict(zip(sys.argv[1::2], sys.argv[2::2]))))' "$@"; }
 as_json_list() { python3 -c 'import json, sys; print(json.dumps({sys.argv[1]: sys.argv[2:]}))' "$@"; }
@@ -312,7 +322,31 @@ install_palisade_rules() {
   api --fail-with-body -H "Authorization: Bearer $admin" -X PUT "$API/manager/restart" >/dev/null
   sleep 10 # the manager restarts: wait for its API again
   wait_for_api
+  test_palisade_rules
   echo "$want" >"$STATE/palisade-rules.sha256"
+}
+
+# Run sample audit events through Wazuh's own rule engine (wazuh-logtest, through the API), so a
+# rule that does not match fails make wazuh here instead of silently never alerting.
+test_palisade_rules() {
+  local admin event expected got failed=0
+  admin=$(token_for wazuh-wui "$WAZUH_API_PASSWORD")
+  while IFS='|' read -r expected event; do
+    got=$(as_json log_format json location /var/log/palisade/audit.jsonl event "$event" |
+      api -H "Authorization: Bearer $admin" -H "Content-Type: application/json" \
+        -X PUT "$API/logtest" --data-binary @- | logtest_rule)
+    if [[ "$got" == "$expected" ]]; then
+      say "  rule $expected matches its sample event"
+    else
+      say "  rule $expected did NOT match its sample event; Wazuh answered: $got"
+      failed=1
+    fi
+  done <<'SAMPLES'
+100201|{"palisade":{"event":"audit","tenant":"lab","seq":1,"action":"auth.login","result":"failure","actor":"ana@example.com","source_ip":"203.0.113.9","details":{"reason":"bad_password"}},"srcip":"203.0.113.9"}
+100220|{"palisade":{"event":"audit","tenant":"lab","seq":2,"action":"user.created","result":"success","actor":"admin@example.com","source_ip":"203.0.113.9","details":{}},"srcip":"203.0.113.9"}
+100290|{"palisade":{"event":"audit_chain_broken","tenant":"lab","seq":3,"reason":"record hash mismatch"}}
+SAMPLES
+  ((failed == 0)) || fail "Palisade's rules do not match their sample events (see above)"
 }
 
 # The audit agent must be in the palisade group (whose shared configuration names the export
@@ -327,7 +361,7 @@ ensure_audit_agent() {
       "$API/agents?name=palisade-forged&select=id,name,status,group,group_config_status" |
       agent_state palisade-forged || true)
     if [[ -n "$state" ]]; then
-      read -r id status synced groups <<<"$state"
+      IFS='|' read -r id status synced groups <<<"$state"
       if [[ ",$groups," != *",palisade,"* ]]; then
         say "  assigning agent $id to the palisade group (it enrolled into: $groups)"
         api --fail-with-body -H "Authorization: Bearer $admin" \

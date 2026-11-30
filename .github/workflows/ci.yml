@@ -259,7 +259,8 @@ jobs:
           docker compose -p palisade-wazuh logs --tail 150 || true
           echo "--- Palisade's audit trail in Wazuh ---"
           docker compose exec -T worker sh -c \
-            'ls -l /var/lib/palisade/audit-export; tail -n 2 /var/lib/palisade/audit-export/audit.jsonl' || true
+            'cd /var/lib/palisade/audit-export; ls -l; tail -n 2 audit.jsonl;
+             grep "\"auth.login\",\"result\":\"failure\"" audit.jsonl | tail -n 2' || true
           docker compose -p palisade-wazuh exec -T palisade-audit-agent sh -c \
             'ls -l /var/log/palisade; cat /var/ossec/etc/shared/agent.conf;
              grep -E "logcollector|agentd|ERROR|WARN" /var/ossec/logs/ossec.log | tail -40' || true
