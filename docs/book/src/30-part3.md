@@ -1,0 +1,183 @@
+<div class="part" markdown="1">
+<p class="part-num">Part III</p>
+# Phase 2 · Operations and the first real tool {#part-3}
+<p class="part-lede">Close the operational gaps first, then connect Wazuh: its agents become the asset inventory, its alerts become Detections, and Palisade's own audit trail becomes something Wazuh watches.</p>
+</div>
+
+# 11 · Slice 1: key rotation, backups and image scanning {#ch-11}
+
+<p class="lede">Three gaps that stood between the lab and a deployment anyone should trust with real data (PR #23, ADR-0008).</p>
+
+## Key rotation without downtime
+
+The integration-credential key is derived from the MFA encryption key, so in Phase 1 changing that key would have locked out every MFA secret and stored credential at once. Slice 1 introduces **two key slots**: `PALISADE_MFA_PREVIOUS_ENCRYPTION_KEY` is accepted for reading; `PALISADE_MFA_ENCRYPTION_KEY` is the only key that encrypts. MFA secrets use `MultiFernet`; a sealed credential is tried under the current then the previous key.
+
+`make rotate-keys` re-encrypts everything under the current key, tenant by tenant inside each tenant's row-level security scope, and audits a `security.keys_rotated` record per tenant. It is idempotent. `make rotate-keys CHECK=1` reports without changing anything and exits non-zero while anything still needs the previous key, so "it is safe to remove the old key" is proven by a command, not remembered by an operator. If any secret is readable under neither key, nothing changes and the command exits 2. The procedure is Runbook R7.
+
+## Encrypted, verified, restore-tested backups
+
+- **Encrypted before it touches disk**: `pg_dump` inside the database container streams into `gpg --symmetric` (AES-256 with an integrity check) on the host. The passphrase is generated on first use, stored in `.env`, and reaches gpg through a file descriptor, never the command line where `ps` would show it.
+- **Verified when taken**: each backup is decrypted in full and its table of contents listed; a backup that cannot be read is deleted, not kept.
+- **Restore is all or nothing**: one transaction drops the application schema and rebuilds it, so tables added by a later migration cannot linger, and any failure leaves the database untouched.
+- **A restore succeeds only if the evidence verifies**: after the API is back, `verify-audit` must pass for every tenant.
+- **Tested on every change**: CI backs up, restores, verifies and re-runs the smoke tests.
+
+## Image scanning and the SBOM
+
+Trivy scans every image Compose runs on every change and blocks on fixable HIGH and CRITICAL findings; accepted findings must be listed in `.trivyignore` with who accepted them, why and a review date. Each image gets a CycloneDX SBOM. Trivy is installed from its release and checked against a pinned SHA-256 rather than through a third-party Action. The first scan found real issues: the stable nginx image lagged four critical fixes (the base moved to nginx's mainline Alpine image), and the PostgreSQL image's bundled `gosu` carried a year-old Go runtime (it was deleted and replaced with a two-line script over Alpine's `su-exec`).
+
+## Found in CI and the owner's check
+
+Backup verification first failed with a broken pipe (gpg checks integrity only at the end, so the whole file must be decrypted), restore needed a seekable file inside the container, and nginx resolves the API's address only once (so a restore now restarts the web proxy too). Each was fixed before merge.
+
+# 12 · Slice 2: the Wazuh connector, pinning and assets {#ch-12}
+
+<p class="lede">The first connector that signs in, over a certificate the engineer has verified, with a read-only account on the tool's side (PR #26, ADR-0009).</p>
+
+## Trust a tool by pinning its certificate
+
+Self-hosted security tools usually present self-signed certificates. The common answer, turning off TLS verification, would send the login to anyone who can answer on that address. Palisade instead sends a credential only to a **trusted server**: its certificate chains to a public CA and names the host, or it is exactly the certificate an engineer pinned by SHA-256.
+
+<div class="callout" markdown="1">
+
+**How pinning works.** Palisade reads the certificate the server presents, without trusting it, and shows its fingerprint, subject, issuer and validity. The engineer compares the fingerprint with one obtained independently (`make wazuh` reads it from inside the Wazuh container, never over the network) and pins it. The server must present that certificate at the moment of pinning. The TLS layer compares the digest after the handshake and before any byte of the request; a changed certificate fails closed. Changing the address forgets the pin.
+
+</div>
+
+Outbound connections share one implementation with the probe's defences (`SafeSession`): one DNS resolution, every address vetted, the connection pinned to the vetted IP, no redirects, capped time and response size, and errors as short categories.
+
+## The Wazuh client and the asset inventory
+
+`make wazuh` creates a Wazuh API user, `palisade`, with Wazuh's built-in **read-only** role. The client reads the server's identity, the agent summary and the paged agent list, and nothing else. Everything Wazuh returns is treated as untrusted input: parsed defensively, type-checked and truncated to column sizes. A health check with a usable login now signs in: *"signed in as palisade: Wazuh 4.14.11 on wazuh.manager, 2 of 2 agents active"*.
+
+Assets are stored **one row per host per integration**, keyed by the Wazuh agent ID, labelled `LIVE` or `SIMULATED`. The label, owning integration and tool identifier are fixed at insert (the app role has column-level UPDATE on observed fields only) and hosts are never deleted: a host the tool stops reporting is marked removed and restored if it returns.
+
+## The lab
+
+`make wazuh` runs **Wazuh's own deployment at a pinned release** (v4.14.11), refusing it unless the tag points to the expected commit, with Palisade's changes in a separate override file: nothing listens beyond the machine except the agent ports, the API admin password is generated, and the manager joins an **internal** `palisade-tools` network that only Palisade shares. CI runs the whole deployment on every change. The procedure is Runbook R4.
+
+## Found in CI and the owner's check
+
+The owner's first health check timed out at the 5-second limit (Wazuh's first sign-in is slow); tool calls now allow 30 seconds. A Semgrep rule flagged the certificate-pinning code's `CERT_NONE` (verification is replaced by the pin comparison, not skipped); it carries a reviewed suppression.
+
+# 13 · Slice 3: alerts into Detections, and the worker {#ch-13}
+
+<p class="lede">Wazuh's alerts arrive without anyone pressing a button (PR #27, ADR-0010).</p>
+
+## The indexer is its own integration
+
+Wazuh's alerts live in its indexer (OpenSearch), in the `wazuh-alerts-*` indices, not in the server API. The indexer is therefore a **second connector**, `wazuh_indexer`, with its own address, login and pinned certificate: one integration is one endpoint, so the trust model applies unchanged. `make wazuh` creates an indexer user, also `palisade`, mapped to a role that can read `wazuh-alerts-*` and nothing else.
+
+## Reading alerts incrementally
+
+Alerts are read oldest first, sorted by (timestamp, alert id), with `search_after` from a cursor stored on the integration, so a sync resumes exactly where the last one stopped and alerts sharing a millisecond are neither lost nor read twice. The cursor advances past every hit, parsed or not, so one malformed alert cannot stall the integration. The first sync reaches back 24 hours; each run reads at most 5,000 alerts; levels below 3 are not stored.
+
+## Detections are evidence
+
+Detections are **append-only**: one row per alert per integration, keyed by Wazuh's alert id; the app role holds SELECT and INSERT only. Severity follows Wazuh's own bands so Palisade and the Wazuh dashboard agree:
+
+| Wazuh rule level | Severity |
+|---|---|
+| 15 and above | Critical |
+| 12 to 14 | High |
+| 7 to 11 | Medium |
+| 3 to 6 | Low |
+{: .caption="Table 13.1 · Severity bands"}
+
+A detection links to its asset through a tenant-composite foreign key when its agent is in the inventory. The raw log line is stored (up to 2,000 characters) and always shown as text, never markup.
+
+## The worker
+
+A separate `worker` container, built from the API's image with the same least-privilege role and outbound rules, holds the key that opens stored tool logins but **no JWT signing key and no published port**. Every `PALISADE_SYNC_INTERVAL_SECONDS` (default 300) it syncs every active integration, tenant by tenant, assets before alerts. A PostgreSQL advisory lock on a dedicated connection ensures one worker at a time; one failing integration does not stop the others. The audit log records events, not heartbeats: a scheduled run that changed nothing is not audited.
+
+## Found in the owner's check
+
+The owner's run surfaced five usability defects, each fixed before merge: an Administrator saw no way to register a tool (only engineers can; the page now says so), a wrongly stored password had no remedy in the interface (*Replace login*), `make wazuh-login` failed on an older lab state, the indexer's 400 answer carried no explanation (now OpenSearch's own reason is shown), and an indexer registered under the wrong connector now gets a message naming the right one.
+
+# 14 · Slice 4: Palisade's audit trail into Wazuh {#ch-14}
+
+<p class="lede">Palisade watches the tools; now a tool watches Palisade. Its hash-chained audit log flows to Wazuh, Wazuh's rules alert on it, and those alerts come back as Detections (PR #28, ADR-0011).</p>
+
+## Why
+
+The audit log is tamper-evident, but only someone who runs `verify-audit` finds out about tampering, and nobody was alerted when one address tried twenty passwords. A security team watches its own security tools with its SIEM; Palisade should be watched the same way. This also closes the Phase 1 gap of an audit log held in only one place.
+
+## The worker exports, an agent collects
+
+<figure>
+<div class="diagram" markdown="0">
+<svg viewBox="0 0 640 120" xmlns="http://www.w3.org/2000/svg" font-family="Inter" font-size="10.5">
+<defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3B5B80"/></marker></defs>
+<g>
+<rect x="4" y="34" width="92" height="48" rx="6" fill="#DCE8FF" stroke="#1E5FD9"/><text x="50" y="55" text-anchor="middle">audit_log</text><text x="50" y="70" text-anchor="middle" font-size="9" fill="#475569">hash chain</text>
+<rect x="120" y="34" width="100" height="48" rx="6" fill="#DCE8FF" stroke="#1E5FD9"/><text x="170" y="55" text-anchor="middle">worker</text><text x="170" y="70" text-anchor="middle" font-size="9" fill="#475569">checks each link</text>
+<rect x="244" y="34" width="100" height="48" rx="6" fill="#EEF2F7" stroke="#2A3550"/><text x="294" y="55" text-anchor="middle">audit.jsonl</text><text x="294" y="70" text-anchor="middle" font-size="9" fill="#475569">0640, own volume</text>
+<rect x="368" y="34" width="110" height="48" rx="6" fill="#FFF4E0" stroke="#B26B00"/><text x="423" y="55" text-anchor="middle">Wazuh agent</text><text x="423" y="70" text-anchor="middle" font-size="9" fill="#475569">read-only mount</text>
+<rect x="502" y="34" width="134" height="48" rx="6" fill="#FFF4E0" stroke="#B26B00"/><text x="569" y="55" text-anchor="middle">manager + rules</text><text x="569" y="70" text-anchor="middle" font-size="9" fill="#475569">100195–100299</text>
+<line x1="96" y1="58" x2="118" y2="58" stroke="#3B5B80" marker-end="url(#b)"/>
+<line x1="220" y1="58" x2="242" y2="58" stroke="#3B5B80" marker-end="url(#b)"/>
+<line x1="344" y1="58" x2="366" y2="58" stroke="#3B5B80" marker-end="url(#b)"/>
+<line x1="478" y1="58" x2="500" y2="58" stroke="#3B5B80" marker-end="url(#b)"/>
+<path d="M569 82 C569 112, 50 112, 50 84" fill="none" stroke="#B26B00" stroke-dasharray="4 3" marker-end="url(#b)"/>
+<text x="310" y="114" text-anchor="middle" font-size="9" fill="#B26B00">alerts return through the indexer integration as LIVE detections</text>
+</g>
+</svg>
+</div>
+<figcaption>Figure 14.1 · The audit trail's path</figcaption>
+</figure>
+
+- **The worker appends each tenant's new records** to a JSON-lines file in a volume of its own: tenant, sequence number, action, result, actor, source address, resource, the already-redacted details, and the record's hash and its predecessor's. A top-level `srcip` fills Wazuh's own address field.
+- **A file, not a network push**: any SIEM's collector reads a file; the worker needs no SIEM credentials and no new outbound route; and the file survives the SIEM being down. It is written 0640 in a 0750 directory the worker alone owns; the API does not mount it.
+- **A second Wazuh agent, `palisade-forged`**, mounts the volume read-only and ships the file. It belongs to a `palisade` agent group whose shared configuration names the file, so nothing on the manager is edited by hand.
+- **At least once, in chain order**: a per-tenant cursor (`audit_exports`) moves only after lines are written and synced to disk. A crash re-sends a few lines; it never skips one. The app role can move the cursor's columns forward and has no DELETE, so the export cannot be rewound.
+
+## The export checks the chain as it goes
+
+Before a record is written, the worker checks that it links to the last one exported and that its hash is right. A record that fails is **not exported**: one `audit_chain_broken` event is written for that tenant, its export stops there, and the worker logs an error. Exporting stops rather than skips, because a gap in the SIEM's copy would itself hide something. Hourly, the whole chain is re-verified, so an edit to a record exported long ago is caught too. Resuming after a break is an operator's decision (Runbook R5).
+
+## Palisade's rules, mapped to ATT&CK
+
+`make wazuh` installs `palisade_rules.xml` through Wazuh's API, validates the manager's configuration, restarts the manager only when the rules changed, and then runs sample events through Wazuh's own rule engine (`wazuh-logtest`), failing if any rule does not match. The full rule list is Appendix D; the headline rules:
+
+| Rule | Level | Fires on | ATT&CK |
+|---|---|---|---|
+| 100201 | 5 | A failed sign-in | T1110 |
+| 100202 | 10 | 8 failed sign-ins from one address within 2 minutes | T1110 |
+| 100204 | 12 | A refresh token reused (a stolen session) | T1550.001 |
+| 100210 | 10 | A probe at a blocked address (SSRF attempt) | T1552.005 |
+| 100211 | 10 | A monitoring tool paused or disconnected | T1562.001 |
+| 100290 | 13 | The audit chain no longer verifies | T1565.001, T1070 |
+{: .caption="Table 14.1 · Headline Palisade rules"}
+
+## A tenant sees only its own trail
+
+One Wazuh can collect every tenant's export, and its alerts would otherwise reach every tenant that connects that Wazuh. Each alert raised from a Palisade event names its tenant (`data.palisade.tenant`); the indexer integration leaves out alerts naming another tenant **in the OpenSearch query itself**, so they are never fetched. Alerts naming no tenant (agents, the manager) are unaffected.
+
+## Smoke tests in throwaway tenants
+
+Every smoke run now creates its own tenants with the schema owner's CLI and works only there, so repeated runs no longer add test accounts and integrations to the real `lab` tenant. `make smoke-wazuh` ends by sending twelve wrong passwords spread over three accounts (none reaches its lockout of five) and waiting for rule 100201 and then 100202 to come back as `LIVE` detections in its own tenant.
+
+## What CI found: the real Wazuh is not the stand-in
+
+Locally, the end-to-end test ran against a stand-in Wazuh that read the export the way the agent does. It passed. The CI job against the real Wazuh 4.14.11 failed three times before it passed, and each failure taught something a stand-in could not.
+
+1. **No Palisade alerts at all.** The agent could enrol outside its group (the manager logged *"Unable to set agent centralized group"*), and an agent outside the `palisade` group never receives the configuration naming the export. `make wazuh` now waits until the agent is active with the group's configuration synced, and assigns the group through the API if enrolment did not.
+2. **`<same_field>` failed validation.** Grouping the brute-force rule by the decoded `palisade.source_ip` made Wazuh's configuration check answer 500. The rule returned to `<same_srcip />`, which works because Wazuh's JSON decoder fills its static `srcip` from the export's top-level field. The validation's answer is now printed when it fails.
+3. **Failed sign-ins never reached Palisade's rules.** With the `wazuh-logtest` check added, Wazuh answered that the failed sign-in sample matched rule **1002**, *"Unknown problem somewhere in the system"*. Wazuh tries its built-in root rules first, and 1002 claims any line containing words such as *failure*, *denied* or *refused*; rule 1003 likewise claims any line over 1,025 bytes. Palisade's events are now picked up in three places (as a root rule, and as children of 1002 and 1003: rules 100195 to 100197), and every Palisade rule hangs off them. The logtest samples cover a clean line, each bad-word path and a long line.
+
+With those changes the CI run passed end to end: all six logtest samples matched, and twelve failed sign-ins came back as rule 100202 (medium, T1110) on the `palisade-forged` agent, in the run's own tenant.
+
+## What the owner's check found: certificates regenerated
+
+On the owner's machine, `make wazuh` stalled at *"still waiting for the Wazuh indexer to accept changes"* and failed with `curl: (60) ... unable to get local issuer certificate`. The cause dated from Slice 2. Wazuh's certificate generator leaves its output in a directory only root can open (`dr-x------ root`, confirmed with `ls -ld` on the owner's machine). The script's test for `root-ca.pem` therefore failed on every run although the file existed, and each run generated new certificates (two consecutive runs both printed *"Generating Wazuh's internal certificates"*). That went unnoticed until the first `make wazuh` with Wazuh already running: the containers kept serving the old certificates, and nothing could verify the indexer against the new CA. CI never runs `make wazuh` twice, so it could not see this.
+
+The fixes, on the Slice 4 branch:
+
+- generation is recorded in the lab state (`lab/wazuh/state/certificates-generated`), and a certificate directory the user cannot read counts as generated;
+- if certificates are ever generated while Wazuh is running, the containers are recreated (their data volumes kept) so they load the new ones;
+- the waiting message now shows the indexer's last error instead of only "still waiting";
+- `make wazuh-destroy` removes the root-owned certificates from inside a container, where a plain `rm -rf` would stop at them.
+
+The recovery (recreate the Wazuh containers, then `make wazuh`) exposed one more problem. Recreated agent containers lose their enrollment keys, and Wazuh refuses to enroll a new agent under a name whose old registration disconnected less than an hour ago: the old `palisade-forged` registration sat *disconnected* and `make wazuh` timed out waiting for it. `make wazuh` now waits for both lab agents, and an agent still disconnected after 45 seconds has its stale registration removed through Wazuh's API and its container restarted, once. CI now runs the owner's path on every change: after the end-to-end test it recreates the Wazuh containers and runs `make wazuh` again, which must neither regenerate certificates nor leave an agent disconnected.
+
+The recovery for a lab already in this state is in Runbook R9, and both findings are recorded in the repository's Wazuh runbook and in ADR-0011.
