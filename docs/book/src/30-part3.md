@@ -181,3 +181,40 @@ The fixes, on the Slice 4 branch:
 The recovery (recreate the Wazuh containers, then `make wazuh`) exposed one more problem. Recreated agent containers lose their enrollment keys, and Wazuh refuses to enroll a new agent under a name whose old registration disconnected less than an hour ago: the old `palisade-forged` registration sat *disconnected* and `make wazuh` timed out waiting for it. `make wazuh` now waits for both lab agents, and an agent still disconnected after 45 seconds has its stale registration removed through Wazuh's API and its container restarted, once. CI now runs the owner's path on every change: after the end-to-end test it recreates the Wazuh containers and runs `make wazuh` again, which must neither regenerate certificates nor leave an agent disconnected.
 
 The recovery for a lab already in this state is in Runbook R9, and both findings are recorded in the repository's Wazuh runbook and in ADR-0011.
+
+# 15 · Slice 5: findings, and vulnerabilities from Wazuh {#ch-15}
+
+<p class="lede">The second half of the platform: what could be exploited, as owned findings with a history, grouped into the upgrades that fix them (PR #31, ADR-0012).</p>
+
+## Where the data comes from
+
+Wazuh's agents report every installed package. Since Wazuh 4.8 the manager matches them against Wazuh's vulnerability feed and keeps the result in the indexer, in `wazuh-states-vulnerabilities-*`, not in the server API. The existing **Wazuh indexer** integration therefore reads vulnerabilities with each alerts sync. Field names and document identifiers were taken from Wazuh 4.14.11's own source (its index template, and the scanner code that builds each document's ID). A CI probe of a brand-new lab found the index created at once but empty for over twenty minutes while Wazuh downloaded its feed, so CI writes 1,500 synthetic documents of that shape into a separate index matching the pattern and reads them through the real indexer, as the read-only user, across several scroll pages.
+
+That index holds **current state**, not events: one document per CVE per package per agent, rewritten on each scan and removed when the package is fixed. Palisade turns that state into findings with a lifecycle.
+
+## One findings table, as Phase 0 designed
+
+| Table | Holds | The app role may |
+|---|---|---|
+| `findings` | Every kind of finding: tenant, integration, kind, title, severity, score, host and asset, status, first-seen, opened, last-seen and resolved times, last sync run, provenance | Insert; update observed fields and status only |
+| `finding_vulnerability` | A package vulnerability's CVE, package name, version, architecture and path, the tool's remediation statement, the fixed version when named, CVSS version, reference | Insert; update observed fields only (never the CVE or package) |
+| `finding_events` | Every `opened`, `resolved` and `reopened` | Insert only |
+{: .caption="Table 15.1 · The findings model (no DELETE on any of the three; row-level security on all)"}
+
+A finding is keyed by the tool's own identifier. Wazuh builds a document's ID from the agent, the package's inventory item and the CVE, so the same CVE in an `x86_64` and an `i686` build of a library is two findings, never a duplicate that flaps between open and resolved. "Fixed version" is recorded only when the tool names one: *Package less than 3.0.13* means 3.0.13 fixes it; *less than or equal to 3.0.12* names the last vulnerable version, so no fix is claimed.
+
+## An incomplete read resolves nothing
+
+A finding **opens** when first read, **resolves** when a *complete* read no longer contains it, and **opens again** (with a `reopened` event) if it returns. The read is one consistent snapshot: a scroll sorted by `_doc` fixes the view at the first request and has no 10,000-document window (OpenSearch lacks the `_shard_doc` tiebreaker that point-in-time paging would need). Every sync has a run ID, and only a complete snapshot resolves the open findings the run did not see. The snapshot is incomplete, and nothing resolves, when the index is missing, a shard or page fails, the indexer times out, fewer documents arrive than it said exist, or the cap is exceeded. A document that cannot be parsed still counts as seen, so a finding never resolves because its data changed shape. Mutation testing confirmed it: allowing an incomplete read to resolve, or not counting unparsed documents as seen, each failed the suite.
+
+## Decisions kept apart from status
+
+Accepting a risk or marking a false positive is a person's decision, approved under four eyes with an expiry, and will be its own record beside the finding. It is never a status value, so a sync cannot overwrite a decision and a decision cannot hide a finding. CISA KEV and EPSS describe a CVE rather than a host's finding, so they arrive in Slice 6 in a per-CVE table joined to every finding.
+
+## Least privilege, proven by `make wazuh`
+
+The `palisade` indexer user may read the alerts, search the vulnerability index and scroll through it, and nothing more. `make wazuh` re-applies the role on every run and then proves it: the user can read both, and is refused a write, a delete, and an index it was not given.
+
+## The interface
+
+The **Vulnerabilities** page opens grouped by remediation (*Upgrade to 3.0.13 · 3 findings · 2 CVEs · 2 hosts*), the unit of work for whoever patches; a click shows each finding, which opens to its description (as text, never markup), remediation, score and history. Filters cover severity, status (open, reopened, resolved), newly opened in the last 24 hours or 7 days, CVE, package and host. Each host on **Assets** shows its open findings by severity, linked to them.

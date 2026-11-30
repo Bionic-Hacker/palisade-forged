@@ -62,14 +62,41 @@ Then the alerts, the same way with the second block `make wazuh` printed:
    `palisade`, and the indexer password.
 7. **Certificate**, compare with the indexer fingerprint, **Trust this certificate**.
 8. **Check health:** "signed in as palisade: N alerts of level 3+ in the last 24 hours".
-9. **Sync alerts.** The **Detections** page fills with Wazuh's alerts from the last 24 hours, each
-   with its severity, MITRE ATT&CK technique and host, linked to the host in Assets.
+9. **Sync alerts and vulnerabilities.** The **Detections** page fills with Wazuh's alerts from the
+   last 24 hours, each with its severity, MITRE ATT&CK technique and host, linked to the host in
+   Assets. The **Vulnerabilities** page fills with the CVEs Wazuh found in the agents' installed
+   packages, grouped into the upgrades that fix them (see "Vulnerabilities" below).
 
 From then on you do not need the buttons: the **worker** syncs both every five minutes
 (`PALISADE_SYNC_INTERVAL_SECONDS` in `.env` changes that).
 
 `make smoke-wazuh` does all of this end to end and checks every step, in a throwaway tenant of
 its own: your `lab` tenant gets no test accounts or integrations.
+
+## Vulnerabilities
+
+Wazuh's agents report every installed package; the manager matches them against Wazuh's
+vulnerability feed and keeps the result in the indexer (`wazuh-states-vulnerabilities-*`). Each
+alerts sync also reads that index, as one consistent snapshot, into **Vulnerabilities**
+(ADR-0012):
+
+- a finding **opens** the first time it is read, **resolves** when a *complete* read no longer
+  contains it (the package was upgraded or removed), and **reopens** if it comes back. Every change
+  is kept in its history;
+- a read that is not complete (a failed page or shard, a timeout, a missing index) resolves
+  nothing, and the integration's last sync says so: "incomplete read, nothing resolved: ...";
+- **By package** shows each upgrade that fixes something, across hosts; **By host** shows every
+  finding, and a finding opens to its description, remediation and history;
+- each host on **Assets** shows its open findings by severity.
+
+**A new lab has no vulnerability data at first.** The manager downloads its vulnerability feed
+after it starts, then scans each agent's packages. Until then the sync reads "Wazuh has not
+written vulnerability data yet", which is expected; findings appear on their own once Wazuh writes
+them.
+
+The `palisade` indexer user can search the vulnerability index and scroll through it, and nothing
+more; `make wazuh` re-applies its role on every run and checks it is refused a write, a delete
+and any index it was not given.
 
 ## Palisade's own audit trail
 
@@ -162,6 +189,16 @@ new ones (or set the new passwords and trust the new certificates).
   new agent under the same name for an hour after the old one disconnected. Current versions of
   `make wazuh` remove the stale registration and restart the container themselves; run
   `make wazuh` again.
+- **Vulnerabilities stays empty; the last sync says "Wazuh has not written vulnerability data
+  yet":** the manager is still downloading or applying its vulnerability feed (a new lab), or the
+  agents have not been scanned yet. `docker compose -p palisade-wazuh logs wazuh.manager | grep -i
+  vulnerab` shows its progress.
+- **"incomplete read, nothing resolved":** part of the read failed; nothing was marked fixed. The
+  next sync tries again. If it persists, the reason after the colon says why.
+- **`make wazuh`: "the palisade indexer user was not refused ..." or "cannot search the
+  vulnerability index":** the indexer role is not what Palisade expects. Run `make wazuh` again
+  (it re-applies the role); if it persists, the indexer's security configuration was changed by
+  hand.
 - **Nothing new on Detections:** `docker compose logs worker` shows each run and why a sync failed.
 - **No Palisade alerts (rules 100195 to 100299):** `docker compose -p palisade-wazuh logs palisade-audit-agent`
   should show the agent enrolled in group `palisade` and reading `/var/log/palisade/audit.jsonl`;

@@ -419,7 +419,11 @@ function Actions({
                 })
               }
             >
-              {connector?.syncs_alerts ? "Sync alerts" : "Sync assets"}
+              {connector?.syncs_vulnerabilities
+                ? "Sync alerts and vulnerabilities"
+                : connector?.syncs_alerts
+                  ? "Sync alerts"
+                  : "Sync assets"}
             </Button>
           )}
         {integration.mode === "LIVE" &&

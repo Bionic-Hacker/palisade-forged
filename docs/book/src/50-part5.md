@@ -4,11 +4,11 @@
 <p class="part-lede">What comes next, and the limits this volume leaves open.</p>
 </div>
 
-# 15 · Next slices and open gaps {#ch-15}
+# 16 · Next slices and open gaps {#ch-16}
 
-## Phase 2, Slice 5: vulnerabilities
+## Phase 2, Slice 6: prioritisation
 
-Detections tell a team what is happening; vulnerabilities tell it what could. Slice 5 brings vulnerabilities into Palisade, first from Wazuh's own vulnerability detection (its agents already report installed packages), then from OpenVAS scans of the lab hosts. It is the first step towards the Phase 3 lifecycle in which a finding is owned, prioritised by CISA KEV, EPSS and asset criticality, held to an SLA, and closed only when a rescan proves the fix.
+Findings now arrive with a lifecycle; the next slice decides which come first. A per-CVE table filled from CISA's Known Exploited Vulnerabilities catalogue and FIRST's EPSS scores is joined to every finding, and with asset criticality sets a priority and starts an SLA clock, following the model Phase 0 set out. OpenVAS scanning of the lab hosts follows.
 
 | Priority | Starting rule (configurable per tenant) | Remediation SLA |
 |---|---|---|
@@ -17,7 +17,7 @@ Detections tell a team what is happening; vulnerabilities tell it what could. Sl
 | P3 | High | 30 days |
 | P4 | Medium | 90 days |
 | P5 | Low | 180 days |
-{: .caption="Table 15.1 · Phase 0's priority and SLA model, which Phase 3 builds"}
+{: .caption="Table 16.1 · Phase 0's priority and SLA model, which Phase 3 builds"}
 
 ## Open gaps
 
@@ -31,7 +31,7 @@ Detections tell a team what is happening; vulnerabilities tell it what could. Sl
 | Wazuh's indexer admin password is the published lab default | Usable by anything on the machine that reaches the dashboard | The dashboard listens only on this machine and the indexer is unpublished; changing it is part of the cloud deployment |
 | Detections are read-only | Triage needs acknowledge, assign and close | Recorded beside a detection with Incidents (Phase 3), never by editing it |
 | Restore re-sends exported audit records | Wazuh may see records twice after a restore | Accepted: the chain check is unaffected and nothing is lost |
-{: .caption="Table 15.2 · Gaps carried into the next volume"}
+{: .caption="Table 16.2 · Gaps carried into the next volume"}
 
 ## How this book grows
 

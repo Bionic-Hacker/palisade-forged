@@ -1,0 +1,176 @@
+"""Findings: what a tenant's tools say is wrong on its assets (ADR-0012).
+
+Phase 0's data model has one ``findings`` table for every kind of finding (package
+vulnerabilities now; cloud posture, code, container and IaC findings later), so one SLA, risk
+and reporting engine serves them all. Each kind keeps its own details in a 1:1 table beside it:
+``finding_vulnerability`` for a CVE in an installed package.
+
+A finding is one problem as one tool reports it on one asset, keyed by the tool's own identifier
+(for Wazuh, the indexer document ID, which combines the agent, the package and the CVE), so a
+dual-architecture library or a second installed version is a separate finding, not a duplicate.
+
+Tools report current state, not events, so a finding's status follows what the tool reports:
+OPEN while it is reported, RESOLVED once a complete read no longer contains it, OPEN again if it
+returns. Every change is written to ``finding_events``, append-only, so how long each finding was
+open is evidence (time to remediate, SLAs). A person's decision about a finding, such as
+accepting the risk, is a separate approved record, never this status.
+
+The app role inserts findings and updates only what the tool observes and the status; the kind,
+the integration, the tool's identifier, the provenance label, and the CVE and package of a
+vulnerability are fixed at insert (migration 0008).
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from enum import StrEnum
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Float,
+    ForeignKeyConstraint,
+    Index,
+    String,
+    UniqueConstraint,
+    Uuid,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core.provenance import ProvenanceMixin, provenance_constraints
+from app.db.base import SCHEMA, Base
+from app.models._types import StrEnumType, uuid_pk
+from app.models.detection import Severity
+from app.models.tenant import tenant_fk
+
+
+class FindingKind(StrEnum):
+    PACKAGE_VULNERABILITY = "package_vulnerability"
+
+
+class FindingStatus(StrEnum):
+    OPEN = "open"
+    RESOLVED = "resolved"
+
+
+class FindingEventKind(StrEnum):
+    OPENED = "opened"
+    RESOLVED = "resolved"
+    REOPENED = "reopened"
+
+
+class Finding(ProvenanceMixin, Base):
+    __tablename__ = "findings"
+    __table_args__ = (
+        *provenance_constraints("findings"),
+        ForeignKeyConstraint(
+            ["tenant_id", "integration_id"],
+            [f"{SCHEMA}.integrations.tenant_id", f"{SCHEMA}.integrations.id"],
+            name="fk_findings_integration",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "asset_id"],
+            [f"{SCHEMA}.assets.tenant_id", f"{SCHEMA}.assets.id"],
+            name="fk_findings_asset",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("tenant_id", "integration_id", "source_ref", name="uq_findings_source"),
+        # The target of the details' and the history's tenant-composite foreign keys.
+        UniqueConstraint("tenant_id", "id", name="uq_findings_tenant_id"),
+        CheckConstraint("source_ref IS NOT NULL", name="source_ref_required"),
+        CheckConstraint("kind IN ('package_vulnerability')", name="kind_known"),
+        CheckConstraint(
+            "severity IS NULL OR severity IN ('critical', 'high', 'medium', 'low')",
+            name="severity_known",
+        ),
+        CheckConstraint("status IN ('open', 'resolved')", name="status_known"),
+        CheckConstraint(
+            "(status = 'resolved') = (resolved_at IS NOT NULL)", name="resolved_when_resolved"
+        ),
+        CheckConstraint("score IS NULL OR (score >= 0 AND score <= 10)", name="score_range"),
+        Index("ix_findings_tenant_status_severity", "tenant_id", "kind", "status", "severity"),
+        Index("ix_findings_asset", "tenant_id", "asset_id", "status"),
+        Index("ix_findings_tenant_opened", "tenant_id", "opened_at"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = tenant_fk()
+    integration_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    kind: Mapped[FindingKind] = mapped_column(StrEnumType(FindingKind, 32), nullable=False)
+    title: Mapped[str] = mapped_column(String(2000), nullable=False)
+    # None while the tool has not scored it yet ("under evaluation").
+    severity: Mapped[Severity | None] = mapped_column(StrEnumType(Severity, 16))
+    score: Mapped[float | None] = mapped_column(Float)
+    agent_id: Mapped[str | None] = mapped_column(String(16))
+    host_name: Mapped[str | None] = mapped_column(String(255))
+    asset_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    status: Mapped[FindingStatus] = mapped_column(StrEnumType(FindingStatus, 16), nullable=False)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # When it last became open: first seen, or reopened.
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When the tool last (re)detected it; tools rewrite this on each scan.
+    tool_detected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The sync run that last saw it: a complete run resolves what it did not see.
+    last_sync_run: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
+class FindingVulnerability(Base):
+    """The details of a package vulnerability finding (1:1 with its finding)."""
+
+    __tablename__ = "finding_vulnerability"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "finding_id"],
+            [f"{SCHEMA}.findings.tenant_id", f"{SCHEMA}.findings.id"],
+            name="fk_finding_vulnerability_finding",
+            ondelete="RESTRICT",
+        ),
+        Index("ix_finding_vulnerability_cve", "tenant_id", "cve"),
+        Index("ix_finding_vulnerability_package", "tenant_id", "package_name"),
+    )
+
+    finding_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    tenant_id: Mapped[uuid.UUID] = tenant_fk()
+    cve: Mapped[str] = mapped_column(String(32), nullable=False)
+    package_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    package_version: Mapped[str | None] = mapped_column(String(128))
+    package_arch: Mapped[str | None] = mapped_column(String(32))
+    package_path: Mapped[str | None] = mapped_column(String(500))
+    score_version: Mapped[str | None] = mapped_column(String(16))
+    under_evaluation: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    category: Mapped[str | None] = mapped_column(String(32))  # Packages, OS
+    # The tool's remediation statement, e.g. "Package less than 3.0.13".
+    condition: Mapped[str | None] = mapped_column(String(200))
+    # The version the condition names as fixed, when it names one: the upgrade target.
+    fixed_version: Mapped[str | None] = mapped_column(String(128))
+    reference: Mapped[str | None] = mapped_column(String(1000))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FindingEvent(Base):
+    __tablename__ = "finding_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "finding_id"],
+            [f"{SCHEMA}.findings.tenant_id", f"{SCHEMA}.findings.id"],
+            name="fk_finding_events_finding",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("kind IN ('opened', 'resolved', 'reopened')", name="kind_known"),
+        Index("ix_finding_events_finding", "tenant_id", "finding_id", "at"),
+        Index("ix_finding_events_tenant_at", "tenant_id", "at"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = tenant_fk()
+    finding_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    kind: Mapped[FindingEventKind] = mapped_column(
+        StrEnumType(FindingEventKind, 16), nullable=False
+    )
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    sync_run: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)

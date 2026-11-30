@@ -136,6 +136,8 @@ class Settings(BaseSettings):
     alert_min_level: int = Field(default=3, ge=0, le=15)
     alert_first_sync_hours: int = Field(default=24, ge=1, le=720)
     alert_sync_max_per_run: int = Field(default=5000, ge=100, le=50_000)
+    # Vulnerabilities (ADR-0012): a read larger than this is incomplete and resolves nothing.
+    vulnerability_sync_max: int = Field(default=200_000, ge=100, le=5_000_000)
     # The worker (app/worker.py) syncs every active integration this often.
     sync_interval_seconds: int = Field(default=300, ge=30, le=86_400)
     # Where the worker appends the audit log for a SIEM to collect (ADR-0011); unset, no export.

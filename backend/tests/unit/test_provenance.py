@@ -27,6 +27,7 @@ def test_there_is_at_least_one_labelled_table() -> None:
     assert sorted(t.name for t in _labelled_tables()) == [
         "assets",
         "detections",
+        "findings",
         "integration_health_checks",
     ]
 

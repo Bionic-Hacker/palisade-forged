@@ -58,9 +58,18 @@ from app.integrations.safe_http import (
     fetch_certificate,
     normalise_pin,
 )
-from app.integrations.simulated import simulated_wazuh_agents, simulated_wazuh_alerts
+from app.integrations.simulated import (
+    simulated_wazuh_agents,
+    simulated_wazuh_alerts,
+    simulated_wazuh_vulnerabilities,
+)
 from app.integrations.wazuh import WazuhAgent, WazuhClient, WazuhError, split_login
-from app.integrations.wazuh_indexer import Cursor, IndexerClient, WazuhAlert
+from app.integrations.wazuh_indexer import (
+    Cursor,
+    IndexerClient,
+    VulnerabilitySnapshot,
+    WazuhAlert,
+)
 from app.models.approval import ApprovalRequest
 from app.models.asset import Asset
 from app.models.audit import AuditResult
@@ -83,11 +92,13 @@ from app.schemas.integrations import (
     IntegrationOut,
     IntegrationUpdate,
     SyncOut,
+    VulnerabilitySyncOut,
 )
 from app.security.secrets import SecretBox
 from app.services import audit
 from app.services.approvals import ApprovalAction, ApprovalService, Executor
 from app.services.audit import AuditAction, RequestContext
+from app.services.findings import apply_snapshot
 
 Prober = Callable[..., ProbeResult]
 # Who did it: a signed-in user, or the scheduler (app/worker.py) by name.
@@ -115,6 +126,7 @@ def connector_out(c: Connector) -> ConnectorOut:
         authenticated_health=c.authenticated_health,
         syncs_assets=c.syncs_assets,
         syncs_alerts=c.syncs_alerts,
+        syncs_vulnerabilities=c.syncs_vulnerabilities,
     )
 
 
@@ -803,9 +815,20 @@ class IntegrationService:
                 alerts, cursor = simulated_wazuh_alerts(
                     utcnow(), Cursor.decode(integration.alert_cursor)
                 )
-                return self._apply_alerts(
+                out = self._apply_alerts(
                     actor, integration_id, alerts, cursor, provenance, source, scheduled
                 )
+                if connector.syncs_vulnerabilities:
+                    return self._apply_vulnerabilities(
+                        actor,
+                        integration_id,
+                        out,
+                        simulated_wazuh_vulnerabilities(utcnow()),
+                        provenance,
+                        source,
+                        scheduled,
+                    )
+                return out
             return self._apply_sync(
                 actor,
                 integration_id,
@@ -825,18 +848,25 @@ class IntegrationService:
                 f"Cannot sign in to {integration.name}: {self._why_unsigned(integration)}.",
             )
         target = self._target(integration.base_url or "", connector)
+        snapshot: VulnerabilitySnapshot | None = None
         cursor = Cursor.decode(integration.alert_cursor)
         tenant = self._tenant_slug(integration)
         self.db.commit()  # no lock held while the tool answers
         try:
             with SafeSession(target, tls=tls, **self._net(signed_in=True)) as session:  # type: ignore[arg-type]
                 if connector.syncs_alerts:
-                    alerts, cursor = IndexerClient(session, login).alerts_after(
+                    indexer = IndexerClient(session, login)
+                    alerts, cursor = indexer.alerts_after(
                         since=utcnow() - timedelta(hours=self.settings.alert_first_sync_hours),
                         cursor=cursor,
                         min_level=self.settings.alert_min_level,
                         limit=self.settings.alert_sync_max_per_run,
                         tenant=tenant,
+                    )
+                    snapshot = (
+                        self._read_vulnerabilities(indexer)
+                        if connector.syncs_vulnerabilities
+                        else None
                     )
                 else:
                     agents = WazuhClient(session, login).agents()
@@ -848,9 +878,14 @@ class IntegrationService:
             raise ApiError(502, "sync_failed", f"The sync failed: {exc}.") from None
         check_label(provenance, source)
         if connector.syncs_alerts:
-            return self._apply_alerts(
+            out = self._apply_alerts(
                 actor, integration_id, alerts, cursor, provenance, source, scheduled
             )
+            if snapshot is not None:
+                return self._apply_vulnerabilities(
+                    actor, integration_id, out, snapshot, provenance, source, scheduled
+                )
+            return out
         return self._apply_sync(actor, integration_id, agents, provenance, source, scheduled)
 
     def _sync_failed(
@@ -1060,6 +1095,63 @@ class IntegrationService:
             restored=0,
             synced_at=now,
             detail=detail,
+        )
+
+    def _read_vulnerabilities(self, indexer: IndexerClient) -> VulnerabilitySnapshot:
+        """The vulnerability snapshot, or an incomplete one saying why it could not be read:
+        a failed read must not fail the alerts already read with it, and resolves nothing."""
+        try:
+            return indexer.vulnerability_snapshot(limit=self.settings.vulnerability_sync_max)
+        except (WazuhError, TransportError) as exc:
+            return VulnerabilitySnapshot([], frozenset(), complete=False, reason=str(exc)[:150])
+
+    def _apply_vulnerabilities(
+        self,
+        actor: Actor,
+        integration_id: uuid.UUID,
+        out: SyncOut,
+        snapshot: VulnerabilitySnapshot,
+        provenance: Provenance,
+        source: uuid.UUID | None,
+        scheduled: bool = False,
+    ) -> SyncOut:
+        integration = self._get(integration_id, lock=True)
+        tally = apply_snapshot(
+            self.db, integration, snapshot, provenance, source, self._wazuh_assets_by_agent()
+        )
+        detail = tally.detail()
+        integration.sync_detail = f"{out.detail}; {detail}"[:500]
+        # A scheduled run is audited when it changed something; an incomplete read is recorded
+        # when it starts (the sync detail shows it every run), not again every few minutes.
+        if not scheduled or tally.changed:
+            self._audit(
+                AuditAction.INTEGRATION_SYNCED,
+                actor,
+                integration,
+                kind="vulnerabilities",
+                provenance=provenance.value,
+                total=tally.total,
+                opened=tally.opened,
+                reopened=tally.reopened,
+                resolved=tally.resolved,
+                open_now=tally.open_now,
+                complete=tally.complete,
+                opened_by_severity=dict(sorted(tally.opened_by_severity.items())),
+            )
+        self.db.commit()
+        return out.model_copy(
+            update={
+                "detail": f"{out.detail}; {detail}",
+                "vulnerabilities": VulnerabilitySyncOut(
+                    total=tally.total,
+                    opened=tally.opened,
+                    reopened=tally.reopened,
+                    resolved=tally.resolved,
+                    open_now=tally.open_now,
+                    complete=tally.complete,
+                    detail=detail,
+                ),
+            }
         )
 
     # --- approved actions -----------------------------------------------------------------

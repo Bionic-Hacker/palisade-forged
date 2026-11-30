@@ -306,6 +306,25 @@ describe("Assets", () => {
     expect(screen.getAllByText("default, domain-controllers")).toHaveLength(2);
   });
 
+  it("shows each host's open vulnerabilities, linked to them", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
+      ...SHELL,
+      "GET /api/v1/assets": {
+        status: 200,
+        body: {
+          items: [asset({ open_vulnerabilities: { critical: 1, high: 2, medium: 0, low: 0, unscored: 0, total: 3 } })],
+          total: 1,
+          counts,
+        },
+      },
+    });
+    at("/assets");
+    const link = await screen.findByRole("link", { name: "3 open vulnerabilities on dc01.corp.example" });
+    expect(link).toHaveAttribute("href", "/vulnerabilities?asset=as-1");
+    expect(within(link).getByText("1 critical")).toBeInTheDocument();
+  });
+
   it("filters by status and shows removed hosts on request", async () => {
     const sent = fakeApi({
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
@@ -494,5 +513,131 @@ describe("Administration", () => {
     expect(roles).not.toContain("Administrator"); // granted only with a second approver
     await user.click(screen.getByRole("button", { name: "Create account" }));
     expect(await screen.findByText("abcd-efgh-jkmn-pqrs")).toBeInTheDocument();
+  });
+});
+
+describe("Vulnerabilities", () => {
+  const open = { critical: 1, high: 2, medium: 0, low: 0, unscored: 1, opened_last_7_days: 3 };
+  const finding = (over: Record<string, unknown> = {}) => ({
+    id: "f-1",
+    cve: "CVE-2024-6387",
+    severity: "critical",
+    score: 9.8,
+    score_version: "3.1",
+    under_evaluation: false,
+    category: "Packages",
+    package_name: "openssh-server",
+    package_version: "8.7p1",
+    package_arch: "x86_64",
+    package_path: null,
+    condition: "Package less than 9.8p1",
+    fixed_version: "9.8p1",
+    title: "<img src=x onerror=alert(1)> regreSSHion",
+    reference: "https://nvd.nist.gov/vuln/detail/CVE-2024-6387",
+    published_at: null,
+    tool_detected_at: "2026-11-30T10:00:00Z",
+    agent_id: "001",
+    host_name: "web01.corp.example",
+    asset_id: "as-1",
+    status: "open",
+    first_seen_at: "2026-11-29T10:00:00Z",
+    opened_at: "2026-11-29T10:00:00Z",
+    last_seen_at: "2026-11-30T10:00:00Z",
+    resolved_at: null,
+    provenance: "LIVE",
+    integration_id: "in-2",
+    integration_name: "Wazuh indexer",
+    source_ref: "001_openssh_CVE-2024-6387",
+    ...over,
+  });
+  const group = (over: Record<string, unknown> = {}) => ({
+    package_name: "openssl",
+    condition: "Package less than 3.0.13",
+    fixed_version: "3.0.13",
+    versions: ["3.0.7"],
+    cves: ["CVE-2023-0286", "CVE-2023-0215"],
+    cve_count: 2,
+    hosts: ["dc01.corp.example", "web01.corp.example"],
+    host_count: 2,
+    finding_count: 3,
+    worst_severity: "high",
+    max_score: 7.4,
+    ...over,
+  });
+
+  it("groups findings into upgrades by default, then shows each finding of one package", async () => {
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
+      ...SHELL,
+      "GET /api/v1/vulnerabilities": { status: 200, body: { items: [finding()], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package": { status: 200, body: { items: [group()], total: 1 } },
+      "GET /api/v1/vulnerabilities?package=openssl": {
+        status: 200,
+        body: { items: [finding({ id: "f-2", cve: "CVE-2023-0286", package_name: "openssl", severity: "high", score: 7.4, condition: "Package less than 3.0.13", fixed_version: "3.0.13" })], total: 1, open },
+      },
+    });
+    const user = userEvent.setup();
+    at("/vulnerabilities");
+    expect(await screen.findByText("openssl")).toBeInTheDocument();
+    expect(screen.getByText("3.0.13")).toBeInTheDocument(); // "Upgrade to 3.0.13"
+    expect(screen.getByRole("link", { name: "CVE-2023-0286" })).toHaveAttribute("href", "https://nvd.nist.gov/vuln/detail/CVE-2023-0286");
+    expect(screen.getByRole("button", { name: "By package" })).toHaveAttribute("aria-pressed", "true");
+    // The tiles count everything open.
+    expect(screen.getByText("new · 7 days")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show each finding for openssl" }));
+    expect(await screen.findByRole("button", { name: "CVE-2023-0286" })).toBeInTheDocument();
+    expect(screen.getByText("PACKAGE openssl")).toBeInTheDocument();
+    expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities?package=openssl");
+  });
+
+  it("opens a finding to show its description as text and its history", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
+      ...SHELL,
+      "GET /api/v1/vulnerabilities": { status: 200, body: { items: [finding()], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package": { status: 200, body: { items: [], total: 0 } },
+      "GET /api/v1/vulnerabilities/f-1": {
+        status: 200,
+        body: { ...finding(), events: [{ kind: "opened", at: "2026-11-29T10:00:00Z" }, { kind: "resolved", at: "2026-11-29T12:00:00Z" }, { kind: "reopened", at: "2026-11-30T09:00:00Z" }] },
+      },
+    });
+    const user = userEvent.setup();
+    at("/vulnerabilities");
+    await user.click(await screen.findByRole("button", { name: "By host" }));
+    await user.click(await screen.findByRole("button", { name: "CVE-2024-6387" }));
+    // From the tool's feed: rendered as text, never as markup.
+    expect(screen.getByText("<img src=x onerror=alert(1)> regreSSHion")).toBeInTheDocument();
+    expect(document.querySelector("dd img")).toBeNull();
+    expect(await screen.findByText("reopened")).toBeInTheDocument();
+    expect(screen.getByText("in Assets")).toHaveAttribute("href", "/assets?q=web01.corp.example");
+    expect(screen.getByText("LIVE")).toBeInTheDocument();
+  });
+
+  it("filters to findings that came back after being fixed", async () => {
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
+      ...SHELL,
+      "GET /api/v1/vulnerabilities": { status: 200, body: { items: [finding()], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package": { status: 200, body: { items: [group()], total: 1 } },
+      "GET /api/v1/vulnerabilities?status=reopened": { status: 200, body: { items: [], total: 0, open } },
+      "GET /api/v1/vulnerabilities/by-package?status=reopened": { status: 200, body: { items: [], total: 0 } },
+    });
+    const user = userEvent.setup();
+    at("/vulnerabilities");
+    await screen.findByText("openssl");
+    await user.selectOptions(screen.getByLabelText("Status"), "reopened");
+    expect(await screen.findByText("No vulnerabilities match these filters.")).toBeInTheDocument();
+    expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities/by-package?status=reopened");
+  });
+
+  it("says how findings arrive when there are none", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
+      ...SHELL,
+      "GET /api/v1/vulnerabilities": { status: 200, body: { items: [], total: 0, open: { ...open, critical: 0, high: 0, unscored: 0, opened_last_7_days: 0 } } },
+      "GET /api/v1/vulnerabilities/by-package": { status: 200, body: { items: [], total: 0 } },
+    });
+    at("/vulnerabilities");
+    expect(await screen.findByText(/No vulnerabilities yet/)).toBeInTheDocument();
   });
 });

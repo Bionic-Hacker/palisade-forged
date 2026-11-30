@@ -133,7 +133,7 @@ Phase 0 laid out six phases, each ending with a tagged release, evidence and a s
 |---|---|---|
 | 0 | Architecture, threat model, data model, roadmap | Approved |
 | 1 | Secure foundation: identity, tenancy, permissions, audit, approvals, provenance, integration registry, interface | Complete (v0.1.0) |
-| 2 | Operations hardening and integrations: key rotation, backups, image scanning; Wazuh assets, alerts and audit trail; vulnerabilities next | In progress (Slices 1–4 merged; Slice 5 next) |
+| 2 | Operations hardening and integrations: key rotation, backups, image scanning; Wazuh assets, alerts, audit trail and vulnerabilities; prioritisation next | In progress (Slices 1–5) |
 | 3 | Vulnerability management and security monitoring at depth: scans, prioritisation, SLAs, rescan verification, detections, incidents, endpoint response | Planned |
 | 4 | AI application security: gateway, RAG with per-user authorization, MCP tools, attack harness | Planned |
 | 5 | DevSecOps and governance: pipeline view, control crosswalk, risk register, reports | Planned |

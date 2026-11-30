@@ -105,7 +105,7 @@ class Integration(Base):
     tls_pin_sha256: Mapped[str | None] = mapped_column(String(64))
     tls_pinned_at: Mapped[datetime | None] = timestamp()
     last_synced_at: Mapped[datetime | None] = timestamp()
-    sync_detail: Mapped[str | None] = mapped_column(String(200))
+    sync_detail: Mapped[str | None] = mapped_column(String(500))
     # Where the next alert read starts (app.integrations.wazuh_indexer.Cursor), for connectors
     # that sync alerts.
     alert_cursor: Mapped[str | None] = mapped_column(String(200))

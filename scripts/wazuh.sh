@@ -163,13 +163,14 @@ indexer_curl() {
 INDEXER_ADMIN_PASSWORD="SecretPassword"
 
 ensure_indexer_user() {
+  # The role is (re)applied on every run, so an existing lab picks up a widened or narrowed role
+  # (Slice 5 adds the vulnerability index) without being destroyed.
   for attempt in $(seq 40); do
-    if indexer_curl "$PALISADE_USER" "$PALISADE_INDEXER_PASSWORD" /_plugins/_security/authinfo \
-      </dev/null >/dev/null 2>&1; then
+    if create_indexer_user 2>"$STATE/last-error" &&
+      indexer_curl "$PALISADE_USER" "$PALISADE_INDEXER_PASSWORD" /_plugins/_security/authinfo \
+        </dev/null >/dev/null 2>&1; then
+      verify_indexer_user
       return 0
-    fi
-    if create_indexer_user 2>"$STATE/last-error"; then
-      continue
     fi
     ((attempt % 4 == 0)) &&
       say "  still waiting for the Wazuh indexer to accept changes... ($(tail -c 200 "$STATE/last-error" | tr '\n' ' '))"
@@ -182,11 +183,16 @@ ensure_indexer_user() {
 create_indexer_user() {
   set -o pipefail
   local admin=(admin "$INDEXER_ADMIN_PASSWORD")
-  # A role that can read the alert indices and nothing else.
+  # Read the alert indices; search and scroll (a consistent snapshot) the vulnerability state
+  # indices. Scrolling is a cluster-level action in OpenSearch, so it is granted there, alone.
+  # Nothing else: no writes, no other index, no cluster settings (ADR-0010, ADR-0012).
   indexer_curl "${admin[@]}" /_plugins/_security/api/roles/palisade_alerts_reader -X PUT \
     --data-binary @- >/dev/null <<'JSON' || return 1
-{"cluster_permissions": [],
- "index_permissions": [{"index_patterns": ["wazuh-alerts-*"], "allowed_actions": ["read"]}]}
+{"cluster_permissions": ["indices:data/read/scroll", "indices:data/read/scroll/clear"],
+ "index_permissions": [
+   {"index_patterns": ["wazuh-alerts-*"], "allowed_actions": ["read"]},
+   {"index_patterns": ["wazuh-states-vulnerabilities-*"],
+    "allowed_actions": ["indices:data/read/search"]}]}
 JSON
   as_json password "$PALISADE_INDEXER_PASSWORD" |
     indexer_curl "${admin[@]}" "/_plugins/_security/api/internalusers/$PALISADE_USER" -X PUT \
@@ -194,6 +200,30 @@ JSON
   as_json_list users "$PALISADE_USER" |
     indexer_curl "${admin[@]}" /_plugins/_security/api/rolesmapping/palisade_alerts_reader \
       -X PUT --data-binary @- >/dev/null
+}
+
+# Prove the indexer user is what the role says: it may read, and is refused a write, a delete and
+# an index it was not given. A role that grew by mistake fails make wazuh here.
+verify_indexer_user() {
+  local user=("$PALISADE_USER" "$PALISADE_INDEXER_PASSWORD") code
+  status_of() {
+    indexer_curl "${user[@]}" "$@" -o /dev/null -w '%{http_code}' 2>/dev/null </dev/null || true
+  }
+  code=$(status_of "/wazuh-alerts-*/_count")
+  [[ "$code" == 200 ]] || fail "the $PALISADE_USER indexer user cannot read the alerts (HTTP $code)"
+  code=$(status_of "/wazuh-states-vulnerabilities-*/_search?size=0")
+  [[ "$code" == 200 ]] ||
+    fail "the $PALISADE_USER indexer user cannot search the vulnerability index (HTTP $code)"
+  code=$(status_of "/wazuh-states-vulnerabilities-palisade-check/_doc/x" -X PUT -d '{}')
+  [[ "$code" == 403 ]] || fail "the $PALISADE_USER indexer user was not refused a write (HTTP $code)"
+  # A concrete name that does not exist: a wildcard matching no index would answer 200 for any
+  # user, and a check must never risk deleting anything.
+  code=$(status_of "/wazuh-alerts-palisade-check" -X DELETE)
+  [[ "$code" == 403 ]] || fail "the $PALISADE_USER indexer user was not refused a delete (HTTP $code)"
+  code=$(status_of "/.opendistro_security/_search")
+  [[ "$code" == 403 ]] ||
+    fail "the $PALISADE_USER indexer user can read an index it was not given (HTTP $code)"
+  say "  the read-only indexer user can read alerts and vulnerabilities, and nothing more"
 }
 
 # curl to this machine's Wazuh API, pinned to the server's own key (never a blind -k).

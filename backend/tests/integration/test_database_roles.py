@@ -38,6 +38,10 @@ EXPECTED_APP_PRIVILEGES: dict[str, set[str]] = {
     "detections": {"SELECT", "INSERT"},  # evidence: never edited, never deleted
     # The audit export's cursor: moved forward, never deleted (ADR-0011). UPDATE is column-level.
     "audit_exports": {"SELECT", "INSERT"},
+    # Findings: inserted, and updated only in what the tool observes (ADR-0012). Never deleted.
+    "findings": {"SELECT", "INSERT"},
+    "finding_vulnerability": {"SELECT", "INSERT"},
+    "finding_events": {"SELECT", "INSERT"},  # history: never edited, never deleted
 }
 
 # Column-level grants beyond the table-level ones above: (table, column) -> privileges.
@@ -71,6 +75,37 @@ EXPECTED_APP_COLUMN_PRIVILEGES: dict[tuple[str, str], set[str]] = {
     **{
         ("audit_exports", column): {"UPDATE"}
         for column in ("last_seq", "last_hash", "broken_seq", "exported_at")
+    },
+    # What the tool observes and the status that follows; never the kind, the integration, the
+    # tool's identifier, the provenance label, or a vulnerability's CVE and package (ADR-0012).
+    **{
+        ("findings", column): {"UPDATE"}
+        for column in (
+            "title",
+            "severity",
+            "score",
+            "host_name",
+            "asset_id",
+            "status",
+            "opened_at",
+            "last_seen_at",
+            "resolved_at",
+            "tool_detected_at",
+            "last_sync_run",
+            "observed_at",
+        )
+    },
+    **{
+        ("finding_vulnerability", column): {"UPDATE"}
+        for column in (
+            "score_version",
+            "under_evaluation",
+            "category",
+            "condition",
+            "fixed_version",
+            "reference",
+            "published_at",
+        )
     },
 }
 

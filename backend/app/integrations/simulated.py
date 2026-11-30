@@ -1,7 +1,8 @@
 """Built-in stand-ins for SIMULATED integrations: realistic data, no network call (ADR-0006).
 
 A simulated Wazuh indexer produces plausible alerts against the simulated Wazuh's hosts, so the
-Detections page can be shown without a lab (ADR-0010).
+Detections page can be shown without a lab (ADR-0010), and a small set of vulnerabilities on
+those hosts for the Vulnerabilities page (ADR-0012).
 
 A simulated Wazuh lets a demo or a training session show the Assets page working without a lab.
 Everything it produces is labelled SIMULATED, so it can never pass for a real tool and never
@@ -13,7 +14,12 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from app.integrations.wazuh import WazuhAgent
-from app.integrations.wazuh_indexer import Cursor, WazuhAlert
+from app.integrations.wazuh_indexer import (
+    Cursor,
+    VulnerabilitySnapshot,
+    WazuhAlert,
+    WazuhVulnerability,
+)
 
 _HOSTS = (
     ("000", "wazuh.manager", "172.30.90.10", "active", "Amazon Linux", "2023", "amzn", ()),
@@ -197,3 +203,119 @@ def simulated_wazuh_alerts(
                 )
             )
     return alerts, Cursor(end - 1, "hour")
+
+
+# (host index in _HOSTS, CVE, severity, score, package, version, arch, category, condition,
+#  fixed version, description). Real, well-known CVEs on plausible packages for each host.
+_FINDINGS = (
+    (
+        3,
+        "CVE-2024-6387",
+        "high",
+        8.1,
+        "openssh-server",
+        "1:9.6p1-3ubuntu13",
+        "amd64",
+        "Packages",
+        "Package less than 1:9.6p1-3ubuntu13.3",
+        "1:9.6p1-3ubuntu13.3",
+        "regreSSHion: a signal handler race in OpenSSH's sshd allows unauthenticated remote "
+        "code execution as root on glibc-based Linux.",
+    ),
+    (
+        3,
+        "CVE-2024-6387",
+        "high",
+        8.1,
+        "openssh-client",
+        "1:9.6p1-3ubuntu13",
+        "amd64",
+        "Packages",
+        "Package less than 1:9.6p1-3ubuntu13.3",
+        "1:9.6p1-3ubuntu13.3",
+        "regreSSHion: a signal handler race in OpenSSH's sshd allows unauthenticated remote "
+        "code execution as root on glibc-based Linux.",
+    ),
+    (
+        1,
+        "CVE-2024-38063",
+        "critical",
+        9.8,
+        "Microsoft Windows Server 2022 Datacenter",
+        "10.0.20348",
+        "x86_64",
+        "OS",
+        None,
+        None,
+        "Windows TCP/IP remote code execution through specially crafted IPv6 packets.",
+    ),
+    (
+        2,
+        "CVE-2024-38063",
+        "critical",
+        9.8,
+        "Microsoft Windows Server 2019 Standard",
+        "10.0.17763",
+        "x86_64",
+        "OS",
+        None,
+        None,
+        "Windows TCP/IP remote code execution through specially crafted IPv6 packets.",
+    ),
+    (
+        4,
+        "CVE-2023-4863",
+        "high",
+        8.8,
+        "Google Chrome",
+        "116.0.5845.141",
+        "x86_64",
+        "Packages",
+        "Package less than 116.0.5845.187",
+        "116.0.5845.187",
+        "Heap buffer overflow in libwebp lets a crafted WebP image run code in the browser.",
+    ),
+)
+
+
+def simulated_wazuh_vulnerabilities(now: datetime) -> VulnerabilitySnapshot:
+    """A small, fixed set of findings against the simulated hosts: a complete snapshot."""
+    findings = []
+    for (
+        host,
+        cve,
+        severity,
+        score,
+        package,
+        version,
+        arch,
+        category,
+        cond,
+        fixed,
+        text,
+    ) in _FINDINGS:
+        agent_id, name = _HOSTS[host][0], _HOSTS[host][1]
+        findings.append(
+            WazuhVulnerability(
+                finding_id=f"{agent_id}_{package}_{version}_{cve}",
+                cve=cve,
+                severity=severity,
+                score=score,
+                score_version="3.1",
+                under_evaluation=False,
+                category=category,
+                package_name=package,
+                package_version=version,
+                package_arch=arch,
+                package_path=None,
+                condition=cond,
+                fixed_version=fixed,
+                title=text,
+                reference=f"https://nvd.nist.gov/vuln/detail/{cve}",
+                published_at=None,
+                detected_at=now.replace(minute=0, second=0, microsecond=0),
+                agent_id=agent_id,
+                agent_name=name,
+            )
+        )
+    return VulnerabilitySnapshot(findings, frozenset(f.finding_id for f in findings), complete=True)

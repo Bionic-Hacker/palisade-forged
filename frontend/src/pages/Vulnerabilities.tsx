@@ -1,0 +1,517 @@
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useSession } from "../auth/session";
+import {
+  isPackageGroupPage,
+  isVulnerabilityDetail,
+  isVulnerabilityPage,
+  type OpenCounts,
+  type PackageGroup,
+  type Vulnerability,
+} from "../lib/api/schemas";
+import {
+  Button,
+  Empty,
+  Label,
+  Loading,
+  Notice,
+  PageHeader,
+  Section,
+  SelectField,
+  TextField,
+  When,
+} from "../ui/primitives";
+import { ProvenanceLabel } from "../ui/provenance";
+import { SEVERITIES, SeverityBadge } from "../ui/severity";
+import { useResource } from "./useResource";
+
+type View = "package" | "host";
+
+function Tiles({ open }: { open: OpenCounts }) {
+  const tiles: [string, number][] = [
+    ...SEVERITIES.map((s): [string, number] => [s, open[s]]),
+    ["unscored", open.unscored],
+    ["new · 7 days", open.opened_last_7_days],
+  ];
+  return (
+    <dl
+      className="grid grid-cols-2 gap-px border border-rule bg-rule sm:grid-cols-6"
+      aria-label="Open vulnerabilities"
+    >
+      {tiles.map(([label, value]) => (
+        <div key={label} className="bg-panel px-4 py-3">
+          <dt className="font-mono text-[10px] tracking-[0.08em] text-ink-faint uppercase">
+            {label}
+          </dt>
+          <dd className="mt-1 font-mono text-xl text-ink">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function nvd(cve: string) {
+  return (
+    <a
+      key={cve}
+      href={`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve)}`}
+      target="_blank"
+      rel="noreferrer noopener"
+      className="font-mono text-xs text-brass underline"
+    >
+      {cve}
+    </a>
+  );
+}
+
+function Remediation({
+  condition,
+  fixed,
+}: {
+  condition: string | null;
+  fixed: string | null;
+}) {
+  if (fixed) {
+    return (
+      <span>
+        Upgrade to <span className="font-mono text-xs text-ink">{fixed}</span>
+      </span>
+    );
+  }
+  return (
+    <span className="text-ink-faint">
+      {condition ?? "No fix named by the tool"}
+    </span>
+  );
+}
+
+function PackageRows({
+  groups,
+  onPick,
+}: {
+  groups: PackageGroup[];
+  onPick: (pkg: string) => void;
+}) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Worst</th>
+          <th scope="col">Package</th>
+          <th scope="col">Remediation</th>
+          <th scope="col">CVEs</th>
+          <th scope="col">Hosts</th>
+        </tr>
+      </thead>
+      <tbody>
+        {groups.map((g) => (
+          <tr key={`${g.package_name}|${g.condition ?? ""}`}>
+            <td>
+              <SeverityBadge
+                severity={g.worst_severity}
+                detail={
+                  g.max_score !== null ? g.max_score.toFixed(1) : undefined
+                }
+              />
+            </td>
+            <td>
+              <button
+                type="button"
+                className="text-left hover:text-brass"
+                onClick={() => onPick(g.package_name)}
+                aria-label={`Show each finding for ${g.package_name}`}
+              >
+                {g.package_name}
+              </button>
+              <div className="font-mono text-xs text-ink-faint">
+                {g.versions.join(", ") || "version unknown"}
+              </div>
+            </td>
+            <td className="text-sm">
+              <Remediation condition={g.condition} fixed={g.fixed_version} />
+            </td>
+            <td>
+              <div className="flex flex-wrap gap-1">
+                {g.cves.slice(0, 4).map(nvd)}
+              </div>
+              {g.cve_count > 4 && (
+                <div className="text-xs text-ink-faint">
+                  and {g.cve_count - 4} more
+                </div>
+              )}
+            </td>
+            <td>
+              <span className="font-mono">{g.host_count}</span>
+              <span className="text-xs text-ink-faint">
+                {" "}
+                · {g.finding_count}{" "}
+                {g.finding_count === 1 ? "finding" : "findings"}
+              </span>
+              <div className="text-xs text-ink-faint">
+                {g.hosts.slice(0, 3).join(", ")}
+                {g.host_count > 3 ? ", …" : ""}
+              </div>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function History({ id }: { id: string }) {
+  const [detail] = useResource(
+    `/api/v1/vulnerabilities/${id}`,
+    isVulnerabilityDetail,
+  );
+  if (detail.state === "loading")
+    return <span className="text-ink-faint">Loading…</span>;
+  if (detail.state === "error") return <span>{detail.message}</span>;
+  return (
+    <ol className="flex flex-col gap-0.5">
+      {detail.data.events.map((e, n) => (
+        <li key={n}>
+          <span className="font-mono text-xs uppercase">{e.kind}</span>{" "}
+          <When iso={e.at} />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function HostRow({
+  v,
+  open,
+  onToggle,
+}: {
+  v: Vulnerability;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <>
+      <tr className={v.status === "resolved" ? "opacity-60" : undefined}>
+        <td>
+          <SeverityBadge
+            severity={v.severity}
+            detail={v.score !== null ? v.score.toFixed(1) : undefined}
+          />
+        </td>
+        <td>
+          <button
+            type="button"
+            className="font-mono text-left text-xs hover:text-brass"
+            aria-expanded={open}
+            onClick={onToggle}
+          >
+            {v.cve}
+          </button>
+          {v.status === "resolved" && (
+            <div>
+              <Label tone="muted">RESOLVED</Label>
+            </div>
+          )}
+        </td>
+        <td>
+          {v.package_name}
+          <div className="font-mono text-xs text-ink-faint">
+            {[v.package_version, v.package_arch].filter(Boolean).join(" · ") ||
+              "version unknown"}
+          </div>
+        </td>
+        <td className="text-sm">
+          <Remediation condition={v.condition} fixed={v.fixed_version} />
+        </td>
+        <td>
+          {v.host_name ?? "Unknown"}
+          <div className="text-xs text-ink-faint">
+            {v.asset_id ? (
+              <Link
+                to={`/assets?q=${encodeURIComponent(v.host_name ?? "")}`}
+                className="underline"
+              >
+                in Assets
+              </Link>
+            ) : (
+              "not in Assets"
+            )}
+          </div>
+        </td>
+        <td className="whitespace-nowrap">
+          <When iso={v.opened_at} />
+        </td>
+        <td>
+          <div className="flex flex-col gap-1">
+            <ProvenanceLabel provenance={v.provenance} />
+            <span className="text-xs text-ink-faint">{v.integration_name}</span>
+          </div>
+        </td>
+      </tr>
+      {open && (
+        <tr>
+          <td colSpan={7} className="bg-canvas">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">
+              <dt className="text-ink-faint">Description</dt>
+              {/* Text from the tool's feed: rendered as text, never as markup. */}
+              <dd className="whitespace-pre-wrap">{v.title ?? "None"}</dd>
+              <dt className="text-ink-faint">Reference</dt>
+              <dd>{nvd(v.cve)}</dd>
+              <dt className="text-ink-faint">Tool says</dt>
+              <dd>{v.condition ?? "No condition given"}</dd>
+              <dt className="text-ink-faint">Score</dt>
+              <dd>
+                {v.score !== null
+                  ? `${v.score.toFixed(1)} (CVSS ${v.score_version ?? "?"})`
+                  : v.under_evaluation
+                    ? "Under evaluation"
+                    : "Not scored"}
+              </dd>
+              {v.package_path && (
+                <>
+                  <dt className="text-ink-faint">Installed at</dt>
+                  <dd className="font-mono text-xs break-all">
+                    {v.package_path}
+                  </dd>
+                </>
+              )}
+              <dt className="text-ink-faint">First seen</dt>
+              <dd>
+                <When iso={v.first_seen_at} />
+              </dd>
+              <dt className="text-ink-faint">History</dt>
+              <dd>
+                <History id={v.id} />
+              </dd>
+              <dt className="text-ink-faint">Finding ID</dt>
+              <dd className="font-mono text-xs break-all">{v.source_ref}</dd>
+            </dl>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+export function Vulnerabilities() {
+  const session = useSession();
+  const [url, setUrl] = useSearchParams();
+  const [view, setView] = useState<View>(
+    url.get("package") ? "host" : "package",
+  );
+  const [q, setQ] = useState(url.get("q") ?? "");
+  const [search, setSearch] = useState(q);
+  const [severity, setSeverity] = useState("");
+  const [status, setStatus] = useState("open");
+  const [opened, setOpened] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const pkg = url.get("package") ?? "";
+  const asset = url.get("asset") ?? "";
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(q.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [q]);
+
+  const params = new URLSearchParams();
+  if (search) params.set("q", search);
+  if (severity === "critical_high") {
+    params.append("severity", "critical");
+    params.append("severity", "high");
+  } else if (severity) params.set("severity", severity);
+  if (status !== "open") params.set("status", status);
+  if (opened) params.set("opened_within_hours", opened);
+  if (pkg) params.set("package", pkg);
+  if (asset) params.set("asset_id", asset);
+  const query = params.toString();
+  const suffix = query ? `?${query}` : "";
+  const [page] = useResource(
+    `/api/v1/vulnerabilities${suffix}`,
+    isVulnerabilityPage,
+  );
+  const [groups] = useResource(
+    view === "package" ? `/api/v1/vulnerabilities/by-package${suffix}` : null,
+    isPackageGroupPage,
+  );
+
+  const pick = (name: string) => {
+    const next = new URLSearchParams(url);
+    next.set("package", name);
+    setUrl(next);
+    setView("host");
+  };
+  const clearScope = () => {
+    const next = new URLSearchParams(url);
+    next.delete("package");
+    next.delete("asset");
+    setUrl(next);
+  };
+  const empty = (
+    <Empty>
+      {query ? (
+        "No vulnerabilities match these filters."
+      ) : (
+        <>
+          No vulnerabilities yet. Connect the Wazuh indexer: the packages its
+          agents report are checked against Wazuh&apos;s vulnerability feed, and
+          findings arrive with each sync
+          {session.can("integrations:read") ? (
+            <>
+              {" "}
+              (
+              <Link to="/integrations" className="text-brass underline">
+                Integrations
+              </Link>
+              ).
+            </>
+          ) : (
+            "."
+          )}
+        </>
+      )}
+    </Empty>
+  );
+
+  return (
+    <>
+      <PageHeader
+        crumb="02 EXPOSURE / VULNERABILITIES"
+        title="Vulnerabilities"
+        description="CVEs in the packages your tools report, grouped into the upgrades that fix them. A finding resolves only when a complete read from the tool no longer reports it."
+      />
+      {page.state === "ready" && <Tiles open={page.data.open} />}
+      <Section
+        title={view === "package" ? "Remediations" : "Findings"}
+        aside={
+          view === "package"
+            ? groups.state === "ready"
+              ? `${groups.data.total} packages`
+              : undefined
+            : page.state === "ready"
+              ? `${page.data.total} shown${page.data.total > page.data.items.length ? `, worst ${page.data.items.length}` : ""}`
+              : undefined
+        }
+      >
+        <div
+          className="mb-3 flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="View"
+        >
+          <Button
+            size="sm"
+            variant={view === "package" ? "primary" : "default"}
+            aria-pressed={view === "package"}
+            onClick={() => setView("package")}
+          >
+            By package
+          </Button>
+          <Button
+            size="sm"
+            variant={view === "host" ? "primary" : "default"}
+            aria-pressed={view === "host"}
+            onClick={() => setView("host")}
+          >
+            By host
+          </Button>
+          {(pkg || asset) && (
+            <span className="flex items-center gap-2 text-xs text-ink-muted">
+              <Label tone="muted">{pkg ? `PACKAGE ${pkg}` : "ONE HOST"}</Label>
+              <button type="button" className="underline" onClick={clearScope}>
+                show all
+              </button>
+            </span>
+          )}
+        </div>
+        <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-4">
+          <TextField
+            label="Search"
+            placeholder="CVE, package or host"
+            maxLength={100}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          <SelectField
+            label="Severity"
+            value={severity}
+            onChange={(e) => setSeverity(e.target.value)}
+          >
+            <option value="">Any</option>
+            <option value="critical_high">Critical and high</option>
+            {SEVERITIES.map((s) => (
+              <option key={s} value={s}>
+                {s.charAt(0).toUpperCase() + s.slice(1)}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField
+            label="Status"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="open">Open</option>
+            <option value="reopened">Reopened (came back)</option>
+            <option value="resolved">Resolved</option>
+            <option value="all">All</option>
+          </SelectField>
+          <SelectField
+            label="Opened"
+            value={opened}
+            onChange={(e) => setOpened(e.target.value)}
+          >
+            <option value="">Any time</option>
+            <option value="24">Last 24 hours</option>
+            <option value="168">Last 7 days</option>
+          </SelectField>
+        </div>
+        {view === "package" ? (
+          groups.state === "loading" ? (
+            <Loading what="vulnerabilities" />
+          ) : groups.state === "error" ? (
+            <Notice tone="error">{groups.message}</Notice>
+          ) : groups.data.items.length === 0 ? (
+            empty
+          ) : (
+            <div className="overflow-x-auto">
+              <PackageRows groups={groups.data.items} onPick={pick} />
+            </div>
+          )
+        ) : page.state === "loading" ? (
+          <Loading what="vulnerabilities" />
+        ) : page.state === "error" ? (
+          <Notice tone="error">{page.message}</Notice>
+        ) : page.data.items.length === 0 ? (
+          empty
+        ) : (
+          <div className="overflow-x-auto">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Severity</th>
+                  <th scope="col">CVE</th>
+                  <th scope="col">Package</th>
+                  <th scope="col">Remediation</th>
+                  <th scope="col">Host</th>
+                  <th scope="col">Opened</th>
+                  <th scope="col">Source</th>
+                </tr>
+              </thead>
+              <tbody>
+                {page.data.items.map((v) => (
+                  <HostRow
+                    key={v.id}
+                    v={v}
+                    open={open === v.id}
+                    onToggle={() => setOpen(open === v.id ? null : v.id)}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Section>
+      <p className="text-xs text-ink-faint">
+        <Label tone="muted">NOTE</Label> Severity and score are the tool&apos;s,
+        from its vulnerability feed. Prioritisation by CISA KEV and EPSS, owners
+        and SLAs come next.
+      </p>
+    </>
+  );
+}
