@@ -20,9 +20,8 @@ separate `vulnerabilities` table.
 Field names and identifiers were taken from Wazuh 4.14.11's own source (its index template, and
 the scanner code that builds each document's ID), not from memory. A CI probe of a brand-new lab
 found the index created at once but empty for over twenty minutes while the manager downloaded its
-feed. CI therefore writes 1,500 synthetic documents of the template's shape, with packages named
-`palisade-ci-synthetic-*`, into a separate index matching the pattern, and the end to end test
-reads them through the real indexer, as the read-only user, across several scroll pages.
+feed. The end to end test therefore reads a fixture index of the template's shape through the real
+indexer, as the read-only user (see "A fixture index proves the lifecycle" below).
 
 ## Decision: one findings table, details beside it
 - **`findings`** holds what every finding has: tenant, integration, kind, title, severity, score,
@@ -70,11 +69,45 @@ value, so a sync can never overwrite a decision and a decision can never hide a 
 
 ## Decision: least privilege on the indexer
 The `palisade` indexer user's role grants `read` on `wazuh-alerts-*`, only
-`indices:data/read/search` on `wazuh-states-vulnerabilities-*`, and only the two scroll actions
+`indices:data/read/search` on `wazuh-states-vulnerabilities-*` and `palisade-fixture-*`, and only
+the two scroll actions
 (which OpenSearch checks at cluster level). `make wazuh` re-applies the role on every run, so an
 existing lab picks it up, and then proves it: the user can read alerts and search the vulnerability
-index, and is refused a write, a delete, and an index it was not given. A role that grew by
-mistake fails `make wazuh`.
+index and the fixture indices, and is refused a write (to either), a delete, and an index it was
+not given. A role that grew by mistake fails `make wazuh`.
+
+## Decision: a fixture index proves the lifecycle (amended in Phase 2, Slice 6)
+A healthy lab can have no findings at all: Wazuh's official agent images are rebuilt with current
+packages, and the owner check after Slice 5 found Wazuh holding 116 packages from each lab agent,
+scanning them twice against a complete feed, and finding nothing. Real detection depends on what
+the lab happens to run, so it cannot be the test. Putting a deliberately outdated host in the lab
+was rejected: a lab image with known vulnerabilities is the wrong habit to teach.
+
+Instead each Wazuh indexer integration names the index it reads vulnerabilities from:
+
+- **`integrations.vulnerability_index`**, set when the integration is registered and never changed
+  (no update path; pointing a running integration at another index would resolve every finding it
+  had opened). NULL means Wazuh's own `wazuh-states-vulnerabilities-*`, which every real
+  integration uses.
+- **Only two families of names**: one name or one trailing wildcard under
+  `wazuh-states-vulnerabilities-` or `palisade-fixture-`, lower case, no commas, slashes, query
+  characters or leading underscore. The API, the indexer client (before any request) and a
+  database CHECK constraint enforce the same rule, and the indexer role grants search on exactly
+  those two patterns. The constraint uses plain groups: SQLAlchemy reads the `:wazuh` of a
+  non-capturing `(?:wazuh` as a bind parameter and silently replaces it with NULL, which the
+  integration tests caught.
+- **`make smoke-wazuh`** writes 1,203 clearly synthetic findings (host `smoke-fixture`, packages
+  `palisade-smoke-fixture*`, CVE IDs in 2099) into `palisade-fixture-vulnerabilities-<run>` with
+  `scripts/wazuh.sh fixture`, which writes and removes only one concrete `palisade-fixture-` index
+  as the indexer admin. Only the integration its throwaway tenant registers with that index reads
+  it, so the findings never reach another tenant. It then proves, against the real indexer: all
+  findings open over two scroll pages, LIVE, with the fixed version Wazuh names and none where it
+  names none; one finding removed is resolved; returned, it is reopened with the history opened,
+  resolved, reopened; and the index dropped is an incomplete read that resolves nothing. The
+  index is removed when the test ends, pass or fail.
+- **CI uses the same path**, in place of the CI-only seeding script Slice 5 had, so CI and the
+  owner's localhost check exercise identical code. The resolve and reopen halves are now proven
+  against the real indexer, not only the stand-in.
 
 ## Decision: the interface groups by remediation
 The Vulnerabilities page opens grouped by package and remediation ("Upgrade to 3.0.13: 3
@@ -109,7 +142,8 @@ roles on the Wazuh side; it is designed here and built when a deployment needs i
 ## Consequences
 - Wazuh writes vulnerability data only after it has downloaded its vulnerability feed, which takes
   time on a new lab; until then the sync says "Wazuh has not written vulnerability data yet" and
-  resolves nothing.
+  resolves nothing. A lab whose agents have no known CVEs reports zero findings, correctly; the
+  smoke test reports that number rather than checking it.
 - Restoring a backup restores findings and their history; the next complete read reconciles them
   with what Wazuh reports now.
 - Slice 6 adds the per-CVE table (CISA KEV, EPSS), priorities and SLAs on top of `findings`.

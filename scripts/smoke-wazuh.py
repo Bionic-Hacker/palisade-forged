@@ -29,6 +29,7 @@ reading the audit export).
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import secrets
 import subprocess
@@ -237,7 +238,8 @@ def main() -> int:
         str({d["host_name"] for d in detections}),
     )
 
-    vulnerabilities(engineer, token, ibase, indexer["id"])
+    vulnerabilities(engineer, token, ibase)
+    fixture_vulnerabilities(engineer, token, run)
 
     interval = int(os.environ.get("PALISADE_SYNC_INTERVAL_SECONDS", "300"))
     if interval <= 60:
@@ -267,46 +269,239 @@ def main() -> int:
     return 0
 
 
-def vulnerabilities(engineer: Client, token: str, ibase: str, indexer_id: str) -> None:
-    """The indexer sync reads Wazuh's vulnerability state index too (ADR-0012)."""
+def vulnerabilities(engineer: Client, token: str, ibase: str) -> None:
+    """The indexer sync reads Wazuh's own vulnerability state indices completely (ADR-0012).
+
+    How many findings that gives depends on the lab: the official agent images are kept
+    patched, so a healthy lab often has none. That is reported, not checked; the lifecycle is
+    checked against a fixture index instead (``fixture_vulnerabilities``)."""
     status, out = engineer.call("POST", f"{ibase}/sync", token=token)
     v = out.get("vulnerabilities") if isinstance(out, dict) else None
     check(
-        "the indexer sync reads the vulnerability index completely, as the read-only user",
+        "the indexer sync reads Wazuh's vulnerability indices completely, as the read-only user",
         status == 200 and isinstance(v, dict) and v["complete"] is True,
         str(v),
     )
-    if not isinstance(v, dict) or not v["total"]:
+    if isinstance(v, dict):
         print(
-            "  SKIP  vulnerability findings (Wazuh has not reported any yet: a new lab downloads "
-            "its vulnerability feed first)"
+            f"        Wazuh reports {v['total']} findings in this lab"
+            + ("" if v["total"] else " (its agents' packages have no known CVEs)")
         )
-        return
-    print(f"        {v['detail']}")
-    _, page = engineer.call(
-        "GET", "/api/v1/vulnerabilities?provenance=LIVE&status=all&limit=500", token=token
+
+
+FIXTURE_PACKAGE = "palisade-smoke-fixture"
+FIXTURE_HOST, FIXTURE_AGENT = "smoke-fixture", "990"
+# More than one scroll page (Palisade reads 1,000 per page), so paging is proven too.
+FIXTURE_BULK = int(os.environ.get("PALISADE_SMOKE_FIXTURE_BULK", "1200"))
+
+
+def fixture_doc(
+    cve: str, package: str, version: str, severity: str, score: float, condition: str
+) -> dict[str, object]:
+    """One finding shaped as Wazuh 4.14 stores it, on the synthetic smoke-fixture host."""
+    return {
+        "_id": f"{FIXTURE_AGENT}_{package}-{version}-x86_64_{cve}",
+        "_source": {
+            "agent": {"id": FIXTURE_AGENT, "name": FIXTURE_HOST, "type": "Wazuh"},
+            "package": {
+                "name": package,
+                "version": version,
+                "architecture": "x86_64",
+                "path": f"/opt/{package}",
+                "type": "rpm",
+            },
+            "vulnerability": {
+                "id": cve,
+                "severity": severity,
+                "score": {"base": score, "version": "3.1"},
+                "category": "Packages",
+                "classification": "CVSS",
+                "enumeration": "CVE",
+                "description": "Palisade Forged smoke test fixture: not a real vulnerability.",
+                "detected_at": "2026-11-30T00:00:00.000Z",
+                "published_at": "2099-01-01T00:00:00Z",
+                "reference": "https://example.invalid/palisade-smoke-fixture",
+                "under_evaluation": False,
+                "scanner": {
+                    "vendor": "Wazuh",
+                    "condition": condition,
+                    "source": "Palisade Forged smoke test",
+                },
+            },
+            "wazuh": {
+                "cluster": {"name": "wazuh.manager"},
+                "schema": {"version": "1.0"},
+            },
+        },
+    }
+
+
+def fixture(*args: str, documents: list[dict[str, object]] | None = None) -> None:
+    """scripts/wazuh.sh fixture: writes and removes only the named palisade-fixture- index."""
+    stdin = "".join(json.dumps(d) + "\n" for d in documents) if documents is not None else None
+    result = subprocess.run(  # noqa: S603 - a fixed script of this repository
+        [str(HERE / "wazuh.sh"), "fixture", *args],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        check=False,
     )
-    mine = [i for i in (page or {}).get("items", []) if i["integration_id"] == indexer_id]
-    check(
-        "findings are LIVE, each with a CVE, a package and a host",
-        bool(mine) and all(i["cve"] and i["package_name"] and i["host_name"] for i in mine),
-        str(len(mine)),
+    if result.returncode != 0:
+        sys.exit(f"wazuh.sh fixture {args[0]} failed: {result.stderr.strip()}")
+
+
+def fixture_vulnerabilities(engineer: Client, token: str, run: str) -> None:
+    """Findings open, resolve and reopen, read through the real indexer as the read-only user,
+    from a fixture index this run writes and then removes (ADR-0012). Only an integration
+    registered with this index reads it, so no other tenant ever sees these findings."""
+    index = f"palisade-fixture-vulnerabilities-{run}"
+    fixed = fixture_doc(
+        "CVE-2099-90001",
+        FIXTURE_PACKAGE,
+        "1.0.0",
+        "Critical",
+        9.8,
+        "Package less than 1.0.1",
     )
-    _, groups = engineer.call("GET", "/api/v1/vulnerabilities/by-package", token=token)
-    check(
-        "findings group into remediations by package",
-        bool((groups or {}).get("total")),
-        str((groups or {}).get("total")),
+    high = fixture_doc(
+        "CVE-2099-90002",
+        FIXTURE_PACKAGE,
+        "1.0.0",
+        "High",
+        7.5,
+        "Package less than 1.0.1",
     )
-    _, assets = engineer.call("GET", "/api/v1/assets?q=lab-linux-01", token=token)
-    counts = [
-        (a.get("open_vulnerabilities") or {}).get("total", 0)
-        for a in (assets or {}).get("items", [])
+    unfixed = fixture_doc(
+        "CVE-2099-90003",
+        f"{FIXTURE_PACKAGE}-tools",
+        "2.0.0",
+        "Medium",
+        5.3,
+        "Package less than or equal to 2.0.0",
+    )
+    bulk = [
+        fixture_doc(
+            f"CVE-2099-{n:05d}",
+            f"{FIXTURE_PACKAGE}-bulk",
+            "3.0.0",
+            "Low",
+            3.1,
+            "Package less than 3.0.1",
+        )
+        for n in range(FIXTURE_BULK)
     ]
+    fixture("load", index, documents=[fixed, high, unfixed, *bulk])
+    try:
+        fixture_lifecycle(engineer, token, run, index, unfixed)
+    finally:
+        fixture("drop", index)
+
+
+def fixture_lifecycle(
+    engineer: Client, token: str, run: str, index: str, unfixed: dict[str, object]
+) -> None:
+    expected = 3 + FIXTURE_BULK
+    status, created = engineer.call(
+        "POST",
+        "/api/v1/integrations",
+        {
+            "connector": "wazuh_indexer",
+            "name": f"Wazuh indexer fixture {run}",
+            "mode": "LIVE",
+            "base_url": INDEXER_URL,
+            "credential": f"palisade:{lab_setting('PALISADE_INDEXER_PASSWORD')}",
+            "vulnerability_index": index,
+        },
+        token,
+    )
     check(
-        "lab-linux-01 shows its open findings in Assets",
-        any(n > 0 for n in counts),
-        str(counts),
+        "an indexer registered with this run's fixture index reads that index alone",
+        status == 201 and created.get("vulnerability_index") == index,
+        str(created),
+    )
+    base = f"/api/v1/integrations/{created['id']}"
+    engineer.call("PUT", f"{base}/tls/pin", {"sha256": server_fingerprint("indexer")}, token)
+
+    def sync() -> dict[str, object]:
+        status, out = engineer.call("POST", f"{base}/sync", token=token)
+        v = out.get("vulnerabilities") if status == 200 and isinstance(out, dict) else None
+        return v if isinstance(v, dict) else {"error": out}
+
+    v = sync()
+    # The worker may sync this integration between these steps too, so every check below is on
+    # the state after a sync (open_now, a finding's status and history), never on one sync's
+    # counts of what changed.
+    check(
+        f"a sync opens all {expected} fixture findings, read over several pages",
+        v.get("complete") is True and v.get("open_now") == expected,
+        str(v),
+    )
+    print(f"        {v.get('detail')}")
+    _, page = engineer.call(
+        "GET",
+        f"/api/v1/vulnerabilities?package={FIXTURE_PACKAGE}&limit=50",
+        token=token,
+    )
+    items = [i for i in (page or {}).get("items", []) if i["integration_id"] == created["id"]]
+    by_cve = {i["cve"]: i for i in items}
+    check(
+        "fixture findings are LIVE, on the smoke-fixture host, with the fixed version Wazuh names",
+        bool(items)
+        and all(i["provenance"] == "LIVE" and i["host_name"] == FIXTURE_HOST for i in items)
+        and by_cve.get("CVE-2099-90001", {}).get("fixed_version") == "1.0.1",
+        str([(i["cve"], i["fixed_version"]) for i in items]),
+    )
+    _, groups = engineer.call(
+        "GET", f"/api/v1/vulnerabilities/by-package?q={FIXTURE_PACKAGE}", token=token
+    )
+    named = {g["package_name"]: g for g in (groups or {}).get("items", [])}
+    tools = named.get(f"{FIXTURE_PACKAGE}-tools", {})
+    check(
+        "they group into one remediation per package, with no fix claimed where Wazuh names none",
+        named.get(FIXTURE_PACKAGE, {}).get("finding_count") == 2
+        and tools.get("finding_count") == 1
+        and tools.get("fixed_version") is None,
+        str({k: (g.get("finding_count"), g.get("fixed_version")) for k, g in named.items()}),
+    )
+
+    def the_unfixed_finding() -> dict[str, object]:
+        _, page = engineer.call(
+            "GET", "/api/v1/vulnerabilities?cve=CVE-2099-90003&status=all", token=token
+        )
+        mine = [i for i in (page or {}).get("items", []) if i["integration_id"] == created["id"]]
+        if not mine:
+            return {}
+        _, detail = engineer.call("GET", f"/api/v1/vulnerabilities/{mine[0]['id']}", token=token)
+        return detail if isinstance(detail, dict) else {}
+
+    fixture("delete", index, str(unfixed["_id"]))
+    v = sync()
+    gone = the_unfixed_finding()
+    check(
+        "a finding gone from a complete read is resolved",
+        v.get("complete") is True
+        and v.get("open_now") == expected - 1
+        and gone.get("status") == "resolved",
+        f"{v} {gone.get('status')}",
+    )
+    fixture("load", index, documents=[unfixed])
+    v = sync()
+    back = the_unfixed_finding()
+    events = [e["kind"] for e in back.get("events") or []]  # type: ignore[union-attr]
+    check(
+        "the same finding back again is reopened, with the history opened, resolved, reopened",
+        v.get("open_now") == expected
+        and back.get("status") == "open"
+        and events == ["opened", "resolved", "reopened"],
+        f"{v} {back.get('status')} {events}",
+    )
+
+    fixture("drop", index)
+    v = sync()
+    check(
+        "an index that disappears is an incomplete read, and resolves nothing",
+        v.get("complete") is False and v.get("open_now") == expected,
+        str(v),
     )
 
 

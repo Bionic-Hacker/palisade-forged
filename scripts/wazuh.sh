@@ -6,11 +6,13 @@
 #   make wazuh-status     what is running
 #   make wazuh-down       stop it (data kept)
 #   make wazuh-destroy    stop it and delete its data, certificates and generated passwords
+#   scripts/wazuh.sh fixture load|delete|drop palisade-fixture-<name>
+#                         the smoke test's fixture index (only names under palisade-fixture-)
 #
 # It runs Wazuh's own compose files from a pinned, verified release, with Palisade Forged's
 # changes merged over them (lab/wazuh/compose.palisade.yml), and creates two read-only users
 # called `palisade`: one on the Wazuh API (agents), one on the indexer that can read only the
-# alert indices. It also installs Palisade Forged's own detection rules and starts an agent that
+# alert and vulnerability indices (and the smoke test's fixture indices). It also installs Palisade Forged's own detection rules and starts an agent that
 # ships Palisade's audit log to Wazuh (ADR-0011). Wazuh needs about 4 GB of memory while it runs.
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 2
@@ -184,14 +186,16 @@ create_indexer_user() {
   set -o pipefail
   local admin=(admin "$INDEXER_ADMIN_PASSWORD")
   # Read the alert indices; search and scroll (a consistent snapshot) the vulnerability state
-  # indices. Scrolling is a cluster-level action in OpenSearch, so it is granted there, alone.
-  # Nothing else: no writes, no other index, no cluster settings (ADR-0010, ADR-0012).
+  # indices, and the fixture indices the smoke test writes (palisade-fixture-*, the only other
+  # name an integration may be pointed at). Scrolling is a cluster-level action in OpenSearch, so
+  # it is granted there, alone. Nothing else: no writes, no other index, no cluster settings
+  # (ADR-0010, ADR-0012).
   indexer_curl "${admin[@]}" /_plugins/_security/api/roles/palisade_alerts_reader -X PUT \
     --data-binary @- >/dev/null <<'JSON' || return 1
 {"cluster_permissions": ["indices:data/read/scroll", "indices:data/read/scroll/clear"],
  "index_permissions": [
    {"index_patterns": ["wazuh-alerts-*"], "allowed_actions": ["read"]},
-   {"index_patterns": ["wazuh-states-vulnerabilities-*"],
+   {"index_patterns": ["wazuh-states-vulnerabilities-*", "palisade-fixture-*"],
     "allowed_actions": ["indices:data/read/search"]}]}
 JSON
   as_json password "$PALISADE_INDEXER_PASSWORD" |
@@ -214,8 +218,14 @@ verify_indexer_user() {
   code=$(status_of "/wazuh-states-vulnerabilities-*/_search?size=0")
   [[ "$code" == 200 ]] ||
     fail "the $PALISADE_USER indexer user cannot search the vulnerability index (HTTP $code)"
+  code=$(status_of "/palisade-fixture-*/_search?size=0")
+  [[ "$code" == 200 ]] ||
+    fail "the $PALISADE_USER indexer user cannot search the smoke test's fixture indices (HTTP $code)"
   code=$(status_of "/wazuh-states-vulnerabilities-palisade-check/_doc/x" -X PUT -d '{}')
   [[ "$code" == 403 ]] || fail "the $PALISADE_USER indexer user was not refused a write (HTTP $code)"
+  code=$(status_of "/palisade-fixture-check/_doc/x" -X PUT -d '{}')
+  [[ "$code" == 403 ]] ||
+    fail "the $PALISADE_USER indexer user was not refused a write to a fixture index (HTTP $code)"
   # A concrete name that does not exist: a wildcard matching no index would answer 200 for any
   # user, and a check must never risk deleting anything.
   code=$(status_of "/wazuh-alerts-palisade-check" -X DELETE)
@@ -224,6 +234,43 @@ verify_indexer_user() {
   [[ "$code" == 403 ]] ||
     fail "the $PALISADE_USER indexer user can read an index it was not given (HTTP $code)"
   say "  the read-only indexer user can read alerts and vulnerabilities, and nothing more"
+}
+
+# The smoke test's fixture indices (ADR-0012). Written and removed as the indexer admin, but only
+# one concrete index under palisade-fixture- (never a wildcard), so nothing here can touch Wazuh's
+# own data. Palisade reads them as the read-only user, like Wazuh's vulnerability indices.
+fixture() {
+  local action=${1:-} name=${2:-} admin=(admin "$INDEXER_ADMIN_PASSWORD")
+  [[ "$name" =~ ^palisade-fixture-[a-z0-9][a-z0-9._-]{0,79}$ ]] ||
+    fail "fixture: the index must be one name under palisade-fixture- (lower case, no wildcard)"
+  case "$action" in
+    load)
+      # stdin: one {"_id": ..., "_source": {...}} per line. Each becomes an index action without
+      # an _index of its own, posted to this index's _bulk, so every document lands in it.
+      python3 -c '
+import json, re, sys
+for line in sys.stdin:
+    if not line.strip():
+        continue
+    doc = json.loads(line)
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,200}", str(doc.get("_id", ""))):
+        sys.exit("fixture: a document _id may hold letters, digits, dots, dashes, underscores")
+    print(json.dumps({"index": {"_id": doc["_id"]}}))
+    print(json.dumps(doc["_source"]))
+' | indexer_curl "${admin[@]}" "/$name/_bulk?refresh=true" -X POST --data-binary @- |
+        grep -Eq '"errors" *: *false' || fail "fixture: the indexer refused some documents"
+      ;;
+    delete)
+      local id=${3:-}
+      [[ "$id" =~ ^[A-Za-z0-9._-]{1,200}$ ]] || fail "fixture: delete <index> <document id>"
+      indexer_curl "${admin[@]}" "/$name/_doc/$id?refresh=true" -X DELETE >/dev/null </dev/null
+      ;;
+    drop)
+      # Already gone is fine: the smoke test drops the index mid-test and again when it ends.
+      indexer_curl "${admin[@]}" "/$name?ignore_unavailable=true" -X DELETE >/dev/null </dev/null
+      ;;
+    *) fail "fixture load|delete|drop <palisade-fixture-index> [document id]" ;;
+  esac
 }
 
 # curl to this machine's Wazuh API, pinned to the server's own key (never a blind -k).
@@ -470,11 +517,12 @@ For alerts, register a second tool the same way:
   Tool            Wazuh indexer
   Mode            Live
   Server address  https://wazuh.indexer:9200
-  Username        $PALISADE_USER        (can only read the wazuh-alerts indices)
+  Username        $PALISADE_USER        (can only read alerts and vulnerabilities)
   Password        $PALISADE_INDEXER_PASSWORD
 Trust its certificate only if its SHA-256 is exactly:
   $(indexer_fingerprint)
-Then Check health, and Sync alerts. After that, both sync every few minutes on their own.
+Then Check health, and Sync alerts and vulnerabilities. After that, both sync every few
+minutes on their own.
 EOF
 }
 
@@ -518,6 +566,11 @@ case "${1:-up}" in
       *) fail "fingerprint api or fingerprint indexer" ;;
     esac
     ;;
+  fixture)
+    [[ -f "$STATE/wazuh.env" ]] || fail "Wazuh has not been set up here yet: make wazuh"
+    shift
+    fixture "$@"
+    ;;
   status)
     [[ -f "$STATE/wazuh.env" ]] || { say "Wazuh is not set up here (make wazuh)."; exit 0; }
     compose ps
@@ -545,6 +598,6 @@ case "${1:-up}" in
     say "Wazuh removed. In Palisade Forged, disconnect the Wazuh integration: its pinned certificate is gone."
     ;;
   *)
-    fail "unknown command ${1}: use up, login, fingerprint, status, down or destroy"
+    fail "unknown command ${1}: use up, login, fingerprint, fixture, status, down or destroy"
     ;;
 esac

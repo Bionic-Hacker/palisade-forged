@@ -30,6 +30,14 @@ from app.integrations.wazuh import WazuhAuthError, WazuhError, split_login
 INDEX = "wazuh-alerts-*"
 # Wazuh 4.8 and later keep the current vulnerability state of every agent here (ADR-0012).
 VULN_INDEX = "wazuh-states-vulnerabilities-*"
+# The indices an integration may read vulnerabilities from instead: Wazuh's own, or a fixture
+# index a test writes (palisade-fixture-*), never anything else. One name or one trailing
+# wildcard: no commas (several indices), no slashes or query characters (another endpoint), no
+# leading underscore (_all, system APIs). The read-only indexer role grants search on exactly
+# these two patterns (scripts/wazuh.sh), so a wrong name is refused by the indexer as well.
+VULN_INDEX_PATTERN = re.compile(
+    r"^(?:wazuh-states-vulnerabilities-|palisade-fixture-)(?:\*|[a-z0-9][a-z0-9._-]{0,79}\*?)$"
+)
 VULN_PAGE_SIZE = 1000
 SCROLL_KEEP_ALIVE = "2m"
 PAGE_SIZE = 500
@@ -400,8 +408,11 @@ class IndexerClient:
                 break
         return found, cursor
 
-    def vulnerability_snapshot(self, *, limit: int) -> VulnerabilitySnapshot:
-        """Every finding in Wazuh's vulnerability state index, read as one consistent snapshot.
+    def vulnerability_snapshot(
+        self, *, limit: int, index: str = VULN_INDEX
+    ) -> VulnerabilitySnapshot:
+        """Every finding in Wazuh's vulnerability state index (or ``index``, one that matches
+        ``VULN_INDEX_PATTERN``), read as one consistent snapshot.
 
         A scroll fixes the view at the first request, so findings written or removed during the
         read are neither skipped nor counted twice, and it has no 10,000-document window. The
@@ -410,11 +421,13 @@ class IndexerClient:
         snapshot never resolves anything (ADR-0012). ``seen`` holds the identifier of every
         document read, parsed or not, so a finding that stops parsing is never taken for fixed.
         """
+        if not VULN_INDEX_PATTERN.fullmatch(index):
+            raise WazuhError(f"{index!r} is not a vulnerability index Palisade may read")
         found: list[WazuhVulnerability] = []
         seen: set[str] = set()
         try:
             body = self._post(
-                f"/{VULN_INDEX}/_search?scroll={SCROLL_KEEP_ALIVE}&allow_no_indices=false",
+                f"/{index}/_search?scroll={SCROLL_KEEP_ALIVE}&allow_no_indices=false",
                 {
                     "size": VULN_PAGE_SIZE,
                     "sort": ["_doc"],
@@ -422,14 +435,18 @@ class IndexerClient:
                     "_source": list(VULN_SOURCE_FIELDS),
                     "query": {"match_all": {}},
                 },
-                index=VULN_INDEX,
+                index=index,
             )
         except IndexMissingError:
             return VulnerabilitySnapshot(
                 [],
                 frozenset(),
                 complete=False,
-                reason="Wazuh has not written vulnerability data yet",
+                reason=(
+                    "Wazuh has not written vulnerability data yet"
+                    if index == VULN_INDEX
+                    else f"no index matches {index}"
+                ),
             )
         scroll_id = body.get("_scroll_id")
         total = _total_hits(body)
@@ -462,12 +479,12 @@ class IndexerClient:
                 body = self._post(
                     "/_search/scroll",
                     {"scroll": SCROLL_KEEP_ALIVE, "scroll_id": scroll_id},
-                    index=VULN_INDEX,
+                    index=index,
                 )
                 scroll_id = body.get("_scroll_id", scroll_id)
         finally:
             if isinstance(scroll_id, str):
-                self._clear_scroll(scroll_id)
+                self._clear_scroll(scroll_id, index)
         if total is None:
             return incomplete("the Wazuh indexer did not say how many findings exist")
         if len(seen) != total:
@@ -478,12 +495,10 @@ class IndexerClient:
         )
         return VulnerabilitySnapshot(found, frozenset(seen), complete=True, reason=reason)
 
-    def _clear_scroll(self, scroll_id: str) -> None:
+    def _clear_scroll(self, scroll_id: str, index: str) -> None:
         # Best effort: an uncleared scroll expires on its own after SCROLL_KEEP_ALIVE.
         with contextlib.suppress(WazuhError, TransportError):
-            self._post(
-                "/_search/scroll", {"scroll_id": [scroll_id]}, index=VULN_INDEX, method="DELETE"
-            )
+            self._post("/_search/scroll", {"scroll_id": [scroll_id]}, index=index, method="DELETE")
 
 
 def _reason(body: bytes) -> str:

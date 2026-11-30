@@ -62,6 +62,8 @@ class IntegrationOut(BaseModel):
     last_checked_at: datetime | None
     last_synced_at: datetime | None
     sync_detail: str | None
+    # Where vulnerabilities are read from, for connectors that sync them (None otherwise).
+    vulnerability_index: str | None
     created_by: str
     created_at: datetime
     updated_at: datetime
@@ -79,6 +81,9 @@ class IntegrationCreate(StrictModel):
     mode: IntegrationMode = IntegrationMode.LIVE
     verify_tls: bool = True
     credential: str | None = Field(default=None, min_length=1, max_length=16_384)
+    # Connectors that sync vulnerabilities only. Omitted: Wazuh's own state indices. Fixed at
+    # registration: there is no way to change it afterwards (see Integration.vulnerability_index).
+    vulnerability_index: str | None = Field(default=None, min_length=1, max_length=100)
 
 
 class IntegrationUpdate(StrictModel):

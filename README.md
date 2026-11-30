@@ -22,7 +22,11 @@ its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 > schedule ([ADR-0010](docs/adr/0010-wazuh-alerts-detections-and-worker.md)). Slice 4 sends
 > Palisade's own hash-chained audit log to Wazuh, where Palisade's rules (mapped to MITRE ATT&CK)
 > catch brute force, stolen sessions, SSRF probes and tampering, and their alerts come back into
-> Detections ([ADR-0011](docs/adr/0011-audit-log-to-wazuh.md)).
+> Detections ([ADR-0011](docs/adr/0011-audit-log-to-wazuh.md)). Slice 5 turns Wazuh's
+> vulnerability state into findings that open, resolve and reopen with a history, grouped into the
+> upgrades that fix them, and the end to end test proves that lifecycle against the real indexer
+> with a fixture index rather than a vulnerable lab host
+> ([ADR-0012](docs/adr/0012-findings-and-vulnerabilities-from-wazuh.md)).
 >
 > **What it includes:** on the Slice 1 foundation, sign-in
 > with Argon2id and mandatory TOTP MFA, short-lived tokens with rotating refresh and reuse
@@ -89,7 +93,7 @@ The Wazuh lab (optional, about 4 GB of memory):
 ```bash
 make wazuh          # the official Wazuh single-node deployment beside the stack, pinned
 make wazuh-login    # what to type into Palisade Forged: address, read-only login, fingerprint
-make smoke-wazuh    # end to end: register, pin, sign in, sync assets and alerts
+make smoke-wazuh    # end to end: register, pin, sign in, sync assets, alerts and vulnerabilities
 make wazuh-down     # stop it; its data is kept
 ```
 

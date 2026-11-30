@@ -188,7 +188,7 @@ The recovery for a lab already in this state is in Runbook R9, and both findings
 
 ## Where the data comes from
 
-Wazuh's agents report every installed package. Since Wazuh 4.8 the manager matches them against Wazuh's vulnerability feed and keeps the result in the indexer, in `wazuh-states-vulnerabilities-*`, not in the server API. The existing **Wazuh indexer** integration therefore reads vulnerabilities with each alerts sync. Field names and document identifiers were taken from Wazuh 4.14.11's own source (its index template, and the scanner code that builds each document's ID). A CI probe of a brand-new lab found the index created at once but empty for over twenty minutes while Wazuh downloaded its feed, so CI writes 1,500 synthetic documents of that shape into a separate index matching the pattern and reads them through the real indexer, as the read-only user, across several scroll pages.
+Wazuh's agents report every installed package. Since Wazuh 4.8 the manager matches them against Wazuh's vulnerability feed and keeps the result in the indexer, in `wazuh-states-vulnerabilities-*`, not in the server API. The existing **Wazuh indexer** integration therefore reads vulnerabilities with each alerts sync. Field names and document identifiers were taken from Wazuh 4.14.11's own source (its index template, and the scanner code that builds each document's ID). A CI probe of a brand-new lab found the index created at once but empty for over twenty minutes while Wazuh downloaded its feed, so the end to end test reads a fixture index of that shape through the real indexer instead (see "A fixture index, not a vulnerable host" below).
 
 That index holds **current state**, not events: one document per CVE per package per agent, rewritten on each scan and removed when the package is fixed. Palisade turns that state into findings with a lifecycle.
 
@@ -213,8 +213,22 @@ Accepting a risk or marking a false positive is a person's decision, approved un
 
 ## Least privilege, proven by `make wazuh`
 
-The `palisade` indexer user may read the alerts, search the vulnerability index and scroll through it, and nothing more. `make wazuh` re-applies the role on every run and then proves it: the user can read both, and is refused a write, a delete, and an index it was not given.
+The `palisade` indexer user may read the alerts, search the vulnerability index and the smoke test's fixture indices (`palisade-fixture-*`) and scroll through them, and nothing more. `make wazuh` re-applies the role on every run and then proves it: the user can read both, and is refused a write, a delete, and an index it was not given.
 
 ## The interface
 
 The **Vulnerabilities** page opens grouped by remediation (*Upgrade to 3.0.13 · 3 findings · 2 CVEs · 2 hosts*), the unit of work for whoever patches; a click shows each finding, which opens to its description (as text, never markup), remediation, score and history. Filters cover severity, status (open, reopened, resolved), newly opened in the last 24 hours or 7 days, CVE, package and host. Each host on **Assets** shows its open findings by severity, linked to them.
+
+## What the owner's check found: a lab with nothing to fix
+
+On the owner's machine every check passed, but the vulnerability check printed SKIP: Wazuh had reported no findings. Three read-only queries settled why, and they are now in the runbook. The admin and the `palisade` user both counted 0 documents, so the role was hiding nothing. The manager's log showed the vulnerability writer connected and two feed updates completed, each followed by a re-scan; a single `array index 10 is out of range` error was Wazuh retrying a download. And the package inventory held 116 packages for each lab agent, both on Amazon Linux 2023, an operating system Wazuh's feed covers. Wazuh had scanned everything and found nothing, because its official agent image is rebuilt with current packages. Zero was the correct answer.
+
+Renaming the agents' operating system was considered and rejected. Wazuh uses the name to choose which vendor's advisories to compare packages against, so a false name would produce false findings labelled LIVE. Adding a deliberately outdated host was rejected too: a lab image with known vulnerabilities is the wrong habit.
+
+## A fixture index, not a vulnerable host (Phase 2, Slice 6)
+
+Each Wazuh indexer integration now names the index it reads vulnerabilities from, fixed when it is registered (migration 0009, ADR-0012). It defaults to Wazuh's own `wazuh-states-vulnerabilities-*`. Otherwise it must be one name or one trailing wildcard under that prefix or `palisade-fixture-`, which the API, the indexer client and a database CHECK constraint all enforce, and which is all the indexer role can search. It can never be changed, because pointing a running integration at another index would resolve every finding it had opened.
+
+`make smoke-wazuh` uses this to prove the whole lifecycle against the real indexer. With `scripts/wazuh.sh fixture`, which writes and removes only one concrete `palisade-fixture-` index, it loads 1,203 clearly synthetic findings (host `smoke-fixture`, packages `palisade-smoke-fixture*`, CVE IDs in 2099). An integration in the smoke test's throwaway tenant, registered with that index, then has to show: all findings open, read over two scroll pages and labelled LIVE, with the fixed version Wazuh names and none where it names none; one finding removed is resolved; put back, it is reopened with the history *opened, resolved, reopened*; and with the index dropped, the read is incomplete and resolves nothing. The index is removed when the test ends. No other tenant reads it, because every other integration reads Wazuh's own indices. CI now uses the same path in place of Slice 5's CI-only seeding script, so CI and the owner's check run identical code. The real indices are still read and their count reported.
+
+The integration tests caught one bug before anything ran against Wazuh. The CHECK constraint was first written with a non-capturing group, `(?:wazuh-...`. SQLAlchemy took `:wazuh` for a bind parameter and stored `(?NULL-states-...`, an invalid expression that rejected every value. The constraint now uses plain groups, and a test proves it both refuses bad names and accepts good ones.

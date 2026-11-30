@@ -32,6 +32,9 @@ import {
 import { PROVENANCE_NOTE, ProvenanceLabel } from "../ui/provenance";
 import { errorText, useResource } from "./useResource";
 
+// Wazuh's own vulnerability state indices: what every real indexer integration reads.
+const WAZUH_VULNERABILITY_INDEX = "wazuh-states-vulnerabilities-*";
+
 const HEALTH: Record<Health, [Tone, string]> = {
   UNKNOWN: ["neutral", "Not checked"],
   HEALTHY: ["ok", "Healthy"],
@@ -730,6 +733,14 @@ export function Integrations() {
                             </span>
                           )}
                           <Trust integration={i} />
+                          {i.vulnerability_index &&
+                            i.vulnerability_index !==
+                              WAZUH_VULNERABILITY_INDEX && (
+                              <span className="text-xs text-ink-faint">
+                                Reads vulnerabilities from{" "}
+                                <code>{i.vulnerability_index}</code>
+                              </span>
+                            )}
                           {i.sync_detail && (
                             <span className="text-xs text-ink-faint">
                               Last sync: {i.sync_detail}{" "}

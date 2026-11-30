@@ -229,10 +229,6 @@ jobs:
             --format '{{.Names}} {{.Ports}}' | tee /tmp/ports
           ! grep -E '0\.0\.0\.0:(55000|5601|9200|443)' /tmp/ports
           ! grep -E ':9200->' /tmp/ports
-      - name: Synthetic vulnerability findings (a new Wazuh needs its feed first)
-        env:
-          WAZUH_INDEXER_ADMIN_PASSWORD: SecretPassword # Wazuh's published lab default
-        run: python3 scripts/ci/seed-vulnerabilities.py
       - name: End to end through Palisade Forged
         run: make smoke-wazuh
       - name: The audit agent reads Palisade's export read-only, and the export is chained
