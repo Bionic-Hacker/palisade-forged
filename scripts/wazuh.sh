@@ -328,8 +328,15 @@ install_palisade_rules() {
     -H "Content-Type: application/octet-stream" \
     -X PUT "$API/rules/files/palisade_rules.xml?overwrite=true" --data-binary @"$rules" \
     >/dev/null || fail "Wazuh refused the Palisade rules file"
-  local validation
-  validation=$(api -H "Authorization: Bearer $admin" "$API/manager/configuration/validation")
+  # A manager still starting up can answer "Timeout executing API request": that is not a
+  # verdict, so ask again (up to a minute); only a real answer that is not OK fails.
+  local validation=""
+  for _ in $(seq 7); do
+    validation=$(api -H "Authorization: Bearer $admin" "$API/manager/configuration/validation" || true)
+    grep -q '"status": *"OK"' <<<"$validation" && break
+    grep -q "Timeout executing API request" <<<"$validation" || break
+    sleep 10
+  done
   grep -q '"status": *"OK"' <<<"$validation" ||
     fail "Wazuh's configuration does not validate with the Palisade rules: ${validation:0:600}"
   api --fail-with-body -H "Authorization: Bearer $admin" -X PUT "$API/manager/restart" >/dev/null

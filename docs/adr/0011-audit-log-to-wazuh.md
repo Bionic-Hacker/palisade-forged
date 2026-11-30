@@ -116,3 +116,8 @@ repeated runs no longer add accounts and test integrations to the real `lab` ten
   through the API and its container restarted, once. CI now runs that path: after the end-to-end
   test it recreates the containers and runs `make wazuh` again, which must neither regenerate
   certificates nor leave an agent disconnected.
+- **A slow manager is not an invalid configuration.** A later CI run had Wazuh's configuration
+  check answer "Timeout executing API request" while the manager was still starting. `make wazuh`
+  now asks again for up to a minute and fails only on a real answer that is not OK. (The earlier
+  500 attributed to `<same_field>` may have been the same timeout; `<same_srcip />` works and
+  stays.)
