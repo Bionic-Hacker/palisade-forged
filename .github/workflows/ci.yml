@@ -251,6 +251,20 @@ jobs:
           assert not [x for x in lines if x["palisade"]["event"] == "audit_chain_broken"]
           print(f"{len(events)} records from {len(by_tenant)} tenants, every link intact")
           PY
+      - name: PROBE (temporary) Wazuh vulnerability index, for Slice 5's field mapping
+        run: |
+          q() { docker compose -p palisade-wazuh exec -T wazuh.indexer curl -s -k -u admin:SecretPassword \
+                  -H 'Content-Type: application/json' "https://localhost:9200$1" "${@:2}"; }
+          for i in $(seq 40); do
+            n=$(q '/wazuh-states-vulnerabilities-*/_count' | python3 -c 'import json,sys; print(json.load(sys.stdin).get("count",0))' 2>/dev/null || echo 0)
+            echo "$(date -u +%T) vulnerability documents: $n"
+            [ "${n:-0}" -gt 0 ] && break
+            sleep 30
+          done
+          q '/_cat/indices/wazuh-states-vulnerabilities-*?v' || true
+          q '/wazuh-states-vulnerabilities-*/_search?size=3&sort=vulnerability.score.base:desc' | python3 -m json.tool | head -150 || true
+          q '/wazuh-states-vulnerabilities-*/_search?size=0' -d '{"aggs":{"a":{"terms":{"field":"agent.name"}},"s":{"terms":{"field":"vulnerability.severity"}},"c":{"terms":{"field":"vulnerability.scanner.condition","size":5}}}}' | python3 -m json.tool | head -80 || true
+          docker compose -p palisade-wazuh logs wazuh.manager | grep -i "vulnerab" | tail -30 || true
       - name: make wazuh again after the containers are recreated (the owner's path)
         run: |
           # Recreated agent containers lose their keys, and the certificate directory the generator
