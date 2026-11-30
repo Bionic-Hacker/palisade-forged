@@ -17,15 +17,15 @@ back in Palisade's Detections beside every other host's.
   (`PALISADE_AUDIT_EXPORT_DIR`, in compose a volume of its own, `palisade-audit-export`). One line
   per record: tenant, sequence number, action, result, actor, source address, resource, the
   already-redacted details, and the record's own hash and its predecessor's. A top-level `srcip`
-  fills Wazuh's own address field for its dashboards; Palisade's rules correlate on the decoded
-  `palisade.source_ip`.
+  fills Wazuh's own address field, which its dashboards show and the brute-force rule groups by.
 - **A file, not a network push.** Any SIEM's collector reads a file (Wazuh's agent, Splunk's
   forwarder, Elastic's Filebeat); the worker needs no SIEM credentials and no new outbound route;
   and the file survives the SIEM being down. The worker writes it 0640 in a 0750 directory it
   alone owns; the API does not mount it.
 - **A second lab agent, `palisade-forged`**, mounts that volume read-only and ships the file. It
   enrolls into a `palisade` agent group whose shared configuration names the file, so nothing on
-  the manager is edited by hand.
+  the manager is edited by hand. `make wazuh` waits until the agent is active with that
+  configuration, and puts it in the group through the API if enrollment did not.
 - **At least once, in chain order.** A per-tenant cursor (`audit_exports`: last sequence number and
   hash) moves only after the lines are written and synced to disk. A crash between the two
   re-sends a few lines; it never skips one. The app role may move the cursor's columns forward and

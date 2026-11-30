@@ -215,6 +215,15 @@ import json, sys
 items = json.load(sys.stdin)["data"]["affected_items"]
 print(next(r["id"] for r in items if r["name"] == sys.argv[1]))' "$1"
 }
+# "id status config_status group,group" of the named agent, or nothing if it has not enrolled.
+agent_state() {
+  python3 -c '
+import json, sys
+items = json.load(sys.stdin).get("data", {}).get("affected_items") or []
+a = next((i for i in items if i.get("name") == sys.argv[1]), None)
+if a:
+    print(a["id"], a.get("status", "-"), a.get("group_config_status", "-"), ",".join(a.get("group") or []) or "-")' "$1"
+}
 as_json() { python3 -c 'import json, sys; print(json.dumps(dict(zip(sys.argv[1::2], sys.argv[2::2]))))' "$@"; }
 as_json_list() { python3 -c 'import json, sys; print(json.dumps({sys.argv[1]: sys.argv[2:]}))' "$@"; }
 
@@ -296,13 +305,41 @@ install_palisade_rules() {
     -H "Content-Type: application/octet-stream" \
     -X PUT "$API/rules/files/palisade_rules.xml?overwrite=true" --data-binary @"$rules" \
     >/dev/null || fail "Wazuh refused the Palisade rules file"
-  api --fail-with-body -H "Authorization: Bearer $admin" "$API/manager/configuration/validation" |
-    grep -q '"status": *"OK"' ||
-    fail "Wazuh's configuration does not validate with the Palisade rules"
+  local validation
+  validation=$(api -H "Authorization: Bearer $admin" "$API/manager/configuration/validation")
+  grep -q '"status": *"OK"' <<<"$validation" ||
+    fail "Wazuh's configuration does not validate with the Palisade rules: ${validation:0:600}"
   api --fail-with-body -H "Authorization: Bearer $admin" -X PUT "$API/manager/restart" >/dev/null
   sleep 10 # the manager restarts: wait for its API again
   wait_for_api
   echo "$want" >"$STATE/palisade-rules.sha256"
+}
+
+# The audit agent must be in the palisade group (whose shared configuration names the export
+# file) and have that configuration. Enrollment can land it in no group if the manager is busy,
+# so check, assign it through the API if needed, and wait until the configuration is synced.
+ensure_audit_agent() {
+  local admin state id status synced groups
+  say "Waiting for the palisade-forged agent to enroll and take the palisade group's configuration..."
+  admin=$(token_for wazuh-wui "$WAZUH_API_PASSWORD")
+  for _ in $(seq 72); do
+    state=$(api -H "Authorization: Bearer $admin" \
+      "$API/agents?name=palisade-forged&select=id,name,status,group,group_config_status" |
+      agent_state palisade-forged || true)
+    if [[ -n "$state" ]]; then
+      read -r id status synced groups <<<"$state"
+      if [[ ",$groups," != *",palisade,"* ]]; then
+        say "  assigning agent $id to the palisade group (it enrolled into: $groups)"
+        api --fail-with-body -H "Authorization: Bearer $admin" \
+          -X PUT "$API/agents/$id/group/palisade?force_single_group=true" >/dev/null ||
+          fail "could not put the palisade-forged agent in the palisade group"
+      elif [[ "$status" == active && "$synced" == synced ]]; then
+        return 0
+      fi
+    fi
+    sleep 5
+  done
+  fail "the palisade-forged agent did not become active with the palisade configuration (last: ${state:-not enrolled}); see docker compose -p palisade-wazuh logs palisade-audit-agent"
 }
 
 login() {
@@ -356,6 +393,7 @@ case "${1:-up}" in
     install_palisade_rules
     say "Starting the agent that ships Palisade Forged's audit log..."
     compose up -d --quiet-pull palisade-audit-agent
+    ensure_audit_agent
     login
     ;;
   login)
