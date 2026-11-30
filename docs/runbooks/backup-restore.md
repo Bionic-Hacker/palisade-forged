@@ -19,6 +19,10 @@ writes an encrypted copy; `make restore` puts one back and proves the audit chai
 Database roles and their passwords are not in the backup: they belong to the database server and
 are created by `db/bootstrap-roles.sh` when the stack is first started.
 
+The audit export (`palisade-audit-export`, what Wazuh reads) is not in the backup either: it is a
+copy of the audit log, which is. A restore brings back the export's position with the rest of the
+database, so records after the backup's point are sent to Wazuh again (ADR-0011); nothing is lost.
+
 ## The two secrets a restore needs
 
 | Secret | Where | Without it |

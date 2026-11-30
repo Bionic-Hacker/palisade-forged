@@ -29,7 +29,12 @@ What it does:
    - on the Wazuh **server API**, with Wazuh's built-in **read-only** role (agents);
    - on the Wazuh **indexer**, with a role that can only **read the `wazuh-alerts-*` indices**
      (alerts): no other index, no cluster settings, no writes.
-6. Prints what to type into Palisade Forged for both, including each certificate's fingerprint:
+6. Installs Palisade's own rules (`lab/wazuh/palisade/palisade_rules.xml`) and the `palisade`
+   agent group through Wazuh's API, checks the manager's configuration is valid, and restarts the
+   manager only when the rules changed.
+7. Starts a second agent, **`palisade-forged`**, that reads Palisade's audit export read-only
+   (see "Palisade's own audit trail" below).
+8. Prints what to type into Palisade Forged for both, including each certificate's fingerprint:
    each read from inside its own container, never over the network.
 
 `make wazuh-login` prints that again at any time.
@@ -63,7 +68,32 @@ Then the alerts, the same way with the second block `make wazuh` printed:
 From then on you do not need the buttons: the **worker** syncs both every five minutes
 (`PALISADE_SYNC_INTERVAL_SECONDS` in `.env` changes that).
 
-`make smoke-wazuh` does all of this end to end and checks every step.
+`make smoke-wazuh` does all of this end to end and checks every step, in a throwaway tenant of
+its own: your `lab` tenant gets no test accounts or integrations.
+
+## Palisade's own audit trail
+
+The worker appends every tenant's audit records to `audit.jsonl` in the `palisade-audit-export`
+volume, checking each record's hash chain as it goes (ADR-0011). The `palisade-forged` agent ships
+that file to Wazuh, and Palisade's rules (ids 100195 to 100299) alert on it, mapped to MITRE
+ATT&CK: repeated failed sign-ins from one address, a reused refresh token, a blocked SSRF probe, a
+monitoring tool paused or disconnected, account changes, and a broken audit chain. Those alerts
+come back on **Detections** like any other, on the host `palisade-forged`, and each tenant sees
+only alerts from its own trail.
+
+To see it work: sign in with a wrong password eight or more times within two minutes (spread
+over a few accounts so none locks), wait a minute or two, and look for **"repeated failed
+sign-ins"** on Detections. In the Wazuh dashboard: **Threat Hunting**, agent `palisade-forged`.
+
+**If Detections shows "Palisade Forged: the audit chain is broken":** a record in that tenant's
+audit log no longer matches its hash, so someone changed the database directly. The tenant's
+export has stopped at that record, on purpose. Do not restart anything to make it go away:
+
+1. `make verify-audit` names the tenant and the first broken record.
+2. Treat it as an incident: who has database access, and what changed (the record's neighbours,
+   database logs, your last good backup).
+3. When it is understood and the evidence is preserved, restoring the last good backup
+   (`docs/runbooks/backup-restore.md`) brings back an intact chain, and the export resumes.
 
 ## Add your own machines
 
@@ -99,6 +129,23 @@ new ones (or set the new passwords and trust the new certificates).
 ## Troubleshooting
 
 - **"start Palisade Forged first":** run `make dev`; Wazuh joins its network.
+- **`make wazuh` keeps printing "still waiting for the Wazuh indexer to accept changes", then
+  `curl: (60) ... unable to get local issuer certificate`:** the indexer is serving different
+  certificates from the ones on disk. Before the fix in Slice 4, `make wazuh` could not see the
+  certificate generator's root-owned files, so every run after the first made new ones while the
+  running containers kept the old ones. With the current version, recreate the containers once
+  so they load what is on disk (their data is kept), then start again:
+
+  ```bash
+  docker compose -p palisade-wazuh down   # no -v: Wazuh's data stays
+  make wazuh
+  ```
+
+  The indexer then presents the new certificate: on Integrations, check the **Wazuh Indexer**
+  row's certificate again and trust the fingerprint `make wazuh` printed. The browser warns about
+  the dashboard's certificate once more. `make wazuh` now records that it generated the
+  certificates (`lab/wazuh/state/certificates-generated`), never regenerates them under running
+  containers, and recreates the containers itself if it ever has to generate new ones.
 - **The API does not come up:** `make wazuh-status`, then
   `docker compose -p palisade-wazuh logs wazuh.manager`. Low memory is the usual cause.
 - **Check health says "TLS verification failed ... pin it":** the certificate has not been
@@ -110,4 +157,14 @@ new ones (or set the new passwords and trust the new certificates).
   one in (from `make wazuh-login`).
 - **"the Wazuh indexer has no wazuh-alerts-\* indices yet":** a brand-new lab has not written an
   alert yet. Give it a few minutes; the worker keeps trying.
+- **`make wazuh`: "the palisade-forged agent did not become active" (last: `…|disconnected|…`):**
+  the agent's container was recreated and lost its enrollment key, and Wazuh will not enroll a
+  new agent under the same name for an hour after the old one disconnected. Current versions of
+  `make wazuh` remove the stale registration and restart the container themselves; run
+  `make wazuh` again.
 - **Nothing new on Detections:** `docker compose logs worker` shows each run and why a sync failed.
+- **No Palisade alerts (rules 100195 to 100299):** `docker compose -p palisade-wazuh logs palisade-audit-agent`
+  should show the agent enrolled in group `palisade` and reading `/var/log/palisade/audit.jsonl`;
+  `docker compose logs worker | grep "audit exported"` shows the worker writing it. "the
+  palisade-audit-export volume does not exist" from `make wazuh` means `make dev` has not run
+  with this version yet.

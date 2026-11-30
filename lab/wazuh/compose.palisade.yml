@@ -9,7 +9,9 @@
 #   * the manager and the indexer join the palisade-tools network, so Palisade Forged reaches
 #     them as https://wazuh.manager:55000 (agents) and https://wazuh.indexer:9200 (alerts), and
 #     nothing else of Wazuh's is reachable from Palisade;
-#   * a small Linux agent (lab-linux-01) enrolls, so the first sync has a real host to show.
+#   * a small Linux agent (lab-linux-01) enrolls, so the first sync has a real host to show;
+#   * a second agent (palisade-forged) ships Palisade Forged's own audit log, read-only from the
+#     worker's export volume, so Wazuh's rules watch Palisade too (ADR-0011).
 # Needs Docker Compose 2.24.4 or later (the !override and !reset tags).
 
 services:
@@ -45,6 +47,24 @@ services:
       WAZUH_AGENT_GROUP: default
     depends_on: [wazuh.manager]
 
+  palisade-audit-agent:
+    # Started by make wazuh after the "palisade" group and rules exist (it enrolls into that
+    # group, whose shared configuration tells it to ship /var/log/palisade/audit.jsonl).
+    image: wazuh/wazuh-agent:${WAZUH_VERSION:?run make wazuh}
+    hostname: palisade-forged
+    restart: unless-stopped
+    environment:
+      WAZUH_MANAGER_SERVER: wazuh.manager
+      WAZUH_AGENT_NAME: palisade-forged
+      WAZUH_AGENT_GROUP: palisade
+    volumes:
+      - palisade-audit-export:/var/log/palisade:ro
+    depends_on: [wazuh.manager]
+
 networks:
   palisade-tools:
     external: true # created by Palisade Forged's own stack (make dev)
+
+volumes:
+  palisade-audit-export:
+    external: true # written by Palisade Forged's worker; read-only here
