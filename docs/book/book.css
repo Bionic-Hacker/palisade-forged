@@ -1,0 +1,85 @@
+@page {
+  size: Letter;
+  margin: 0.95in 0.9in 0.9in 0.9in;
+  @top-left { content: "Building Palisade Forged"; font: 500 7.5pt Inter; color: #7A869A; letter-spacing: 0.08em; text-transform: uppercase; }
+  @top-right { content: string(chap); font: 500 7.5pt Inter; color: #7A869A; }
+  @bottom-right { content: counter(page); font: 600 8pt Inter; color: #3B5B80; }
+  @bottom-left { content: "Volume 1"; font: 400 7.5pt Inter; color: #9AA6B8; }
+}
+@page cover { margin: 0; @top-left { content: none } @top-right { content: none } @bottom-right { content: none } @bottom-left { content: none } }
+@page part { margin: 0; @top-left { content: none } @top-right { content: none } @bottom-right { content: none } @bottom-left { content: none } }
+@page front { @top-right { content: none } }
+
+html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9.6pt; line-height: 1.52; color: #1B2333; }
+body { margin: 0; }
+p { margin: 0 0 0.62em; orphans: 3; widows: 3; hyphens: auto; }
+a { color: #1E5FD9; text-decoration: none; }
+strong { font-weight: 650; color: #0F172A; }
+code { font-family: "DejaVu Sans Mono", monospace; font-size: 0.84em; background: #EEF2F7; padding: 0.05em 0.28em; border-radius: 2px; color: #233; }
+pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.9pt; line-height: 1.45; background: #F2F5F9; border-left: 3px solid #4C8DFF; padding: 0.6em 0.8em; margin: 0.4em 0 0.9em; white-space: pre-wrap; word-wrap: break-word; page-break-inside: avoid; border-radius: 0 3px 3px 0; }
+pre code { background: none; padding: 0; font-size: 1em; color: #13203A; }
+ul, ol { margin: 0.2em 0 0.8em; padding-left: 1.35em; }
+li { margin: 0.18em 0; }
+li > p { margin-bottom: 0.35em; }
+
+/* Cover */
+.cover { page: cover; height: 11in; background: #0B1220; color: #E6EBF2; padding: 1.15in 0.95in 0.8in; box-sizing: border-box; position: relative; page-break-after: always; }
+.cover .logo { width: 1.05in; height: auto; }
+.cover-kicker { font: 700 10pt Inter; letter-spacing: 0.32em; margin-top: 0.35in; color: #E6EBF2; }
+.cover-kicker span { color: #4C8DFF; }
+.cover-title { font: 700 34pt "Inter Display", Inter; line-height: 1.05; margin: 0.25in 0 0.2in; color: #FFFFFF; letter-spacing: -0.01em; }
+.cover-sub { font: 400 13pt Inter; color: #C9D3E1; max-width: 5.6in; line-height: 1.4; }
+.cover-sub2 { font: 600 10pt Inter; color: #4C8DFF; letter-spacing: 0.06em; text-transform: uppercase; margin-top: 0.3in; }
+.cover-foot { position: absolute; bottom: 0.8in; left: 0.95in; right: 0.95in; border-top: 1px solid #2A3550; padding-top: 0.18in; font-size: 9.5pt; color: #9AA6B8; }
+.cover-foot p { margin: 0.1em 0; }
+.cover-ed { color: #E6EBF2; font-weight: 600; }
+.cover-tag { color: #7FA3C8; letter-spacing: 0.08em; }
+
+.colophon { page: front; page-break-after: always; padding-top: 4.6in; font-size: 8.2pt; color: #475569; }
+.colophon p { margin-bottom: 0.8em; }
+
+/* Contents */
+.toc { page: front; page-break-after: always; }
+.toc-title { font: 700 22pt "Inter Display", Inter; color: #0B1220; margin: 0 0 0.3in; }
+.toc ul { list-style: none; padding: 0; margin: 0; }
+.toc li { margin: 0; }
+.toc li.toc-part { font-weight: 700; color: #0B1220; margin-top: 0.85em; padding-top: 0.35em; border-top: 1px solid #D5DCE6; font-size: 9.6pt; text-transform: none; }
+.toc li.toc-ch { padding-left: 1.2em; font-size: 9.2pt; line-height: 1.75; }
+.toc li a { color: inherit; }
+.toc li a::after { content: leader(dotted) target-counter(attr(href), page); color: #3B5B80; font-weight: 500; }
+
+/* Part pages */
+.part { page: part; height: 11in; background: #0B1220; color: #E6EBF2; box-sizing: border-box; padding: 3.3in 0.95in 0; page-break-before: always; page-break-after: always; }
+.part h1 { font: 700 30pt "Inter Display", Inter; color: #FFFFFF; margin: 0.08in 0 0.25in; line-height: 1.1; string-set: chap content(); }
+.part-num { font: 700 10pt Inter; letter-spacing: 0.3em; text-transform: uppercase; color: #4C8DFF; margin: 0; }
+.part-lede { font: 400 12pt Inter; color: #C9D3E1; max-width: 5.3in; line-height: 1.45; border-left: 3px solid #4C8DFF; padding-left: 0.18in; }
+
+/* Chapters */
+h1.chapter { font: 700 20pt "Inter Display", Inter; color: #0B1220; margin: 0 0 0.12in; page-break-before: always; line-height: 1.15; string-set: chap content(); padding-bottom: 0.1in; border-bottom: 2px solid #4C8DFF; }
+.preface h1 { page-break-before: auto; }
+.lede { font-size: 11pt; color: #3B5B80; line-height: 1.45; margin: 0.12in 0 0.22in; }
+h2 { font: 700 12.2pt Inter; color: #0F172A; margin: 1.15em 0 0.4em; page-break-after: avoid; }
+h3 { font: 650 10.2pt Inter; color: #1E3A66; margin: 1em 0 0.3em; page-break-after: avoid; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; margin: 0.5em 0 0.15em; font-size: 8.3pt; line-height: 1.38; page-break-inside: auto; }
+thead { display: table-header-group; }
+tr { page-break-inside: avoid; }
+th { text-align: left; font-weight: 650; color: #0B1220; background: #E6EDF7; border-bottom: 1.5px solid #3B5B80; padding: 0.38em 0.5em; }
+td { border-bottom: 0.5px solid #D5DCE6; padding: 0.36em 0.5em; vertical-align: top; }
+td code, th code { font-size: 0.86em; }
+.tcap { font-size: 7.6pt; color: #5B6B82; margin: 0.25em 0 1.1em; font-style: italic; }
+
+/* Callouts and procedures */
+.callout { background: #EEF4FF; border-left: 3px solid #4C8DFF; padding: 0.6em 0.9em 0.2em; margin: 0.6em 0 1em; page-break-inside: avoid; border-radius: 0 3px 3px 0; }
+.warn { background: #FFF5EB; border-left: 3px solid #D97706; padding: 0.6em 0.9em 0.2em; margin: 0.6em 0 1em; page-break-inside: avoid; border-radius: 0 3px 3px 0; }
+.warn strong:first-child { color: #9A4A00; }
+.proc { background: #F4F6FA; border: 1px solid #D5DCE6; padding: 0.65em 0.9em 0.25em; margin: 0.3em 0 1em; border-radius: 3px; page-break-inside: avoid; }
+.proc strong:first-child { color: #1E5FD9; }
+
+figure { margin: 0.6em 0 1.2em; page-break-inside: avoid; }
+figure .diagram { border: 1px solid #D5DCE6; border-radius: 4px; padding: 0.15in; background: #FBFCFE; }
+figure svg { width: 100%; height: auto; }
+figcaption { font-size: 7.6pt; color: #5B6B82; font-style: italic; margin-top: 0.35em; }
+
+.gloss { margin: 0 0 0.55em; padding-left: 1em; text-indent: -1em; }

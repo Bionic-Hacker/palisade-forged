@@ -5,7 +5,7 @@ GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79
 
 .PHONY: help env env-check dev down logs clean migrate smoke verify-hardening create-tenant create-admin \
         verify-audit rotate-keys new-key backup restore image-freshness permissions-matrix install test \
-        wazuh wazuh-login wazuh-status wazuh-down wazuh-destroy smoke-wazuh \
+        wazuh wazuh-login wazuh-status wazuh-down wazuh-destroy smoke-wazuh book \
         test-backend test-frontend lint typecheck security secrets-scan lock-backend precommit check
 
 help: ## Show available targets
@@ -97,6 +97,11 @@ wazuh-destroy: ## Stop the Wazuh lab and delete its data, certificates and lab p
 
 smoke-wazuh: ## End to end against the Wazuh lab: register, pin, sign in, sync (make dev and make wazuh first)
 	python3 scripts/smoke-wazuh.py
+
+book: ## Build the project book PDF into docs/book/out/ (docs/book/README.md)
+	@test -x docs/book/.venv/bin/python || python3 -m venv docs/book/.venv
+	@docs/book/.venv/bin/pip install --quiet -r docs/book/requirements.txt
+	docs/book/.venv/bin/python docs/book/build.py
 
 verify-hardening: ## Check container, network and HTTP hardening of the running stack
 	./scripts/verify-hardening.sh

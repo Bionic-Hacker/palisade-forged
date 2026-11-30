@@ -1,0 +1,5 @@
+# Book build only (make book). Not part of the application.
+weasyprint==70.0
+Markdown==3.11
+pymdown-extensions==12.3
+Pygments==2.21.0

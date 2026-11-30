@@ -125,6 +125,7 @@ scripts/    smoke tests, hardening checks, the Wazuh lab, backup and restore, te
 scanning/   Semgrep project rules (tested against annotated examples)
 docs/adr/   architecture decision records
 docs/runbooks/  operating procedures: the Wazuh lab, backup and restore, key rotation
+docs/book/  the project book: technical record and runbook (make book)
 ```
 
 ## Architecture and plan

@@ -1,0 +1,358 @@
+<div class="part" markdown="1">
+<p class="part-num">Part IV</p>
+# Runbook {#part-4}
+<p class="part-lede">Procedures to build, verify, operate and repair the lab. Each uses the same layout: When, Before you start, Steps, Expected result, If it fails.</p>
+</div>
+
+# R1 · Build the lab from nothing {#r-1}
+
+<div class="proc" markdown="1">
+
+**When:** a new machine, or a fresh clone.
+
+**Before you start:** Linux or WSL with Docker and Docker Compose 2.24.4 or later (the Wazuh lab needs it), `make`, `openssl`, `git`, and Python 3.10 or later (the smoke tests use only its standard library). Ports 8080 and 8000 free on `127.0.0.1`, or see step 3.
+
+</div>
+
+**Steps**
+
+1. Clone the repository and enter it.
+
+    ```bash
+    git clone https://github.com/Bionic-Hacker/palisade-forged.git
+    cd palisade-forged
+    ```
+
+2. Build and start the stack. The first run creates `.env` with a different random secret for every placeholder (mode 600, ignored by git), then builds and starts the containers.
+
+    ```bash
+    make dev
+    ```
+
+    *Expected output (last line):*
+
+    ```
+    Palisade Forged:  http://localhost:8080   API health: http://localhost:8000/api/v1/health
+    ```
+
+3. **Only if** another stack already uses 8080 or 8000 (SentinelEdge uses both): set `PALISADE_WEB_PORT` and `PALISADE_API_PORT` in `.env`, keep the first `PALISADE_PUBLIC_ORIGINS` entry in step with the web port, then recreate the stack.
+
+    ```bash
+    docker compose down && make dev
+    ```
+
+4. Put `PALISADE_MFA_ENCRYPTION_KEY` from `.env` into a password manager now. `PALISADE_BACKUP_PASSPHRASE` joins it after the first backup (R6).
+
+<div class="warn" markdown="1">
+
+**Data warning.** `make clean` and `docker compose down -v` delete the database volume: every account, the audit chains and the integration registry. Use `make down` to stop the stack and keep the data. Take a backup (R6) before anything that recreates volumes.
+
+</div>
+
+**Expected result:** five containers: `web` and `api` running, `db` healthy, `worker` running, `migrate` exited after applying migrations.
+
+**If it fails:** the start-up diagnosis prints the reason. `docker compose down && make dev` recreates any half-configured container. "A `.env` from an older slice" means a new slice needs a secret your `.env` lacks: `make env-check` names it.
+
+# R2 · Create accounts and sign in {#r-2}
+
+<div class="proc" markdown="1">
+
+**When:** after R1 on a new database; whenever a second administrator or a new tenant is needed.
+
+**Before you start:** an authenticator app (any TOTP app). There are no default credentials: every account starts from the CLI or from an administrator.
+
+</div>
+
+**Steps**
+
+1. Create the first administrator in the `lab` tenant.
+
+    ```bash
+    make create-admin EMAIL=<you@example.com>
+    ```
+
+    The command prints `One-time password: <value>`. It works once.
+
+2. Open <http://localhost:8080>, sign in with the email and the one-time password, choose your own password, scan the QR code into your authenticator and enter its code, then store the recovery codes shown (they are shown once).
+
+3. Create a **second administrator** the same way (step 1, another address). Four-eyes approvals need two people; through the API, granting administrator access itself needs a second approver, so the CLI is the audited break-glass path.
+
+4. Create **Security Engineers** (they register tools) from **Administration** in the interface. Each receives a temporary password and goes through step 2.
+
+5. Optional: another tenant, then its administrator.
+
+    ```bash
+    make create-tenant SLUG=acme NAME="Acme Corp"
+    make create-admin EMAIL=admin@acme.example TENANT=acme
+    ```
+
+**Expected result:** you reach the overview page; the sidebar shows only the modules your role may use.
+
+**If it fails:** a temporary password expires after 72 hours; an administrator reissues it. Five wrong passwords lock an account for 15 minutes.
+
+# R3 · Verify a build {#r-3}
+
+<div class="proc" markdown="1">
+
+**When:** after every `make dev` that follows a code change, and before reporting a slice as working.
+
+</div>
+
+**Steps**
+
+1. Platform and identity checks end to end, in throwaway tenants of their own.
+
+    ```bash
+    make smoke
+    ```
+
+    *Expected output (last line):* `All identity and tenancy checks passed`
+
+2. Container, network and HTTP hardening.
+
+    ```bash
+    make verify-hardening
+    ```
+
+    Every line must read `PASS`: non-root users, read-only filesystems, no capabilities, `no-new-privileges`, the database unpublished and on an internal network, only the API on the tools network, the worker without a port or JWT key, the audit export owned by the worker alone, localhost-only bindings, and the security headers.
+
+3. Every tenant's audit chain.
+
+    ```bash
+    make verify-audit
+    ```
+
+    *Expected output:* one line per tenant, each `intact`, with its record count and head hash.
+
+**If it fails:** the failing line names the check. A broken audit chain is an incident: go to R5.
+
+# R4 · Run and connect the Wazuh lab {#r-4}
+
+<div class="proc" markdown="1">
+
+**When:** to give Palisade a real SIEM: agents into Assets, alerts into Detections, and Palisade's own audit trail watched by Wazuh.
+
+**Before you start:** the stack running (R1) and a Security Engineer account (R2). About 4 GB of free memory. On Linux and WSL, `vm.max_map_count` of at least 262144 (the script checks and says so if it is lower):
+
+```bash
+sudo sysctl -w vm.max_map_count=262144
+```
+
+</div>
+
+**Steps**
+
+1. Start Wazuh. The first run takes about 3 to 5 minutes.
+
+    ```bash
+    make wazuh
+    ```
+
+    It fetches Wazuh's own deployment at v4.14.11 (refused unless the tag points to the expected commit), generates lab secrets in `lab/wazuh/state/`, generates Wazuh's internal certificates once, starts the manager, indexer, dashboard and the `lab-linux-01` agent, creates the two read-only `palisade` users, installs Palisade's rules and tests them (`rule 100201 matches its sample event`, and so on), starts the `palisade-forged` audit agent and waits for its configuration, then prints what to enter in Palisade, including both certificate fingerprints. `make wazuh-login` prints that again at any time.
+
+2. In Palisade, as the engineer: **Integrations → Register a tool**: Wazuh, mode Live, `https://wazuh.manager:55000`, username `palisade` and the printed password.
+
+3. **Certificate → Read the server's certificate.** Compare the SHA-256 with the one `make wazuh` printed. **Trust it only if every pair matches**, then **Trust this certificate**.
+
+4. **Check health**, then **Sync assets.** *Expected:* "signed in as palisade: Wazuh 4.14.11 on wazuh.manager, N of N agents active"; the agents appear on **Assets**, labelled `LIVE`.
+
+5. Repeat steps 2 to 4 for the indexer: connector **Wazuh indexer**, `https://wazuh.indexer:9200`, the indexer password, the indexer fingerprint, then **Sync alerts**. *Expected:* Detections fills with the last 24 hours of alerts, each with severity, ATT&CK technique and host.
+
+6. Prove the whole chain end to end (about 8 minutes):
+
+    ```bash
+    make smoke-wazuh
+    ```
+
+    *Expected output (last line):* `All Wazuh connector checks passed`
+
+From then on the worker syncs both integrations every five minutes (`PALISADE_SYNC_INTERVAL_SECONDS` in `.env`).
+
+| Command | What it does |
+|---|---|
+| `make wazuh-status` | Show the Wazuh containers |
+| `make wazuh-down` | Stop Wazuh; its data is kept |
+| `make wazuh` | Start it again (fast after the first time) |
+| `make wazuh-destroy` | Delete Wazuh's data, certificates and lab passwords |
+{: .caption="Table R4.1 · Day-to-day Wazuh commands"}
+
+**If it fails:** see the Wazuh rows of R9. After `make wazuh-destroy` and a new `make wazuh`, both servers have new certificates and new `palisade` passwords: re-trust the certificates and replace the logins (or register new integrations).
+
+# R5 · Palisade's audit trail in Wazuh {#r-5}
+
+<div class="proc" markdown="1">
+
+**When:** to confirm the trail works; and immediately if Detections shows *"Palisade Forged: the audit chain is broken"*.
+
+</div>
+
+**Confirm it works**
+
+1. Sign in with a wrong password eight or more times within two minutes, spread over two or three accounts so none locks.
+2. Wait a minute or two (the worker exports every 30 seconds; the next alert sync brings it in).
+3. On **Detections**, look for *"Palisade Forged: repeated failed sign-ins from &lt;address&gt; (brute force)"* on host `palisade-forged`, labelled `LIVE`. In the Wazuh dashboard: **Threat Hunting**, agent `palisade-forged`.
+
+**If the audit chain is broken**
+
+<div class="warn" markdown="1">
+
+A record in that tenant's audit log no longer matches its hash: someone changed the database directly. The tenant's export has stopped at that record **on purpose**. Do not restart anything to make the alert go away.
+
+</div>
+
+1. Find the tenant and the first broken record.
+
+    ```bash
+    make verify-audit
+    ```
+
+2. Treat it as an incident: establish who has database access and what changed (the record's neighbours, database logs, the last good backup). Preserve the evidence before changing anything.
+3. When it is understood and the evidence preserved, restore the last good backup (R6). The restore verifies every chain, and the export resumes from the restored position (records after it are sent to Wazuh again; nothing is lost).
+
+**If no Palisade alerts arrive:** see R9.
+
+# R6 · Back up and restore {#r-6}
+
+<div class="proc" markdown="1">
+
+**When:** back up daily (or before any risky change); restore after data loss or a confirmed tampering incident.
+
+**Before you start:** a restore needs two secrets, both kept in a password manager **apart from the backups**: `PALISADE_BACKUP_PASSPHRASE` (created by the first backup) and the `PALISADE_MFA_ENCRYPTION_KEY` in use when the backup was made.
+
+</div>
+
+**Take a backup**
+
+```bash
+make backup
+```
+
+*Expected output:*
+
+```
+Backup written: backups/palisade-<time>.dump.gpg (<size>, <n> archive entries, verified readable)
+```
+
+Copy the file off the machine. It is encrypted, so it is safe in storage you do not fully trust. The newest 14 are kept (`BACKUP_KEEP=30 make backup` keeps more; `BACKUP_DIR=/mnt/usb make backup` writes elsewhere). To schedule it daily at 02:15, add with `crontab -e`:
+
+```
+15 2 * * * cd /path/to/palisade-forged && ./scripts/backup.sh >> backups/backup.log 2>&1
+```
+
+**Restore**
+
+<div class="warn" markdown="1">
+
+A restore **replaces the whole database**. Anything written after the backup was taken is gone.
+
+</div>
+
+```bash
+make restore FILE=backups/palisade-<time>.dump.gpg
+```
+
+Type `restore` when asked. The script decrypts the file (a wrong passphrase or a single changed byte stops it with nothing changed), stops the API, worker and web proxy, rebuilds the schema in one transaction (any failure rolls back), starts them again and verifies every tenant's audit chain. *Expected output:* `Restore complete: every tenant's audit chain verifies.` Then run `make smoke`.
+
+- **On a new machine:** clone, put back `.env` (or `make env`, then restore the two secrets), `make dev`, then restore.
+- **A backup from before a key rotation:** put its key in `PALISADE_MFA_PREVIOUS_ENCRYPTION_KEY`, `make dev`, restore, then `make rotate-keys` (R7).
+- **A backup from an older version:** after the restore, `make migrate`.
+
+**Test the restore monthly**, and after any change to the database or these scripts:
+
+```bash
+make backup && RESTORE_CONFIRM=yes make restore FILE="$(ls -1 backups/*.dump.gpg | tail -n 1)" && make smoke
+```
+
+**If it fails:** `Could not decrypt`: wrong passphrase or altered file. `The restore failed and was rolled back`: nothing changed; the line above is PostgreSQL's reason. A chain that does not verify after restore: restore an earlier backup and treat it as an incident.
+
+# R7 · Rotate the encryption key {#r-7}
+
+<div class="proc" markdown="1">
+
+**When:** yearly, when someone who could read the key leaves, or at once if it may have leaked. No downtime; nobody is signed out.
+
+</div>
+
+**Steps**
+
+1. Back up (R6). That backup can only be read with the **old** key.
+2. Make a new key: `make new-key`.
+3. In `.env`, move the current value to the previous slot and put the new key in the current slot:
+
+    ```
+    PALISADE_MFA_ENCRYPTION_KEY=<the new key>
+    PALISADE_MFA_PREVIOUS_ENCRYPTION_KEY=<the old key>
+    ```
+
+4. Restart with both keys: `make dev`.
+5. Re-encrypt everything under the new key: `make rotate-keys`. It prints per-tenant counts and audits `security.keys_rotated`. Safe to run again.
+6. Confirm nothing is left under the old key:
+
+    ```bash
+    make rotate-keys CHECK=1
+    ```
+
+    *Expected output:* `Nothing is under the previous key: it can be removed.` (exit code 0)
+
+7. Delete the `PALISADE_MFA_PREVIOUS_ENCRYPTION_KEY` line and `make dev` again.
+8. Verify: sign in with MFA, run an integration health check, `make verify-audit`.
+
+**If it fails:** exit code 2 with `UNREADABLE` secrets means neither key reads them: put the right old key back in the previous slot and run again. **Never remove the previous key while anything is unreadable.** Credential fingerprints change after a rotation; that is expected (they are keyed).
+
+# R8 · Make a change: the gate {#r-8}
+
+<div class="proc" markdown="1">
+
+**When:** for every change to code, configuration or scripts. The rule: **tested on localhost before it is pushed to GitHub.**
+
+</div>
+
+1. Work on a branch named for the slice, never on `main`.
+2. Run everything CI runs, locally:
+
+    ```bash
+    make check
+    ```
+
+    (lint, strict types, tests against a real PostgreSQL with the 90% coverage gate, Bandit, pip-audit, npm audit, Gitleaks)
+
+3. Run the stack and its checks: `make dev && make smoke && make verify-hardening`, plus `make smoke-wazuh` if the change touches integrations or the Wazuh lab.
+4. Push the branch and open the pull request **as a draft**, so CI runs while the owner tests.
+5. The owner runs steps 2 and 3 on their machine and confirms. Anything found becomes a fix on the same branch, a test or check where possible, and a line in the slice's ADR.
+6. When CI is green on the final commit: **squash-merge**. The owner tags releases.
+7. Update the book: the slice's chapter in Part II or III, and any runbook procedure it changed.
+
+# R9 · Troubleshooting {#r-9}
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `make dev` stops partway | A container started half-configured | Read the diagnosis; `docker compose down && make dev` |
+| "a `.env` from an older slice" | The new slice needs a secret `.env` lacks | `make env-check` names it; add it (or `make env` for a new lab) |
+| Port already in use | Another stack on 8080/8000 | R1 step 3 |
+| Sign-in refused after correct password | Account locked (5 failures, 15 minutes) or rate limited (429, `Retry-After`) | Wait; an administrator can reset the password |
+| Integration: "TLS verification failed ... pin it" | The certificate has not been trusted | R4 step 3 |
+| Integration: "the server's certificate does not match the pinned one" | The tool presents a new certificate | Expected after `make wazuh-destroy` or certificate regeneration; otherwise investigate before re-trusting |
+| Integration: "Wazuh refused the stored login" | The password changed on the Wazuh side | **Replace login** with the value from `make wazuh-login` |
+| Indexer: "has no wazuh-alerts-\* indices yet" | A new lab has not written an alert | Wait a few minutes; the worker keeps trying |
+| Nothing new on Detections | A sync is failing | `docker compose logs worker` shows each run and its reason |
+| `make wazuh`: "start Palisade Forged first" | The stack is not running | `make dev` first |
+| `make wazuh`: "the palisade-audit-export volume does not exist" | `make dev` has not run with Slice 4 or later | `make dev`, then `make wazuh` |
+| Wazuh API never comes up | Usually low memory | `make wazuh-status`; `docker compose -p palisade-wazuh logs wazuh.manager` |
+| No Palisade alerts (rules 100195–100299) | Agent not reading the export, or worker not writing it | `docker compose -p palisade-wazuh logs palisade-audit-agent` (enrolled in group `palisade`, reading `/var/log/palisade/audit.jsonl`); `docker compose logs worker` (look for `audit exported`) |
+| `make wazuh` repeats "still waiting for the Wazuh indexer to accept changes", then `curl: (60) ... unable to get local issuer certificate` | Certificates regenerated while Wazuh kept running on the old ones (Chapter 14) | One-time recovery below |
+{: .caption="Table R9.1 · Symptoms, causes and fixes"}
+
+**One-time recovery: certificates regenerated under running containers.** With the Slice 4 version of the scripts checked out:
+
+```bash
+docker compose -p palisade-wazuh down   # removes the Wazuh containers; no -v, so Wazuh's data stays
+make wazuh
+```
+
+Then, on **Integrations**, re-check the **Wazuh Indexer** certificate and trust the fingerprint `make wazuh` printed; the browser will warn about the dashboard's certificate once more.
+
+<div class="callout" markdown="1">
+
+**Status of this procedure:** written from the diagnosis in Chapter 14 and checked with shellcheck; it becomes a confirmed procedure when the owner's next run of the Slice 4 check passes. If it does not, this entry is replaced with what worked.
+
+</div>
