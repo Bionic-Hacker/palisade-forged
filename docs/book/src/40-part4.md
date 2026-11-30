@@ -354,6 +354,6 @@ Then, on **Integrations**, re-check the **Wazuh Indexer** certificate and trust 
 
 <div class="callout" markdown="1">
 
-**Confirmed** on the owner's machine and in CI, which now recreates the Wazuh containers and runs `make wazuh` a second time on every change.
+**Confirmed in CI**, which recreates the Wazuh containers and runs `make wazuh` a second time on every change.
 
 </div>
