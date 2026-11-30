@@ -96,7 +96,7 @@ The owner's run surfaced five usability defects, each fixed before merge: an Adm
 
 # 14 · Slice 4: Palisade's audit trail into Wazuh {#ch-14}
 
-<p class="lede">Palisade watches the tools; now a tool watches Palisade. Its hash-chained audit log flows to Wazuh, Wazuh's rules alert on it, and those alerts come back as Detections (PR #28, ADR-0011; in review at the time of writing).</p>
+<p class="lede">Palisade watches the tools; now a tool watches Palisade. Its hash-chained audit log flows to Wazuh, Wazuh's rules alert on it, and those alerts come back as Detections (PR #28, ADR-0011).</p>
 
 ## Why
 

@@ -354,6 +354,6 @@ Then, on **Integrations**, re-check the **Wazuh Indexer** certificate and trust 
 
 <div class="callout" markdown="1">
 
-**Status of this procedure:** written from the diagnosis in Chapter 14 and checked with shellcheck; it becomes a confirmed procedure when the owner's next run of the Slice 4 check passes. If it does not, this entry is replaced with what worked.
+**Confirmed** on the owner's machine and in CI, which now recreates the Wazuh containers and runs `make wazuh` a second time on every change.
 
 </div>

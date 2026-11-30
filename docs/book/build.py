@@ -92,8 +92,8 @@ def main() -> None:
 </section>
 <section class="colophon">
   <p><strong>Building Palisade Forged</strong><br>{EDITION}<br>{DATE}</p>
-  <p>Covers Phase 0 (architecture), Phase 1, Slices 1 to 6 (tagged v0.1.0), and Phase 2, Slices 1 to 3 (merged) and Slice 4 (pull request #28, in review at the time of writing: its CI is green and the owner's localhost check is in progress).</p>
-  <p>Repository: github.com/Bionic-Hacker/palisade-forged. Every technical claim in this book is drawn from the repository's code, tests, architecture decision records, runbooks and CI history. Runbook procedures contain only commands that have been run successfully; the one exception is marked where it appears.</p>
+  <p>Covers Phase 0 (architecture), Phase 1, Slices 1 to 6 (tagged v0.1.0), and Phase 2, Slices 1 to 4 (merged; Slice 4 as pull request #28, after its owner's localhost check).</p>
+  <p>Repository: github.com/Bionic-Hacker/palisade-forged. Every technical claim in this book is drawn from the repository's code, tests, architecture decision records, runbooks and CI history. Runbook procedures contain only commands that have been run successfully.</p>
   <p>Compliance content is mapping and gap analysis only. Palisade Forged does not claim FedRAMP, FISMA, CMMC or ISO certification.</p>
   <p>Wazuh, OpenVAS, Velociraptor, osquery, Fleet, MeshCentral, Suricata, Zeek, Nuclei, Nessus and other product names belong to their owners and are used only to identify the tools integrated.</p>
 </section>
