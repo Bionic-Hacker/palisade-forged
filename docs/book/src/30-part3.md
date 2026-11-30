@@ -169,7 +169,7 @@ With those changes the CI run passed end to end: all six logtest samples matched
 
 ## What the owner's check found: certificates regenerated
 
-On the owner's machine, `make wazuh` stalled at *"still waiting for the Wazuh indexer to accept changes"* and failed with `curl: (60) ... unable to get local issuer certificate`. The cause dated from Slice 2. The script's test for `root-ca.pem` failed on every run although the file existed, so each run generated new certificates (two consecutive runs both printed *"Generating Wazuh's internal certificates"*). Wazuh's certificate generator leaves its output owned by root, and the most likely reason is that the directory is unreadable to the owner's user; the next check will confirm it with `ls -ld`. That went unnoticed until the first `make wazuh` with Wazuh already running: the containers kept serving the old certificates, and nothing could verify the indexer against the new CA. CI never runs `make wazuh` twice, so it could not see this.
+On the owner's machine, `make wazuh` stalled at *"still waiting for the Wazuh indexer to accept changes"* and failed with `curl: (60) ... unable to get local issuer certificate`. The cause dated from Slice 2. Wazuh's certificate generator leaves its output in a directory only root can open (`dr-x------ root`, confirmed with `ls -ld` on the owner's machine). The script's test for `root-ca.pem` therefore failed on every run although the file existed, and each run generated new certificates (two consecutive runs both printed *"Generating Wazuh's internal certificates"*). That went unnoticed until the first `make wazuh` with Wazuh already running: the containers kept serving the old certificates, and nothing could verify the indexer against the new CA. CI never runs `make wazuh` twice, so it could not see this.
 
 The fixes, on the Slice 4 branch:
 
@@ -178,4 +178,6 @@ The fixes, on the Slice 4 branch:
 - the waiting message now shows the indexer's last error instead of only "still waiting";
 - `make wazuh-destroy` removes the root-owned certificates from inside a container, where a plain `rm -rf` would stop at them.
 
-The one-time recovery for a lab already in this state is in Runbook R9, and is recorded in the repository's Wazuh runbook and in ADR-0011.
+The recovery (recreate the Wazuh containers, then `make wazuh`) exposed one more problem. Recreated agent containers lose their enrollment keys, and Wazuh refuses to enroll a new agent under a name whose old registration disconnected less than an hour ago: the old `palisade-forged` registration sat *disconnected* and `make wazuh` timed out waiting for it. `make wazuh` now waits for both lab agents, and an agent still disconnected after 45 seconds has its stale registration removed through Wazuh's API and its container restarted, once. CI now runs the owner's path on every change: after the end-to-end test it recreates the Wazuh containers and runs `make wazuh` again, which must neither regenerate certificates nor leave an agent disconnected.
+
+The recovery for a lab already in this state is in Runbook R9, and both findings are recorded in the repository's Wazuh runbook and in ADR-0011.

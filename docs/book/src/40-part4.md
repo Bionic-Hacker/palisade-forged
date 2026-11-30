@@ -339,6 +339,7 @@ make backup && RESTORE_CONFIRM=yes make restore FILE="$(ls -1 backups/*.dump.gpg
 | `make wazuh`: "the palisade-audit-export volume does not exist" | `make dev` has not run with Slice 4 or later | `make dev`, then `make wazuh` |
 | Wazuh API never comes up | Usually low memory | `make wazuh-status`; `docker compose -p palisade-wazuh logs wazuh.manager` |
 | No Palisade alerts (rules 100195–100299) | Agent not reading the export, or worker not writing it | `docker compose -p palisade-wazuh logs palisade-audit-agent` (enrolled in group `palisade`, reading `/var/log/palisade/audit.jsonl`); `docker compose logs worker` (look for `audit exported`) |
+| `make wazuh`: "the palisade-forged agent did not become active" (last: `…disconnected…`) | Its container was recreated and lost its key; Wazuh will not re-enroll the same name for an hour | Current `make wazuh` removes the stale registration and restarts the agent; run `make wazuh` again |
 | `make wazuh` repeats "still waiting for the Wazuh indexer to accept changes", then `curl: (60) ... unable to get local issuer certificate` | Certificates regenerated while Wazuh kept running on the old ones (Chapter 14) | One-time recovery below |
 {: .caption="Table R9.1 · Symptoms, causes and fixes"}
 
