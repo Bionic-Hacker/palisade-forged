@@ -157,6 +157,11 @@ new ones (or set the new passwords and trust the new certificates).
   one in (from `make wazuh-login`).
 - **"the Wazuh indexer has no wazuh-alerts-\* indices yet":** a brand-new lab has not written an
   alert yet. Give it a few minutes; the worker keeps trying.
+- **`make wazuh`: "the palisade-forged agent did not become active" (last: `…|disconnected|…`):**
+  the agent's container was recreated and lost its enrollment key, and Wazuh will not enroll a
+  new agent under the same name for an hour after the old one disconnected. Current versions of
+  `make wazuh` remove the stale registration and restart the container themselves; run
+  `make wazuh` again.
 - **Nothing new on Detections:** `docker compose logs worker` shows each run and why a sync failed.
 - **No Palisade alerts (rules 100195 to 100299):** `docker compose -p palisade-wazuh logs palisade-audit-agent`
   should show the agent enrolled in group `palisade` and reading `/var/log/palisade/audit.jsonl`;

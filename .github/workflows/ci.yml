@@ -192,7 +192,7 @@ jobs:
   wazuh:
     name: Wazuh lab end to end (make wazuh, register, pin, sign in, sync, alerts, worker, audit)
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 50
     needs: [backend, frontend]
     env:
       # A short schedule, so the smoke test can watch the worker sync on its own.
@@ -251,6 +251,14 @@ jobs:
           assert not [x for x in lines if x["palisade"]["event"] == "audit_chain_broken"]
           print(f"{len(events)} records from {len(by_tenant)} tenants, every link intact")
           PY
+      - name: make wazuh again after the containers are recreated (the owner's path)
+        run: |
+          # Recreated agent containers lose their keys, and the certificate directory the generator
+          # leaves is root-owned: a second run must neither regenerate certificates nor leave the
+          # agents disconnected. Volumes are kept (no -v).
+          docker compose -p palisade-wazuh down
+          make wazuh | tee /tmp/second-run
+          ! grep -q "Generating Wazuh's internal certificates" /tmp/second-run
       - name: Logs on failure
         if: failure()
         run: |

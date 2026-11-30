@@ -365,31 +365,44 @@ SAMPLES
   ((failed == 0)) || fail "Palisade's rules do not match their sample events (see above)"
 }
 
-# The audit agent must be in the palisade group (whose shared configuration names the export
-# file) and have that configuration. Enrollment can land it in no group if the manager is busy,
-# so check, assign it through the API if needed, and wait until the configuration is synced.
-ensure_audit_agent() {
-  local admin state id status synced groups
-  say "Waiting for the palisade-forged agent to enroll and take the palisade group's configuration..."
+# Wait until a lab agent is active (and, given a group, in that group with its configuration
+# synced, which for palisade-forged is what names the audit export).
+# - Enrollment can land an agent in no group if the manager is busy: assign the group through
+#   the API.
+# - Recreated agent containers (after `docker compose ... down`) have lost their keys, and the
+#   manager refuses to enroll a new agent under a name whose old registration disconnected less
+#   than an hour ago. The old registration then sits "disconnected" while the new container
+#   cannot connect: remove the stale registration once and restart the container so it enrolls.
+ensure_agent() {
+  local name="$1" service="$2" group="${3:-}"
+  local admin state id status synced groups started=$SECONDS reenrolled=""
   admin=$(token_for wazuh-wui "$WAZUH_API_PASSWORD")
   for _ in $(seq 72); do
     state=$(api -H "Authorization: Bearer $admin" \
-      "$API/agents?name=palisade-forged&select=id,name,status,group,group_config_status" |
-      agent_state palisade-forged || true)
+      "$API/agents?name=$name&select=id,name,status,group,group_config_status" |
+      agent_state "$name" || true)
     if [[ -n "$state" ]]; then
       IFS='|' read -r id status synced groups <<<"$state"
-      if [[ ",$groups," != *",palisade,"* ]]; then
-        say "  assigning agent $id to the palisade group (it enrolled into: $groups)"
+      if [[ -n "$group" && ",$groups," != *",$group,"* ]]; then
+        say "  assigning agent $id ($name) to the $group group (it enrolled into: $groups)"
         api --fail-with-body -H "Authorization: Bearer $admin" \
-          -X PUT "$API/agents/$id/group/palisade?force_single_group=true" >/dev/null ||
-          fail "could not put the palisade-forged agent in the palisade group"
-      elif [[ "$status" == active && "$synced" == synced ]]; then
+          -X PUT "$API/agents/$id/group/$group?force_single_group=true" >/dev/null ||
+          fail "could not put the $name agent in the $group group"
+      elif [[ "$status" == active && (-z "$group" || "$synced" == synced) ]]; then
         return 0
+      elif [[ -z "$reenrolled" && ("$status" == disconnected || "$status" == never_connected) &&
+        $((SECONDS - started)) -ge 45 ]]; then
+        say "  agent $id ($name) is $status: removing the stale registration so its container enrolls again"
+        api --fail-with-body -H "Authorization: Bearer $admin" \
+          -X DELETE "$API/agents?agents_list=$id&status=all&older_than=0s" >/dev/null ||
+          fail "could not remove the stale $name registration (agent $id)"
+        compose restart "$service" >/dev/null
+        reenrolled=1
       fi
     fi
     sleep 5
   done
-  fail "the palisade-forged agent did not become active with the palisade configuration (last: ${state:-not enrolled}); see docker compose -p palisade-wazuh logs palisade-audit-agent"
+  fail "the $name agent did not become active${group:+ with the $group configuration} (last: ${state:-not enrolled}); see docker compose -p palisade-wazuh logs $service"
 }
 
 login() {
@@ -451,7 +464,9 @@ case "${1:-up}" in
     install_palisade_rules
     say "Starting the agent that ships Palisade Forged's audit log..."
     compose up -d --quiet-pull palisade-audit-agent
-    ensure_audit_agent
+    say "Waiting for the lab agents (lab-linux-01, and palisade-forged with the palisade group's configuration)..."
+    ensure_agent lab-linux-01 lab-agent
+    ensure_agent palisade-forged palisade-audit-agent palisade
     login
     ;;
   login)

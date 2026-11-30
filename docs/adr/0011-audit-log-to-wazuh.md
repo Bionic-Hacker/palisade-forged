@@ -96,9 +96,9 @@ repeated runs no longer add accounts and test integrations to the real `lab` ten
 
 ## Found in the owner's localhost check
 - **Certificates regenerated on every `make wazuh`.** The certificate generator (from Slice 2)
-  leaves its output owned by root. On the owner's machine the test for `root-ca.pem` failed on
-  every run although the file existed (most likely the directory is unreadable to the user), so
-  every run generated new certificates. That
+  leaves its output owned by root, in a directory only root can open (`dr-x------ root`, confirmed
+  on the owner's machine), so the test for `root-ca.pem` failed on every run although the file
+  existed, and every run generated new certificates. That
   went unnoticed until the first `make wazuh` with Wazuh already running: the containers kept the
   old certificates, nothing could verify the indexer against the new CA, and the indexer-user
   step failed with `curl: (60)`. CI never runs `make wazuh` twice, so it could not see this.
@@ -107,3 +107,12 @@ repeated runs no longer add accounts and test integrations to the real `lab` ten
   recreated (volumes kept); the waiting message shows the indexer's last error; and
   `make wazuh-destroy` removes the root-owned certificates from inside a container. Recovery for
   a lab already in this state: `docs/runbooks/wazuh-lab.md`, Troubleshooting.
+- **Agents disconnected after their containers were recreated.** The recovery above
+  (`docker compose -p palisade-wazuh down`, then `make wazuh`) recreates the agent containers,
+  which lose their enrollment keys. Wazuh refuses to enroll a new agent under a name whose old
+  registration disconnected less than an hour ago, so the old registration sat "disconnected"
+  and `make wazuh` timed out waiting for `palisade-forged`. `make wazuh` now waits for both lab
+  agents, and an agent still disconnected after 45 seconds has its stale registration removed
+  through the API and its container restarted, once. CI now runs that path: after the end-to-end
+  test it recreates the containers and runs `make wazuh` again, which must neither regenerate
+  certificates nor leave an agent disconnected.
