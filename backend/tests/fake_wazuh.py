@@ -111,6 +111,44 @@ def alert(
     return doc
 
 
+def vuln(
+    agent_id: str,
+    cve: str,
+    package: str = "openssl",
+    version: str = "3.0.7-27.amzn2023",
+    *,
+    arch: str = "x86_64",
+    severity: str = "High",
+    score: float = 7.5,
+    condition: str | None = "Package less than 3.0.8-1.amzn2023",
+    agent_name: str = "dc01.corp.example",
+) -> dict[str, Any]:
+    """One document as Wazuh 4.14 stores it in wazuh-states-vulnerabilities-*, with its _id
+    (agent, package and CVE together, as Wazuh builds it)."""
+    source: dict[str, Any] = {
+        "agent": {"id": agent_id, "name": agent_name, "type": "Wazuh", "version": "v4.14.11"},
+        "package": {"name": package, "version": version, "architecture": arch, "type": "rpm"},
+        "vulnerability": {
+            "id": cve,
+            "severity": severity,
+            "score": {"base": score, "version": "3.1"},
+            "category": "Packages",
+            "classification": "CVSS",
+            "description": f"{package}: an issue tracked as {cve}.",
+            "detected_at": "2026-11-30T10:00:00.000Z",
+            "published_at": "2024-01-15T00:00:00Z",
+            "enumeration": "CVE",
+            "reference": f"https://nvd.nist.gov/vuln/detail/{cve}",
+            "under_evaluation": False,
+            "scanner": {"vendor": "Wazuh", "source": "National Vulnerability Database"},
+        },
+        "wazuh": {"cluster": {"name": "wazuh.manager"}, "schema": {"version": "1.0.0"}},
+    }
+    if condition is not None:
+        source["vulnerability"]["scanner"]["condition"] = condition
+    return {"_id": f"{agent_id}_{package}-{version}-{arch}_{cve}", "_source": source}
+
+
 def _epoch_ms(value: str) -> int:
     text = value.replace("Z", "+00:00")
     if text[-5] in "+-" and text[-3] != ":":
@@ -133,6 +171,13 @@ class FakeWazuh:
     # "both" answers as the server API and the indexer; "api" or "indexer" answers the other's
     # requests the way the real one does (a tool registered against the wrong address).
     role: str = "both"
+    # The vulnerability state index (wazuh-states-vulnerabilities-*); None: not created yet.
+    vulnerabilities: list[dict[str, Any]] | None = None
+    vuln_fail_on_page: int | None = None  # answer this scroll page (1 = the second) with 500
+    vuln_shard_failure: bool = False  # report a failed shard on the first page
+    vuln_page_size: int | None = None  # override the requested page size
+    scrolls: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    scrolls_cleared: list[str] = field(default_factory=list)
     requests: list[dict[str, Any]] = field(default_factory=list)
 
     @property
@@ -224,8 +269,75 @@ def _handler(state: FakeWazuh) -> type[BaseHTTPRequestHandler]:
             hits = [{"_id": f"doc-{aid}", "_source": a, "sort": [ms, aid]} for ms, aid, a in page]
             return self._reply(200, {"hits": {"total": {"value": len(docs)}, "hits": hits}})
 
+        def _vulnerabilities(self, path: str, query: dict[str, list[str]]) -> None:
+            expected = base64.b64encode(f"{state.username}:{state.password}".encode()).decode()
+            if self.headers.get("Authorization") != f"Basic {expected}":
+                return self._reply(401, {"error": "Unauthorized"})
+            if "/wazuh-states-vulnerabilities-*" in state.forbidden:
+                return self._reply(403, {"error": "no permissions"})
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length) or b"{}")
+            state.searches.append(body)
+            if self.command == "DELETE":
+                for sid in body.get("scroll_id", []):
+                    state.scrolls.pop(sid, None)
+                    state.scrolls_cleared.append(sid)
+                return self._reply(200, {"succeeded": True})
+            if path == "/_search/scroll":
+                sid = body.get("scroll_id", "")
+                if sid not in state.scrolls:
+                    return self._reply(404, {"error": {"type": "search_context_missing_exception"}})
+                remaining = state.scrolls[sid]
+                page_no = int(sid.split("-")[-1]) + 1
+                if state.vuln_fail_on_page is not None and page_no == state.vuln_fail_on_page:
+                    return self._reply(500, {"error": {"type": "exception", "reason": "boom"}})
+                size = state.vuln_page_size or 1000
+                page, state.scrolls[sid] = remaining[:size], remaining[size:]
+                new_sid = f"{sid.rsplit('-', 1)[0]}-{page_no}"
+                state.scrolls[new_sid] = state.scrolls.pop(sid)
+                return self._reply(
+                    200,
+                    {
+                        "_scroll_id": new_sid,
+                        "timed_out": False,
+                        "_shards": {"total": 1, "successful": 1, "failed": 0},
+                        "hits": {"total": {"value": -1, "relation": "eq"}, "hits": page},
+                    },
+                )
+            # The first request: allow_no_indices=false makes a missing index a 404.
+            if state.vulnerabilities is None:
+                return self._reply(
+                    404, {"error": {"type": "index_not_found_exception"}, "status": 404}
+                )
+            assert "scroll" in query, "the snapshot must be read with a scroll"
+            docs = list(state.vulnerabilities)
+            size = state.vuln_page_size or body.get("size", 10)
+            sid = f"scroll{len(state.scrolls_cleared) + len(state.scrolls)}-0"
+            state.scrolls[sid] = docs[size:]
+            return self._reply(
+                200,
+                {
+                    "_scroll_id": sid,
+                    "timed_out": False,
+                    "_shards": {
+                        "total": 1,
+                        "successful": 0 if state.vuln_shard_failure else 1,
+                        "failed": 1 if state.vuln_shard_failure else 0,
+                    },
+                    "hits": {"total": {"value": len(docs), "relation": "eq"}, "hits": docs[:size]},
+                },
+            )
+
+        def do_DELETE(self) -> None:
+            path, query = self._record()
+            if path == "/_search/scroll":
+                return self._vulnerabilities(path, query)
+            return self._reply(404)
+
         def do_POST(self) -> None:
-            path, _ = self._record()
+            path, query = self._record()
+            if path in ("/wazuh-states-vulnerabilities-*/_search", "/_search/scroll"):
+                return self._vulnerabilities(path, query)
             if path in ("/wazuh-alerts-*/_search", "/wazuh-alerts-*/_count"):
                 return self._indexer(path)
             if path != "/security/user/authenticate":

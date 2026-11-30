@@ -8,6 +8,7 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from app.core.provenance import Provenance
+from app.schemas.vulnerabilities import AssetVulnerabilityCounts
 
 
 class AssetOut(BaseModel):
@@ -32,6 +33,8 @@ class AssetOut(BaseModel):
     connector: str
     source_ref: str
     observed_at: datetime
+    # Open vulnerabilities on this host; None for a role that may not read vulnerabilities.
+    open_vulnerabilities: AssetVulnerabilityCounts | None = None
 
 
 class AssetCounts(BaseModel):

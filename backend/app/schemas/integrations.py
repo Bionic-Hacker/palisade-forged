@@ -31,6 +31,7 @@ class ConnectorOut(BaseModel):
     syncs_assets: bool
     # Can pull its alerts into Detections with "Sync alerts".
     syncs_alerts: bool
+    syncs_vulnerabilities: bool
 
 
 class ConnectorList(BaseModel):
@@ -132,6 +133,17 @@ class PinRequest(StrictModel):
     sha256: str = Field(min_length=64, max_length=100)
 
 
+class VulnerabilitySyncOut(BaseModel):
+    total: int
+    opened: int
+    reopened: int
+    resolved: int
+    open_now: int
+    # False when the read was incomplete: nothing was resolved (ADR-0012).
+    complete: bool
+    detail: str
+
+
 class SyncOut(BaseModel):
     kind: Literal["assets", "alerts"]
     provenance: Provenance
@@ -143,3 +155,4 @@ class SyncOut(BaseModel):
     restored: int
     synced_at: datetime
     detail: str
+    vulnerabilities: VulnerabilitySyncOut | None = None

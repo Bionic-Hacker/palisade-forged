@@ -54,6 +54,7 @@ All commands run from the repository root. `make help` prints the current list.
 | `PALISADE_ALERT_MIN_LEVEL` · `PALISADE_ALERT_FIRST_SYNC_HOURS` | Lowest stored Wazuh level · first sync's look-back | 3 · 24 |
 | `PALISADE_AUDIT_EXPORT_DIR` | Where the worker writes the audit export (set in Compose) | `/var/lib/palisade/audit-export` |
 | `PALISADE_AUDIT_VERIFY_INTERVAL_SECONDS` | Full chain re-verification interval | 3600 |
+| `PALISADE_VULNERABILITY_SYNC_MAX` | Largest vulnerability read; beyond it the read is incomplete and resolves nothing | 200000 |
 {: .caption="Table B.1 · Principal settings"}
 
 # C · Permission matrix {#app-c}
@@ -126,6 +127,7 @@ Installed by `make wazuh` from `lab/wazuh/palisade/palisade_rules.xml`. Rules 10
 | 0009 | The Wazuh connector, certificate pinning, the asset inventory | 12 |
 | 0010 | Wazuh alerts into Detections; the scheduled worker | 13 |
 | 0011 | Palisade's audit log into Wazuh, watched by Wazuh's rules | 14 |
+| 0012 | Findings, and vulnerabilities from Wazuh | 15 |
 {: .caption="Table E.1 · Decision records in docs/adr/"}
 
 # F · Glossary {#app-f}

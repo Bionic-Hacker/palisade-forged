@@ -52,6 +52,34 @@ function Counts({ counts }: { counts: AssetCounts }) {
   );
 }
 
+function VulnerabilityCell({ asset }: { asset: Asset }) {
+  const v = asset.open_vulnerabilities;
+  if (!v || v.total === 0)
+    return <span className="text-xs text-ink-faint">None</span>;
+  const worst: [string, number, string][] = [
+    ["critical", v.critical, "text-sev-critical"],
+    ["high", v.high, "text-sev-high"],
+  ];
+  return (
+    <Link
+      to={`/vulnerabilities?asset=${encodeURIComponent(asset.id)}`}
+      className="flex flex-col gap-0.5 hover:text-brass"
+      aria-label={`${v.total} open vulnerabilities on ${asset.hostname}`}
+    >
+      <span className="font-mono">{v.total}</span>
+      <span className="font-mono text-[10px] tracking-[0.08em] uppercase">
+        {worst
+          .filter(([, n]) => n > 0)
+          .map(([label, n, tone]) => (
+            <span key={label} className={`${tone} mr-2`}>
+              {n} {label}
+            </span>
+          ))}
+      </span>
+    </Link>
+  );
+}
+
 function os(asset: Asset): string {
   if (!asset.os_name) return "Unknown";
   return asset.os_version
@@ -84,6 +112,7 @@ export function Assets() {
     isAssetPage,
   );
   const filtered = Boolean(query);
+  const showVulns = session.can("vulnerabilities:read");
 
   return (
     <>
@@ -174,6 +203,7 @@ export function Assets() {
                     <th scope="col">Agent</th>
                     <th scope="col">Last seen</th>
                     <th scope="col">Groups</th>
+                    {showVulns && <th scope="col">Open vulnerabilities</th>}
                     <th scope="col">Source</th>
                   </tr>
                 </thead>
@@ -222,6 +252,11 @@ export function Assets() {
                         <td className="text-xs text-ink-muted">
                           {a.groups.join(", ") || "None"}
                         </td>
+                        {showVulns && (
+                          <td>
+                            <VulnerabilityCell asset={a} />
+                          </td>
+                        )}
                         <td>
                           <div className="flex flex-col gap-1">
                             <ProvenanceLabel provenance={a.provenance} />

@@ -11,6 +11,7 @@ from app.api.v1 import (
     health,
     integrations,
     users,
+    vulnerabilities,
 )
 
 api_v1 = APIRouter(prefix="/api/v1")
@@ -22,3 +23,4 @@ api_v1.include_router(approvals.router)
 api_v1.include_router(integrations.router)
 api_v1.include_router(assets.router)
 api_v1.include_router(detections.router)
+api_v1.include_router(vulnerabilities.router)

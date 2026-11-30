@@ -10,6 +10,7 @@ from app.models import (  # noqa: F401  (registers the tables)
     audit,
     audit_export,
     detection,
+    finding,
     integration,
     rate_limit,
     session,

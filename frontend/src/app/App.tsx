@@ -10,6 +10,7 @@ import { AuditLog } from "../pages/AuditLog";
 import { Integrations } from "../pages/Integrations";
 import { Overview } from "../pages/Overview";
 import { Planned } from "../pages/Planned";
+import { Vulnerabilities } from "../pages/Vulnerabilities";
 import { NAVIGATION } from "../shell/navigation";
 import { Shell } from "../shell/Shell";
 import { Wordmark } from "../ui/primitives";
@@ -20,6 +21,7 @@ const BUILT: Record<string, (profile: Profile) => ReactElement> = {
   "/approvals": () => <Approvals />,
   "/assets": () => <Assets />,
   "/detections": () => <Detections />,
+  "/vulnerabilities": () => <Vulnerabilities />,
   "/integrations": () => <Integrations />,
   "/audit": () => <AuditLog />,
   "/administration": () => <Administration />,

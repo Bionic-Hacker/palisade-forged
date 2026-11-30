@@ -13,8 +13,10 @@ As a person would, through the browser entry point:
      including the lab-linux-01 agent once it has enrolled;
   5. the same for the Wazuh indexer: its certificate compared and pinned, a signed-in health
      check, and a sync that brings Wazuh's alerts into Detections, labelled LIVE and linked to the
-     lab's assets. With PALISADE_SYNC_INTERVAL_SECONDS of 60 or less (CI), it also waits for the
-     worker to sync on its own;
+     lab's assets, and reads its vulnerability index completely (findings checked once Wazuh has
+     reported some: a new lab downloads its vulnerability feed first). With
+     PALISADE_SYNC_INTERVAL_SECONDS of 60 or less (CI), it also waits for the worker to sync on
+     its own;
   6. Palisade's own audit trail in Wazuh (ADR-0011): a burst of failed sign-ins from one address
      comes back from the indexer as the Palisade brute-force detection (rule 100202), LIVE, in
      this tenant only.
@@ -235,6 +237,8 @@ def main() -> int:
         str({d["host_name"] for d in detections}),
     )
 
+    vulnerabilities(engineer, token, ibase, indexer["id"])
+
     interval = int(os.environ.get("PALISADE_SYNC_INTERVAL_SECONDS", "300"))
     if interval <= 60:
         status, before = engineer.call("GET", ibase, token=token)
@@ -261,6 +265,49 @@ def main() -> int:
         return 1
     print("All Wazuh connector checks passed")
     return 0
+
+
+def vulnerabilities(engineer: Client, token: str, ibase: str, indexer_id: str) -> None:
+    """The indexer sync reads Wazuh's vulnerability state index too (ADR-0012)."""
+    status, out = engineer.call("POST", f"{ibase}/sync", token=token)
+    v = out.get("vulnerabilities") if isinstance(out, dict) else None
+    check(
+        "the indexer sync reads the vulnerability index completely, as the read-only user",
+        status == 200 and isinstance(v, dict) and v["complete"] is True,
+        str(v),
+    )
+    if not isinstance(v, dict) or not v["total"]:
+        print(
+            "  SKIP  vulnerability findings (Wazuh has not reported any yet: a new lab downloads "
+            "its vulnerability feed first)"
+        )
+        return
+    print(f"        {v['detail']}")
+    _, page = engineer.call(
+        "GET", "/api/v1/vulnerabilities?provenance=LIVE&status=all&limit=500", token=token
+    )
+    mine = [i for i in (page or {}).get("items", []) if i["integration_id"] == indexer_id]
+    check(
+        "findings are LIVE, each with a CVE, a package and a host",
+        bool(mine) and all(i["cve"] and i["package_name"] and i["host_name"] for i in mine),
+        str(len(mine)),
+    )
+    _, groups = engineer.call("GET", "/api/v1/vulnerabilities/by-package", token=token)
+    check(
+        "findings group into remediations by package",
+        bool((groups or {}).get("total")),
+        str((groups or {}).get("total")),
+    )
+    _, assets = engineer.call("GET", "/api/v1/assets?q=lab-linux-01", token=token)
+    counts = [
+        (a.get("open_vulnerabilities") or {}).get("total", 0)
+        for a in (assets or {}).get("items", [])
+    ]
+    check(
+        "lab-linux-01 shows its open findings in Assets",
+        any(n > 0 for n in counts),
+        str(counts),
+    )
 
 
 FAILED_SIGN_IN_RULE = "100201"

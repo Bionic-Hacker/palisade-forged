@@ -220,6 +220,8 @@ export interface Connector {
   syncs_assets: boolean;
   /** Pulls its alerts into Detections on "Sync alerts". */
   syncs_alerts: boolean;
+  /** Reads the vulnerabilities its agents report, with each alerts sync. */
+  syncs_vulnerabilities?: boolean;
 }
 const isConnector = (b: unknown): b is Connector =>
   obj(b) &&
@@ -337,6 +339,17 @@ export const isCertificate: Validator<Certificate> = (b): b is Certificate =>
   strings(b["dns_names"]) &&
   (b["matches_pin"] === null || bool(b["matches_pin"]));
 
+export interface VulnerabilitySync {
+  total: number;
+  opened: number;
+  reopened: number;
+  resolved: number;
+  open_now: number;
+  /** False when the read was incomplete: nothing was resolved. */
+  complete: boolean;
+  detail: string;
+}
+
 export interface SyncResult {
   kind: "assets" | "alerts";
   provenance: Provenance;
@@ -348,6 +361,7 @@ export interface SyncResult {
   restored: number;
   synced_at: string;
   detail: string;
+  vulnerabilities?: VulnerabilitySync | null;
 }
 export const isSyncResult: Validator<SyncResult> = (b): b is SyncResult =>
   obj(b) &&
@@ -371,6 +385,15 @@ export const isIntegrationOrApproval: Validator<Integration | Approval> = (
 
 // --- Assets ----------------------------------------------------------------------------------
 
+export interface VulnerabilityCounts {
+  critical: number;
+  high: number;
+  medium: number;
+  low: number;
+  unscored: number;
+  total: number;
+}
+
 export interface Asset {
   id: string;
   hostname: string;
@@ -392,6 +415,8 @@ export interface Asset {
   connector: string;
   source_ref: string;
   observed_at: string;
+  /** Open vulnerabilities by severity; null for a role that may not read them. */
+  open_vulnerabilities?: VulnerabilityCounts | null;
 }
 const isAsset = (b: unknown): b is Asset =>
   obj(b) &&
@@ -503,6 +528,156 @@ export const isDetectionPage: Validator<DetectionPage> = (
   num(b["total"]) &&
   obj(b["last_24_hours"]) &&
   has(b["last_24_hours"], { critical: num, high: num, medium: num, low: num });
+
+// --- Vulnerabilities -------------------------------------------------------------------------
+
+export type FindingStatus = "open" | "resolved";
+
+export interface Vulnerability {
+  id: string;
+  cve: string;
+  /** null while the tool has not scored it. */
+  severity: Severity | null;
+  score: number | null;
+  score_version: string | null;
+  under_evaluation: boolean;
+  category: string | null;
+  package_name: string;
+  package_version: string | null;
+  package_arch: string | null;
+  package_path: string | null;
+  /** The tool's remediation statement, e.g. "Package less than 3.0.13". */
+  condition: string | null;
+  /** The upgrade target, when the condition names one. */
+  fixed_version: string | null;
+  title: string | null;
+  reference: string | null;
+  published_at: string | null;
+  tool_detected_at: string | null;
+  agent_id: string | null;
+  host_name: string | null;
+  asset_id: string | null;
+  status: FindingStatus;
+  first_seen_at: string;
+  opened_at: string;
+  last_seen_at: string;
+  resolved_at: string | null;
+  provenance: Provenance;
+  integration_id: string;
+  integration_name: string;
+  source_ref: string;
+}
+const isSeverityOrNull = (v: unknown): v is Severity | null =>
+  v === null || (str(v) && ["critical", "high", "medium", "low"].includes(v));
+const isVulnerability = (b: unknown): b is Vulnerability =>
+  obj(b) &&
+  has(b, {
+    id: str,
+    cve: str,
+    severity: isSeverityOrNull,
+    under_evaluation: bool,
+    package_name: str,
+    package_version: strOrNull,
+    condition: strOrNull,
+    fixed_version: strOrNull,
+    host_name: strOrNull,
+    asset_id: strOrNull,
+    status: str,
+    first_seen_at: str,
+    opened_at: str,
+    last_seen_at: str,
+    resolved_at: strOrNull,
+    provenance: str,
+    integration_name: str,
+    source_ref: str,
+  }) &&
+  (b["score"] === null || num(b["score"]));
+
+export interface OpenCounts {
+  critical: number;
+  high: number;
+  medium: number;
+  low: number;
+  unscored: number;
+  opened_last_7_days: number;
+}
+export interface VulnerabilityPage {
+  items: Vulnerability[];
+  total: number;
+  open: OpenCounts;
+}
+export const isVulnerabilityPage: Validator<VulnerabilityPage> = (
+  b,
+): b is VulnerabilityPage =>
+  obj(b) &&
+  Array.isArray(b["items"]) &&
+  b["items"].every(isVulnerability) &&
+  num(b["total"]) &&
+  obj(b["open"]) &&
+  has(b["open"], {
+    critical: num,
+    high: num,
+    medium: num,
+    low: num,
+    unscored: num,
+    opened_last_7_days: num,
+  });
+
+export interface FindingEvent {
+  kind: "opened" | "resolved" | "reopened";
+  at: string;
+}
+export interface VulnerabilityDetail extends Vulnerability {
+  events: FindingEvent[];
+}
+export const isVulnerabilityDetail: Validator<VulnerabilityDetail> = (
+  b,
+): b is VulnerabilityDetail =>
+  isVulnerability(b) &&
+  Array.isArray((b as unknown as Rec)["events"]) &&
+  ((b as unknown as Rec)["events"] as unknown[]).every(
+    (e) => obj(e) && has(e, { kind: str, at: str }),
+  );
+
+export interface PackageGroup {
+  package_name: string;
+  condition: string | null;
+  fixed_version: string | null;
+  versions: string[];
+  cves: string[];
+  cve_count: number;
+  hosts: string[];
+  host_count: number;
+  finding_count: number;
+  worst_severity: Severity | null;
+  max_score: number | null;
+}
+const isPackageGroup = (b: unknown): b is PackageGroup =>
+  obj(b) &&
+  has(b, {
+    package_name: str,
+    condition: strOrNull,
+    fixed_version: strOrNull,
+    cve_count: num,
+    host_count: num,
+    finding_count: num,
+    worst_severity: isSeverityOrNull,
+  }) &&
+  strings(b["versions"]) &&
+  strings(b["cves"]) &&
+  strings(b["hosts"]) &&
+  (b["max_score"] === null || num(b["max_score"]));
+export interface PackageGroupPage {
+  items: PackageGroup[];
+  total: number;
+}
+export const isPackageGroupPage: Validator<PackageGroupPage> = (
+  b,
+): b is PackageGroupPage =>
+  obj(b) &&
+  Array.isArray(b["items"]) &&
+  b["items"].every(isPackageGroup) &&
+  num(b["total"]);
 
 // --- Audit -----------------------------------------------------------------------------------
 

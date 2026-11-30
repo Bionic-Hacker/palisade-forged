@@ -114,7 +114,10 @@ def test_alerts_sync_into_detections_linked_to_their_assets(
         3,
         3,
     )
-    assert sync["detail"] == "3 alerts: 3 new (2 critical or high)"
+    assert sync["detail"] == (
+        "3 alerts: 3 new (2 critical or high); 0 vulnerabilities: 0 new, 0 reopened, 0 resolved, "
+        "0 open (incomplete read, nothing resolved: Wazuh has not written vulnerability data yet)"
+    )
 
     page = db_client.get("/api/v1/detections", headers=eng).json()
     assert [d["source_ref"] for d in page["items"]] == ["a.3", "a.2", "a.1"]  # newest first

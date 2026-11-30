@@ -1,11 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "../auth/session";
-import {
-  isDetectionPage,
-  type Detection,
-  type Severity,
-} from "../lib/api/schemas";
+import { isDetectionPage, type Detection } from "../lib/api/schemas";
 import {
   Empty,
   Label,
@@ -18,32 +14,8 @@ import {
   When,
 } from "../ui/primitives";
 import { ProvenanceLabel } from "../ui/provenance";
+import { SEVERITIES, SeverityBadge } from "../ui/severity";
 import { useResource } from "./useResource";
-
-const SEVERITIES: Severity[] = ["critical", "high", "medium", "low"];
-const SEVERITY_STYLE: Record<Severity, string> = {
-  critical: "border-sev-critical text-sev-critical",
-  high: "border-sev-high text-sev-high",
-  medium: "border-sev-medium text-sev-medium",
-  low: "border-rule-strong text-ink-muted",
-};
-
-function SeverityBadge({
-  severity,
-  level,
-}: {
-  severity: Severity;
-  level?: number;
-}) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1 border px-1.5 py-0.5 font-mono text-[10px] tracking-[0.08em] uppercase ${SEVERITY_STYLE[severity]}`}
-    >
-      {severity}
-      {level !== undefined && <span className="text-ink-faint">L{level}</span>}
-    </span>
-  );
-}
 
 function technique(id: string) {
   // MITRE's own page for the technique: T1110.001 -> /techniques/T1110/001/
@@ -77,7 +49,7 @@ function Row({
           <When iso={d.detected_at} />
         </td>
         <td>
-          <SeverityBadge severity={d.severity} level={d.rule_level} />
+          <SeverityBadge severity={d.severity} detail={`L${d.rule_level}`} />
         </td>
         <td>
           <button

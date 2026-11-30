@@ -156,7 +156,7 @@ sudo sysctl -w vm.max_map_count=262144
 
 4. **Check health**, then **Sync assets.** *Expected:* "signed in as palisade: Wazuh 4.14.11 on wazuh.manager, N of N agents active"; the agents appear on **Assets**, labelled `LIVE`.
 
-5. Repeat steps 2 to 4 for the indexer: connector **Wazuh indexer**, `https://wazuh.indexer:9200`, the indexer password, the indexer fingerprint, then **Sync alerts**. *Expected:* Detections fills with the last 24 hours of alerts, each with severity, ATT&CK technique and host.
+5. Repeat steps 2 to 4 for the indexer: connector **Wazuh indexer**, `https://wazuh.indexer:9200`, the indexer password, the indexer fingerprint, then **Sync alerts and vulnerabilities**. *Expected:* Detections fills with the last 24 hours of alerts, each with severity, ATT&CK technique and host, and Vulnerabilities fills with the CVEs in the agents' packages once Wazuh has downloaded its vulnerability feed (on a new lab, the sync first reports "Wazuh has not written vulnerability data yet").
 
 6. Prove the whole chain end to end (about 8 minutes):
 
@@ -335,6 +335,8 @@ make backup && RESTORE_CONFIRM=yes make restore FILE="$(ls -1 backups/*.dump.gpg
 | Integration: "Wazuh refused the stored login" | The password changed on the Wazuh side | **Replace login** with the value from `make wazuh-login` |
 | Indexer: "has no wazuh-alerts-\* indices yet" | A new lab has not written an alert | Wait a few minutes; the worker keeps trying |
 | Nothing new on Detections | A sync is failing | `docker compose logs worker` shows each run and its reason |
+| Vulnerabilities empty; sync says "Wazuh has not written vulnerability data yet" | A new lab: the manager is still downloading its vulnerability feed or scanning agents | Wait; `docker compose -p palisade-wazuh logs wazuh.manager \| grep -i vulnerab` shows progress |
+| Sync says "incomplete read, nothing resolved" | Part of the vulnerability read failed | Nothing was marked fixed; the next sync tries again; the text after the colon says why |
 | `make wazuh`: "start Palisade Forged first" | The stack is not running | `make dev` first |
 | `make wazuh`: "the palisade-audit-export volume does not exist" | `make dev` has not run with Slice 4 or later | `make dev`, then `make wazuh` |
 | Wazuh API never comes up | Usually low memory | `make wazuh-status`; `docker compose -p palisade-wazuh logs wazuh.manager` |

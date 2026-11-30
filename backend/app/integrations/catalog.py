@@ -81,6 +81,8 @@ class Connector:
     syncs_assets: bool = False
     # Pulls its alerts into Detections on "Sync alerts".
     syncs_alerts: bool = False
+    # Reads the vulnerabilities its agents report, with each alerts sync (ADR-0012).
+    syncs_vulnerabilities: bool = False
 
 
 _C = Connector
@@ -98,9 +100,9 @@ CONNECTORS: Mapping[str, Connector] = MappingProxyType(
                 Ingestion.PULL,
                 HealthCheck.HTTP,
                 CredentialKind.USERNAME_PASSWORD,
-                frozenset({_D.ASSETS, _D.VULNERABILITIES}),
-                "SIEM and XDR server API: the agent inventory (Assets) and vulnerability "
-                "detection. Its alerts are read from the Wazuh indexer, a second integration.",
+                frozenset({_D.ASSETS}),
+                "SIEM and XDR server API: the agent inventory (Assets). Its alerts and "
+                "vulnerabilities are read from the Wazuh indexer, a second integration.",
                 default_port=55000,
                 authenticated_health=True,
                 syncs_assets=True,
@@ -113,12 +115,13 @@ CONNECTORS: Mapping[str, Connector] = MappingProxyType(
                 Ingestion.PULL,
                 HealthCheck.HTTP,
                 CredentialKind.USERNAME_PASSWORD,
-                frozenset({_D.ALERTS}),
-                "Wazuh's alerts (rule, level, MITRE ATT&CK, agent), read from the wazuh-alerts "
-                "indices with an indexer user that can read only those.",
+                frozenset({_D.ALERTS, _D.VULNERABILITIES}),
+                "Wazuh's alerts (rule, level, MITRE ATT&CK, agent) and the vulnerabilities its "
+                "agents report, read with an indexer user that can read only those indices.",
                 default_port=9200,
                 authenticated_health=True,
                 syncs_alerts=True,
+                syncs_vulnerabilities=True,
             ),
             _C(
                 "velociraptor",

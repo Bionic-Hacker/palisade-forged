@@ -43,8 +43,8 @@ export const NAVIGATION: NavGroup[] = [
         path: "/vulnerabilities",
         label: "Vulnerabilities",
         permission: "vulnerabilities:read",
-        ready: false,
-        summary: "Findings from OpenVAS, Nuclei, Wazuh and Nessus imports: prioritized, assigned and tracked to verified closure.",
+        ready: true,
+        summary: "CVEs in the packages your tools report (Wazuh first), grouped into the upgrades that fix them, each with its history.",
       },
       {
         path: "/assets",
