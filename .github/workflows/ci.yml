@@ -257,6 +257,17 @@ jobs:
           docker compose logs --tail 100 api worker
           ./scripts/wazuh.sh status || true
           docker compose -p palisade-wazuh logs --tail 150 || true
+          echo "--- Palisade's audit trail in Wazuh ---"
+          docker compose exec -T worker sh -c \
+            'ls -l /var/lib/palisade/audit-export; tail -n 2 /var/lib/palisade/audit-export/audit.jsonl' || true
+          docker compose -p palisade-wazuh exec -T palisade-audit-agent sh -c \
+            'ls -l /var/log/palisade; cat /var/ossec/etc/shared/agent.conf;
+             grep -E "logcollector|agentd|ERROR|WARN" /var/ossec/logs/ossec.log | tail -40' || true
+          docker compose -p palisade-wazuh exec -T wazuh.manager sh -c \
+            '/var/ossec/bin/agent_groups -l -g palisade; ls -l /var/ossec/etc/rules;
+             grep -E "ERROR|CRITICAL|palisade" /var/ossec/logs/ossec.log | tail -30;
+             grep -c "\"palisade\"" /var/ossec/logs/alerts/alerts.json;
+             grep "\"palisade\"" /var/ossec/logs/alerts/alerts.json | tail -n 2' || true
       - name: Stop everything
         if: always()
         run: |

@@ -31,8 +31,10 @@
 
   <rule id="100202" level="10" frequency="8" timeframe="120">
     <if_matched_sid>100201</if_matched_sid>
-    <same_srcip />
-    <description>Palisade Forged: repeated failed sign-ins from $(srcip) (brute force)</description>
+    <!-- The address Palisade recorded, compared as a decoded field (it does not depend on the
+         JSON decoder filling Wazuh's static srcip). -->
+    <same_field>palisade.source_ip</same_field>
+    <description>Palisade Forged: repeated failed sign-ins from $(palisade.source_ip) (brute force)</description>
     <mitre><id>T1110</id></mitre>
     <group>authentication_failures,</group>
   </rule>

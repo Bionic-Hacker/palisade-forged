@@ -17,7 +17,8 @@ back in Palisade's Detections beside every other host's.
   (`PALISADE_AUDIT_EXPORT_DIR`, in compose a volume of its own, `palisade-audit-export`). One line
   per record: tenant, sequence number, action, result, actor, source address, resource, the
   already-redacted details, and the record's own hash and its predecessor's. A top-level `srcip`
-  lets Wazuh's correlation rules group by address.
+  fills Wazuh's own address field for its dashboards; Palisade's rules correlate on the decoded
+  `palisade.source_ip`.
 - **A file, not a network push.** Any SIEM's collector reads a file (Wazuh's agent, Splunk's
   forwarder, Elastic's Filebeat); the worker needs no SIEM credentials and no new outbound route;
   and the file survives the SIEM being down. The worker writes it 0640 in a 0750 directory it

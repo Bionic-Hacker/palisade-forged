@@ -263,6 +263,7 @@ def main() -> int:
     return 0
 
 
+FAILED_SIGN_IN_RULE = "100201"
 BRUTE_FORCE_RULE = "100202"
 
 
@@ -301,22 +302,31 @@ def audit_alerts(
             refused += status == 401
     check("twelve wrong passwords are refused (401)", refused == 12, f"{refused} of 12")
 
-    found: list[dict[str, object]] = []
-    for _ in range(20):  # export (30 s tick) -> agent -> manager -> indexer: a minute or two
-        engineer.call("POST", f"{ibase}/sync", token=token)
-        status, page = engineer.call(
-            "GET", f"/api/v1/detections?provenance=LIVE&q={BRUTE_FORCE_RULE}", token=token
-        )
-        found = [
+    def palisade_detections(rule: str) -> list[dict[str, object]]:
+        _, page = engineer.call("GET", f"/api/v1/detections?provenance=LIVE&q={rule}", token=token)
+        return [
             d
-            for d in page.get("items", [])
-            if d["integration_id"] == indexer_id and d["rule_id"] == BRUTE_FORCE_RULE
+            for d in (page or {}).get("items", [])
+            if d["integration_id"] == indexer_id and d["rule_id"] == rule
         ]
+
+    single: list[dict[str, object]] = []
+    found: list[dict[str, object]] = []
+    for _ in range(24):  # export (30 s tick) -> agent -> manager -> indexer: a minute or two
+        engineer.call("POST", f"{ibase}/sync", token=token)
+        single = single or palisade_detections(FAILED_SIGN_IN_RULE)
+        found = palisade_detections(BRUTE_FORCE_RULE)
         if found:
             break
         time.sleep(15)
+    # Two checks, so a failure says where the chain stopped: nothing from the audit trail reached
+    # Wazuh (export, agent, rules), or single events did but the correlation rule did not fire.
     check(
-        "the failed sign-ins come back as Palisade's brute-force detection (rule 100202)",
+        "a failed sign-in reaches Wazuh and comes back as rule 100201",
+        bool(single),
+    )
+    check(
+        "the burst comes back as Palisade's brute-force detection (rule 100202)",
         bool(found),
     )
     if not found:
