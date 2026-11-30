@@ -10,7 +10,8 @@
 # It runs Wazuh's own compose files from a pinned, verified release, with Palisade Forged's
 # changes merged over them (lab/wazuh/compose.palisade.yml), and creates two read-only users
 # called `palisade`: one on the Wazuh API (agents), one on the indexer that can read only the
-# alert indices. Wazuh needs about 4 GB of memory while it runs.
+# alert indices. It also installs Palisade Forged's own detection rules and starts an agent that
+# ships Palisade's audit log to Wazuh (ADR-0011). Wazuh needs about 4 GB of memory while it runs.
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 2
 
@@ -48,6 +49,8 @@ preflight() {
     fail "Docker Compose 2.24.4 or later is required (found $version): update Docker Desktop or the compose plugin"
   docker network inspect palisade-tools >/dev/null 2>&1 ||
     fail "start Palisade Forged first (make dev): Wazuh joins its palisade-tools network"
+  docker volume inspect palisade-audit-export >/dev/null 2>&1 ||
+    fail "start Palisade Forged first (make dev): Wazuh reads its audit export volume"
   if [[ -r /proc/sys/vm/max_map_count ]] && (($(cat /proc/sys/vm/max_map_count) < 262144)); then
     say "The Wazuh indexer needs vm.max_map_count of at least 262144 (it is $(cat /proc/sys/vm/max_map_count))."
     say "  Now:        sudo sysctl -w vm.max_map_count=262144"
@@ -109,12 +112,24 @@ EOF
   chmod 644 "$STATE/wazuh.yml" # read by the dashboard's own user inside its container
 }
 
+NEW_CERTIFICATES=""
 certificates() {
-  if [[ ! -f "$SINGLE/config/wazuh_indexer_ssl_certs/root-ca.pem" ]]; then
-    say "Generating Wazuh's internal certificates..."
-    docker compose -p palisade-wazuh-certs --project-directory "$SINGLE" \
-      -f "$SINGLE/generate-indexer-certs.yml" run --rm generator >/dev/null
+  local dir="$SINGLE/config/wazuh_indexer_ssl_certs"
+  # Generate once. The generator leaves its output owned by root, and the directory can be
+  # unreadable to you: a directory you cannot look into counts as generated (testing for the
+  # file there would say "missing" and regenerate on every run, under running containers).
+  if [[ -f "$STATE/certificates-generated" || -f "$dir/root-ca.pem" ]]; then
+    return 0
   fi
+  if [[ -d "$dir" && ! (-r "$dir" && -x "$dir") ]]; then
+    touch "$STATE/certificates-generated"
+    return 0
+  fi
+  NEW_CERTIFICATES=1
+  say "Generating Wazuh's internal certificates..."
+  docker compose -p palisade-wazuh-certs --project-directory "$SINGLE" \
+    -f "$SINGLE/generate-indexer-certs.yml" run --rm generator >/dev/null
+  touch "$STATE/certificates-generated"
 }
 
 server_certificate() {
@@ -156,7 +171,8 @@ ensure_indexer_user() {
     if create_indexer_user 2>"$STATE/last-error"; then
       continue
     fi
-    ((attempt % 4 == 0)) && say "  still waiting for the Wazuh indexer to accept changes..."
+    ((attempt % 4 == 0)) &&
+      say "  still waiting for the Wazuh indexer to accept changes... ($(tail -c 200 "$STATE/last-error" | tr '\n' ' '))"
     sleep 15
   done
   cat "$STATE/last-error" >&2
@@ -211,6 +227,25 @@ role_id() {
 import json, sys
 items = json.load(sys.stdin)["data"]["affected_items"]
 print(next(r["id"] for r in items if r["name"] == sys.argv[1]))' "$1"
+}
+# "id|status|config_status|group,group" of the named agent, or nothing if it has not enrolled.
+# (Fields are |-separated: Wazuh's config status can be "not synced".)
+agent_state() {
+  python3 -c '
+import json, sys
+items = json.load(sys.stdin).get("data", {}).get("affected_items") or []
+a = next((i for i in items if i.get("name") == sys.argv[1]), None)
+if a:
+    print("|".join([a["id"], a.get("status", "-"), a.get("group_config_status", "-"),
+                    ",".join(a.get("group") or []) or "-"]))' "$1"
+}
+# The rule id wazuh-logtest matched for an event (stdin: its answer), or the answer itself.
+logtest_rule() {
+  python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+rule = ((body.get("data") or {}).get("output") or {}).get("rule") or {}
+print(rule.get("id") or json.dumps(body)[:600])'
 }
 as_json() { python3 -c 'import json, sys; print(json.dumps(dict(zip(sys.argv[1::2], sys.argv[2::2]))))' "$@"; }
 as_json_list() { python3 -c 'import json, sys; print(json.dumps({sys.argv[1]: sys.argv[2:]}))' "$@"; }
@@ -271,6 +306,112 @@ create_palisade_user() {
     -X POST "$API/security/users/$uid/roles?role_ids=$role" >/dev/null
 }
 
+# Palisade Forged's own rules, and the agent group that ships its audit log (ADR-0011).
+install_palisade_rules() {
+  local admin rules="$LAB/palisade/palisade_rules.xml" group_conf="$LAB/palisade/agent.conf"
+  local want have=""
+  want=$(cat "$rules" "$group_conf" | openssl dgst -sha256 -r | cut -d' ' -f1)
+  [[ -f "$STATE/palisade-rules.sha256" ]] && have=$(cat "$STATE/palisade-rules.sha256")
+  admin=$(token_for wazuh-wui "$WAZUH_API_PASSWORD")
+  # The group may exist from an earlier run: its creation is allowed to fail.
+  as_json group_id palisade |
+    api -H "Authorization: Bearer $admin" -H "Content-Type: application/json" \
+      -X POST "$API/groups" --data-binary @- >/dev/null || true
+  api --fail-with-body -H "Authorization: Bearer $admin" -H "Content-Type: application/xml" \
+    -X PUT "$API/groups/palisade/configuration" --data-binary @"$group_conf" >/dev/null ||
+    fail "could not configure the palisade agent group"
+  if [[ "$want" == "$have" ]]; then
+    return 0
+  fi
+  say "Installing Palisade Forged's detection rules into Wazuh..."
+  api --fail-with-body -H "Authorization: Bearer $admin" \
+    -H "Content-Type: application/octet-stream" \
+    -X PUT "$API/rules/files/palisade_rules.xml?overwrite=true" --data-binary @"$rules" \
+    >/dev/null || fail "Wazuh refused the Palisade rules file"
+  # A manager still starting up can answer "Timeout executing API request": that is not a
+  # verdict, so ask again (up to a minute); only a real answer that is not OK fails.
+  local validation=""
+  for _ in $(seq 7); do
+    validation=$(api -H "Authorization: Bearer $admin" "$API/manager/configuration/validation" || true)
+    grep -q '"status": *"OK"' <<<"$validation" && break
+    grep -q "Timeout executing API request" <<<"$validation" || break
+    sleep 10
+  done
+  grep -q '"status": *"OK"' <<<"$validation" ||
+    fail "Wazuh's configuration does not validate with the Palisade rules: ${validation:0:600}"
+  api --fail-with-body -H "Authorization: Bearer $admin" -X PUT "$API/manager/restart" >/dev/null
+  sleep 10 # the manager restarts: wait for its API again
+  wait_for_api
+  test_palisade_rules
+  echo "$want" >"$STATE/palisade-rules.sha256"
+}
+
+# Run sample audit events through Wazuh's own rule engine (wazuh-logtest, through the API), so a
+# rule that does not match fails make wazuh here instead of silently never alerting.
+test_palisade_rules() {
+  local admin event expected got failed=0
+  admin=$(token_for wazuh-wui "$WAZUH_API_PASSWORD")
+  while IFS='|' read -r expected event; do
+    got=$(as_json log_format json location /var/log/palisade/audit.jsonl event "$event" |
+      api -H "Authorization: Bearer $admin" -H "Content-Type: application/json" \
+        -X PUT "$API/logtest" --data-binary @- | logtest_rule)
+    if [[ "$got" == "$expected" ]]; then
+      say "  rule $expected matches its sample event"
+    else
+      say "  rule $expected did NOT match its sample event; Wazuh answered: $got"
+      failed=1
+    fi
+  done <<'SAMPLES'
+100201|{"palisade":{"event":"audit","tenant":"lab","seq":1,"action":"auth.login","result":"failure","actor":"ana@example.com","source_ip":"203.0.113.9","details":{"reason":"bad_password"}},"srcip":"203.0.113.9"}
+100220|{"palisade":{"event":"audit","tenant":"lab","seq":2,"action":"user.created","result":"success","actor":"admin@example.com","source_ip":"203.0.113.9","details":{}},"srcip":"203.0.113.9"}
+100206|{"palisade":{"event":"audit","tenant":"lab","seq":3,"action":"authz.denied","result":"denied","actor":"ana@example.com","source_ip":"203.0.113.9","details":{"permission":"users:manage"}},"srcip":"203.0.113.9"}
+100210|{"palisade":{"event":"audit","tenant":"lab","seq":4,"action":"integration.probe_blocked","result":"denied","actor":"erin@example.com","details":{"reason":"refused: cloud metadata address"}}}
+100220|{"palisade":{"event":"audit","tenant":"lab","seq":5,"action":"user.created","result":"success","actor":"admin@example.com","details":{"note":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}
+100290|{"palisade":{"event":"audit_chain_broken","tenant":"lab","seq":6,"reason":"record hash check failed"}}
+SAMPLES
+  ((failed == 0)) || fail "Palisade's rules do not match their sample events (see above)"
+}
+
+# Wait until a lab agent is active (and, given a group, in that group with its configuration
+# synced, which for palisade-forged is what names the audit export).
+# - Enrollment can land an agent in no group if the manager is busy: assign the group through
+#   the API.
+# - Recreated agent containers (after `docker compose ... down`) have lost their keys, and the
+#   manager refuses to enroll a new agent under a name whose old registration disconnected less
+#   than an hour ago. The old registration then sits "disconnected" while the new container
+#   cannot connect: remove the stale registration once and restart the container so it enrolls.
+ensure_agent() {
+  local name="$1" service="$2" group="${3:-}"
+  local admin state id status synced groups started=$SECONDS reenrolled=""
+  admin=$(token_for wazuh-wui "$WAZUH_API_PASSWORD")
+  for _ in $(seq 72); do
+    state=$(api -H "Authorization: Bearer $admin" \
+      "$API/agents?name=$name&select=id,name,status,group,group_config_status" |
+      agent_state "$name" || true)
+    if [[ -n "$state" ]]; then
+      IFS='|' read -r id status synced groups <<<"$state"
+      if [[ -n "$group" && ",$groups," != *",$group,"* ]]; then
+        say "  assigning agent $id ($name) to the $group group (it enrolled into: $groups)"
+        api --fail-with-body -H "Authorization: Bearer $admin" \
+          -X PUT "$API/agents/$id/group/$group?force_single_group=true" >/dev/null ||
+          fail "could not put the $name agent in the $group group"
+      elif [[ "$status" == active && (-z "$group" || "$synced" == synced) ]]; then
+        return 0
+      elif [[ -z "$reenrolled" && ("$status" == disconnected || "$status" == never_connected) &&
+        $((SECONDS - started)) -ge 45 ]]; then
+        say "  agent $id ($name) is $status: removing the stale registration so its container enrolls again"
+        api --fail-with-body -H "Authorization: Bearer $admin" \
+          -X DELETE "$API/agents?agents_list=$id&status=all&older_than=0s" >/dev/null ||
+          fail "could not remove the stale $name registration (agent $id)"
+        compose restart "$service" >/dev/null
+        reenrolled=1
+      fi
+    fi
+    sleep 5
+  done
+  fail "the $name agent did not become active${group:+ with the $group configuration} (last: ${state:-not enrolled}); see docker compose -p palisade-wazuh logs $service"
+}
+
 login() {
   # shellcheck disable=SC1091
   source "$STATE/wazuh.env"
@@ -314,11 +455,25 @@ case "${1:-up}" in
     write_state
     certificates
     say "Starting Wazuh (manager, indexer, dashboard, and the lab-linux-01 agent)..."
-    compose up -d --quiet-pull
+    recreate=()
+    if [[ -n "$NEW_CERTIFICATES" && -n "$(compose ps -q wazuh.indexer 2>/dev/null)" ]]; then
+      # Containers from an earlier run still hold the old certificates: recreate them (their
+      # data volumes are kept), or nothing can verify the indexer against the new CA.
+      say "New certificates: recreating the running Wazuh containers to load them (data is kept)."
+      say "  Afterwards, re-approve the indexer's certificate on Palisade's Integrations page."
+      recreate=(--force-recreate)
+    fi
+    compose up -d --quiet-pull ${recreate[@]+"${recreate[@]}"} wazuh.manager wazuh.indexer wazuh.dashboard lab-agent
     wait_for_api
     ensure_palisade_user
     say "Creating the read-only indexer user..."
     ensure_indexer_user
+    install_palisade_rules
+    say "Starting the agent that ships Palisade Forged's audit log..."
+    compose up -d --quiet-pull palisade-audit-agent
+    say "Waiting for the lab agents (lab-linux-01, and palisade-forged with the palisade group's configuration)..."
+    ensure_agent lab-linux-01 lab-agent
+    ensure_agent palisade-forged palisade-audit-agent palisade
     login
     ;;
   login)
@@ -349,6 +504,12 @@ case "${1:-up}" in
         [[ "$answer" == "destroy" ]] || { say "Cancelled."; exit 1; }
       fi
       compose down -v --remove-orphans
+    fi
+    if [[ -d "$SINGLE/config/wazuh_indexer_ssl_certs" ]]; then
+      # The generator's output is owned by root: remove it from inside the generator's container.
+      docker compose -p palisade-wazuh-certs --project-directory "$SINGLE" \
+        -f "$SINGLE/generate-indexer-certs.yml" run --rm --entrypoint sh generator \
+        -c 'rm -rf /certificates/* /certificates/.[!.]*' >/dev/null || true
     fi
     rm -rf "$STATE" "$UPSTREAM"
     say "Wazuh removed. In Palisade Forged, disconnect the Wazuh integration: its pinned certificate is gone."

@@ -66,6 +66,10 @@ check "of Palisade's containers, only the API is on the tools network" \
   bash -c "! docker inspect -f '{{json .NetworkSettings.Networks}}' $(container_id db) $(container_id web) | grep -q palisade-tools"
 check "the worker publishes no port and holds no JWT signing key" \
   bash -c "! docker inspect -f '{{json .NetworkSettings.Ports}}' $(container_id worker) | grep -q HostPort && ! docker compose exec -T worker printenv PALISADE_JWT_SIGNING_KEY"
+check "the audit export is the worker's alone (0750 directory, 0640 files, no other user)" \
+  bash -c "docker compose exec -T worker sh -c 'd=/var/lib/palisade/audit-export; [ \"\$(stat -c %a:%u \$d)\" = 750:10001 ] && ! find \$d -type f ! -perm 0640 | grep -q .'"
+check "the API does not mount the audit export (only the worker writes it)" \
+  bash -c "! docker inspect -f '{{json .Mounts}}' $(container_id api) | grep -q audit-export"
 check "API is bound to localhost only" \
   bash -c "docker compose port api 8000 | grep -q '^127.0.0.1:'"
 check "web is bound to localhost only" \

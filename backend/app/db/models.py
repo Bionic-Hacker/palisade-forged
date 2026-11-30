@@ -8,6 +8,7 @@ from app.models import (  # noqa: F401  (registers the tables)
     approval,
     asset,
     audit,
+    audit_export,
     detection,
     integration,
     rate_limit,

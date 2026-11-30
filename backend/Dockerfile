@@ -26,7 +26,11 @@ ENV PATH="/opt/venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 RUN groupadd --system --gid 10001 palisade \
- && useradd --system --uid 10001 --gid palisade --no-create-home --shell /usr/sbin/nologin palisade
+ && useradd --system --uid 10001 --gid palisade --no-create-home --shell /usr/sbin/nologin palisade \
+ # The worker's audit export (ADR-0011): a fresh named volume copies this ownership.
+ && mkdir -p /var/lib/palisade/audit-export \
+ && chown 10001:10001 /var/lib/palisade/audit-export \
+ && chmod 0750 /var/lib/palisade/audit-export
 COPY --from=builder /opt/venv /opt/venv
 WORKDIR /srv
 COPY --chown=root:root app ./app

@@ -72,6 +72,7 @@ from app.models.integration import (
     IntegrationMode,
     IntegrationStatus,
 )
+from app.models.tenant import Tenant
 from app.models.user import User
 from app.schemas.approvals import ApprovalOut
 from app.schemas.integrations import (
@@ -549,11 +550,12 @@ class IntegrationService:
             target = self._target(integration.base_url, connector)
             tls = tls_policy(integration)
             login = self._login_if_usable(integration, connector, tls)
+            tenant = self._tenant_slug(integration)
             # Read what we need, then let go of the row: talking to the tool can take seconds.
             self.db.commit()
             try:
                 if login is not None:
-                    result = self._signed_in_check(connector, target, tls, login)
+                    result = self._signed_in_check(connector, target, tls, login, tenant)
                 else:
                     result = self.prober(
                         target,
@@ -640,8 +642,14 @@ class IntegrationService:
             return "a login is only sent over https"
         return "pin the server's certificate to sign in"
 
+    def _tenant_slug(self, integration: Integration) -> str:
+        slug = self.db.scalar(select(Tenant.slug).where(Tenant.id == integration.tenant_id))
+        if slug is None:  # pragma: no cover - the foreign key guarantees the tenant
+            raise ApiError(409, "tenant_missing", "This integration's tenant no longer exists.")
+        return slug
+
     def _signed_in_check(
-        self, connector: Connector, target: Target, tls: Tls, login: str
+        self, connector: Connector, target: Target, tls: Tls, login: str, tenant: str
     ) -> ProbeResult:
         started = utcnow()
         try:
@@ -649,7 +657,11 @@ class IntegrationService:
                 if connector.key == "wazuh_indexer":
                     indexer = IndexerClient(session, login)
                     since = utcnow() - timedelta(hours=24)
-                    count = indexer.count_since(since, min_level=self.settings.alert_min_level)
+                    count = indexer.count_since(
+                        since,
+                        min_level=self.settings.alert_min_level,
+                        tenant=tenant,
+                    )
                     detail = (
                         f"signed in as {indexer.username}: {count} alerts of level "
                         f"{self.settings.alert_min_level}+ in the last 24 hours"
@@ -814,6 +826,7 @@ class IntegrationService:
             )
         target = self._target(integration.base_url or "", connector)
         cursor = Cursor.decode(integration.alert_cursor)
+        tenant = self._tenant_slug(integration)
         self.db.commit()  # no lock held while the tool answers
         try:
             with SafeSession(target, tls=tls, **self._net(signed_in=True)) as session:  # type: ignore[arg-type]
@@ -823,6 +836,7 @@ class IntegrationService:
                         cursor=cursor,
                         min_level=self.settings.alert_min_level,
                         limit=self.settings.alert_sync_max_per_run,
+                        tenant=tenant,
                     )
                 else:
                     agents = WazuhClient(session, login).agents()

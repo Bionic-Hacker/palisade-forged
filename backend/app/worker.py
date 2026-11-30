@@ -4,6 +4,10 @@
     python -m app.worker --once     # one pass, then exit (tests, cron, troubleshooting)
     python -m app.worker --healthy  # exit 0 if a run finished recently (the container check)
 
+It also appends the audit log to a JSON-lines file for a SIEM to collect, every 30 seconds
+(PALISADE_AUDIT_EXPORT_DIR; ADR-0011), and walks every tenant's whole audit chain once an hour so a
+change to an old record is caught too.
+
 It runs as its own container from the API image, with the same least-privilege database role
 and the same rules for reaching tools: each tenant is synced inside that tenant's row-level
 security scope, through app.services.integrations.IntegrationService, exactly as a person
@@ -40,13 +44,16 @@ from app.integrations.catalog import CONNECTORS
 from app.models.integration import Integration, IntegrationStatus
 from app.models.tenant import Tenant
 from app.security.secrets import SecretBox
-from app.services.audit import SYSTEM_CONTEXT
+from app.services.audit import SYSTEM_CONTEXT, verify_chain
+from app.services.audit_export import AuditExporter
 from app.services.integrations import SCHEDULER, IntegrationService
 
 log = logging.getLogger("palisade.worker")
 
 # An arbitrary, fixed key: "one worker syncing at a time" across every process and container.
 _LOCK_KEY = 7_142_026_501
+_EXPORT_LOCK_KEY = 7_142_026_502
+TICK_SECONDS = 30  # how often the audit export runs; syncs run every sync interval
 HEARTBEAT = Path(tempfile.gettempdir()) / "palisade-worker-heartbeat"
 SYNCING = sorted(k for k, c in CONNECTORS.items() if c.syncs_assets or c.syncs_alerts)
 
@@ -59,8 +66,59 @@ class RunResult:
 
 
 def _tenants(factory: sessionmaker[Session]) -> list[uuid.UUID]:
+    return [tenant_id for tenant_id, _ in _tenant_slugs(factory)]
+
+
+def _tenant_slugs(factory: sessionmaker[Session]) -> list[tuple[uuid.UUID, str]]:
     with factory() as db:
-        return list(db.scalars(select(Tenant.id).order_by(Tenant.slug)))
+        return [
+            (r.id, r.slug) for r in db.execute(select(Tenant.id, Tenant.slug).order_by(Tenant.slug))
+        ]
+
+
+@dataclass
+class ExportRun:
+    written: int = 0
+    broken_tenants: int = 0
+    verified: bool = False
+
+
+def export_audit(
+    engine: Engine,
+    factory: sessionmaker[Session],
+    exporter: AuditExporter,
+    *,
+    verify: bool = False,
+) -> ExportRun:
+    """Append every tenant's new audit records to the SIEM export (ADR-0011). With ``verify``,
+    first walk each tenant's whole chain, so a change to a record exported long ago is caught."""
+    run = ExportRun(verified=verify)
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as lock_conn:
+        if not lock_conn.scalar(text("SELECT pg_try_advisory_lock(:k)"), {"k": _EXPORT_LOCK_KEY}):
+            return run
+        try:
+            for tenant_id, slug in _tenant_slugs(factory):
+                with factory() as db:
+                    bind_tenant(db, tenant_id)
+                    if verify:
+                        check = verify_chain(db, tenant_id)
+                        db.commit()
+                        if not check.intact and check.first_break_seq is not None:
+                            exporter.report_broken(
+                                db,
+                                tenant_id,
+                                slug,
+                                check.first_break_seq,
+                                check.problem or "broken",
+                            )
+                    result = exporter.export_tenant(db, tenant_id, slug)
+                    run.written += result.written
+                    run.broken_tenants += int(result.broken)
+                    if result.broken:
+                        log.error("audit chain broken: export stopped", extra={"tenant": slug})
+        finally:
+            lock_conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": _EXPORT_LOCK_KEY})
+    return run
 
 
 def _sync_tenant(
@@ -153,12 +211,33 @@ def main(argv: list[str] | None = None) -> int:
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
 
-    log.info("worker started", extra={"interval_seconds": settings.sync_interval_seconds})
+    exporter = (
+        AuditExporter(settings.audit_export_dir) if settings.audit_export_dir is not None else None
+    )
+    log.info(
+        "worker started",
+        extra={
+            "interval_seconds": settings.sync_interval_seconds,
+            "audit_export": str(settings.audit_export_dir or "off"),
+        },
+    )
+    next_sync = next_verify = 0.0
     try:
         while True:
-            result = run_once(engine, factory, settings, box)
-            log.info("run finished", extra={"synced": result.synced, "failed": result.failed})
-            if args.once or stop.wait(settings.sync_interval_seconds):
+            now = time.monotonic()
+            if exporter is not None:
+                verify = now >= next_verify
+                exported = export_audit(engine, factory, exporter, verify=verify)
+                if verify:
+                    next_verify = now + settings.audit_verify_interval_seconds
+                if exported.written:
+                    log.info("audit exported", extra={"records": exported.written})
+            if now >= next_sync:
+                result = run_once(engine, factory, settings, box)
+                log.info("run finished", extra={"synced": result.synced, "failed": result.failed})
+                next_sync = now + settings.sync_interval_seconds
+            HEARTBEAT.touch()
+            if args.once or stop.wait(min(TICK_SECONDS, settings.sync_interval_seconds)):
                 break
     finally:
         engine.dispose()

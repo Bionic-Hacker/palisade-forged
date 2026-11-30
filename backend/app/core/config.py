@@ -14,6 +14,7 @@ import ipaddress
 import re
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated
 
 from cryptography.fernet import Fernet
@@ -137,6 +138,11 @@ class Settings(BaseSettings):
     alert_sync_max_per_run: int = Field(default=5000, ge=100, le=50_000)
     # The worker (app/worker.py) syncs every active integration this often.
     sync_interval_seconds: int = Field(default=300, ge=30, le=86_400)
+    # Where the worker appends the audit log for a SIEM to collect (ADR-0011); unset, no export.
+    audit_export_dir: Path | None = None
+    # How often the worker walks every tenant's whole audit chain (catching an edit to an old,
+    # already-exported record).
+    audit_verify_interval_seconds: int = Field(default=3600, ge=60, le=86_400)
     integration_egress_cidrs: Annotated[list[str], NoDecode] = Field(default_factory=list)
     # Argon2id cost. Defaults follow RFC 9106's second recommended profile (64 MiB, t=3, p=4).
     password_hash_memory_kib: int = Field(default=65536, ge=1024)
