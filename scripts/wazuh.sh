@@ -483,6 +483,12 @@ case "${1:-up}" in
       fi
       compose down -v --remove-orphans
     fi
+    if [[ -d "$SINGLE/config/wazuh_indexer_ssl_certs" ]]; then
+      # The generator's output is owned by root: remove it from inside the generator's container.
+      docker compose -p palisade-wazuh-certs --project-directory "$SINGLE" \
+        -f "$SINGLE/generate-indexer-certs.yml" run --rm --entrypoint sh generator \
+        -c 'rm -rf /certificates/* /certificates/.[!.]*' >/dev/null || true
+    fi
     rm -rf "$STATE" "$UPSTREAM"
     say "Wazuh removed. In Palisade Forged, disconnect the Wazuh integration: its pinned certificate is gone."
     ;;

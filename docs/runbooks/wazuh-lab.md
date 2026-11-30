@@ -129,6 +129,23 @@ new ones (or set the new passwords and trust the new certificates).
 ## Troubleshooting
 
 - **"start Palisade Forged first":** run `make dev`; Wazuh joins its network.
+- **`make wazuh` keeps printing "still waiting for the Wazuh indexer to accept changes", then
+  `curl: (60) ... unable to get local issuer certificate`:** the indexer is serving different
+  certificates from the ones on disk. Before the fix in Slice 4, `make wazuh` could not see the
+  certificate generator's root-owned files, so every run after the first made new ones while the
+  running containers kept the old ones. With the current version, recreate the containers once
+  so they load what is on disk (their data is kept), then start again:
+
+  ```bash
+  docker compose -p palisade-wazuh down   # no -v: Wazuh's data stays
+  make wazuh
+  ```
+
+  The indexer then presents the new certificate: on Integrations, check the **Wazuh Indexer**
+  row's certificate again and trust the fingerprint `make wazuh` printed. The browser warns about
+  the dashboard's certificate once more. `make wazuh` now records that it generated the
+  certificates (`lab/wazuh/state/certificates-generated`), never regenerates them under running
+  containers, and recreates the containers itself if it ever has to generate new ones.
 - **The API does not come up:** `make wazuh-status`, then
   `docker compose -p palisade-wazuh logs wazuh.manager`. Low memory is the usual cause.
 - **Check health says "TLS verification failed ... pin it":** the certificate has not been

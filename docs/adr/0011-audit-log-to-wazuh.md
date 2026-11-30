@@ -93,3 +93,16 @@ repeated runs no longer add accounts and test integrations to the real `lab` ten
   it is protected like the database: the worker's alone, read-only to the collector.
 - In the cloud deployment the same file is read by the platform's collector, or replaced by a
   push to a managed SIEM; the cursor and the chain check stay the same.
+
+## Found in the owner's localhost check
+- **Certificates regenerated on every `make wazuh`.** The certificate generator (from Slice 2)
+  leaves its output owned by root, and on the owner's machine that directory was unreadable to
+  the user, so the test for `root-ca.pem` failed and every run generated new certificates. That
+  went unnoticed until the first `make wazuh` with Wazuh already running: the containers kept the
+  old certificates, nothing could verify the indexer against the new CA, and the indexer-user
+  step failed with `curl: (60)`. CI never runs `make wazuh` twice, so it could not see this.
+  Fixes: generation is recorded in the lab state and a directory the user cannot read counts as
+  generated; if new certificates are ever generated under running containers, they are
+  recreated (volumes kept); the waiting message shows the indexer's last error; and
+  `make wazuh-destroy` removes the root-owned certificates from inside a container. Recovery for
+  a lab already in this state: `docs/runbooks/wazuh-lab.md`, Troubleshooting.
