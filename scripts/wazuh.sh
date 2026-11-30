@@ -344,7 +344,10 @@ test_palisade_rules() {
   done <<'SAMPLES'
 100201|{"palisade":{"event":"audit","tenant":"lab","seq":1,"action":"auth.login","result":"failure","actor":"ana@example.com","source_ip":"203.0.113.9","details":{"reason":"bad_password"}},"srcip":"203.0.113.9"}
 100220|{"palisade":{"event":"audit","tenant":"lab","seq":2,"action":"user.created","result":"success","actor":"admin@example.com","source_ip":"203.0.113.9","details":{}},"srcip":"203.0.113.9"}
-100290|{"palisade":{"event":"audit_chain_broken","tenant":"lab","seq":3,"reason":"record hash mismatch"}}
+100206|{"palisade":{"event":"audit","tenant":"lab","seq":3,"action":"authz.denied","result":"denied","actor":"ana@example.com","source_ip":"203.0.113.9","details":{"permission":"users:manage"}},"srcip":"203.0.113.9"}
+100210|{"palisade":{"event":"audit","tenant":"lab","seq":4,"action":"integration.probe_blocked","result":"denied","actor":"erin@example.com","details":{"reason":"refused: cloud metadata address"}}}
+100220|{"palisade":{"event":"audit","tenant":"lab","seq":5,"action":"user.created","result":"success","actor":"admin@example.com","details":{"note":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}
+100290|{"palisade":{"event":"audit_chain_broken","tenant":"lab","seq":6,"reason":"record hash check failed"}}
 SAMPLES
   ((failed == 0)) || fail "Palisade's rules do not match their sample events (see above)"
 }

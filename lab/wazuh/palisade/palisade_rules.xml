@@ -9,12 +9,36 @@
   decoded and searchable in Wazuh but never stored as a Palisade detection, so Palisade importing
   its own alerts cannot feed itself. Only the rules below raise an alert worth reading.
 
-  IDs 100200-100299 are reserved for Palisade Forged.
+  IDs 100195-100299 are reserved for Palisade Forged.
 -->
 <group name="palisade,">
 
-  <rule id="100200" level="2">
+  <!-- Entry points. Wazuh tries its own root rules first, and two of them claim lines like ours:
+       1002 ("Unknown problem somewhere in the system") matches any line containing words such as
+       "failure", "denied" or "refused", and 1003 matches any line over 1025 bytes. A failed
+       sign-in contains "failure", so under a root rule alone it would never reach 100201. So
+       every Palisade event is picked up in all three places, and the rules below hang off them.
+       make wazuh checks this with wazuh-logtest. -->
+  <rule id="100195" level="0">
     <decoded_as>json</decoded_as>
+    <field name="palisade.event" type="pcre2">^audit(_chain_broken)?$</field>
+    <description>Palisade Forged event</description>
+  </rule>
+  <rule id="100196" level="0">
+    <if_sid>1002</if_sid>
+    <decoded_as>json</decoded_as>
+    <field name="palisade.event" type="pcre2">^audit(_chain_broken)?$</field>
+    <description>Palisade Forged event</description>
+  </rule>
+  <rule id="100197" level="0">
+    <if_sid>1003</if_sid>
+    <decoded_as>json</decoded_as>
+    <field name="palisade.event" type="pcre2">^audit(_chain_broken)?$</field>
+    <description>Palisade Forged event</description>
+  </rule>
+
+  <rule id="100200" level="2">
+    <if_sid>100195, 100196, 100197</if_sid>
     <field name="palisade.event" type="pcre2">^audit$</field>
     <description>Palisade Forged: $(palisade.action) by $(palisade.actor) ($(palisade.result))</description>
   </rule>
@@ -133,7 +157,7 @@
 
   <!-- The evidence itself -->
   <rule id="100290" level="13">
-    <decoded_as>json</decoded_as>
+    <if_sid>100195, 100196, 100197</if_sid>
     <field name="palisade.event" type="pcre2">^audit_chain_broken$</field>
     <description>Palisade Forged: the audit chain of tenant $(palisade.tenant) no longer verifies at record $(palisade.seq) (tampering?)</description>
     <mitre><id>T1565.001</id><id>T1070</id></mitre>

@@ -41,8 +41,15 @@ back in Palisade's Detections beside every other host's.
 - Resuming after a break is an operator's decision, after finding out why (runbook).
 
 ## Decision: Palisade's rules, in Wazuh, mapped to ATT&CK
-`make wazuh` installs `palisade_rules.xml` (rule ids 100200 to 100299) through Wazuh's API,
-validates the manager's configuration and restarts it only when the rules changed. Among them:
+`make wazuh` installs `palisade_rules.xml` (rule ids 100195 to 100299) through Wazuh's API,
+validates the manager's configuration, restarts it only when the rules changed, and runs sample
+events through Wazuh's own rule engine (`wazuh-logtest`), failing if a rule does not match.
+
+Wazuh tries its built-in root rules before custom ones, and two of them claim lines like ours:
+1002 matches any line containing words such as "failure" or "denied", and 1003 any line over
+1025 bytes. A failed sign-in would therefore never reach Palisade's rules. Palisade's events are
+picked up in three places (as a root rule, and under 1002 and 1003), and every Palisade rule
+hangs off those; CI found this, and the logtest samples cover each path. Among the rules:
 
 | Rule | Level | What | ATT&CK |
 |---|---|---|---|

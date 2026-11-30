@@ -75,7 +75,7 @@ its own: your `lab` tenant gets no test accounts or integrations.
 
 The worker appends every tenant's audit records to `audit.jsonl` in the `palisade-audit-export`
 volume, checking each record's hash chain as it goes (ADR-0011). The `palisade-forged` agent ships
-that file to Wazuh, and Palisade's rules (ids 100200 to 100299) alert on it, mapped to MITRE
+that file to Wazuh, and Palisade's rules (ids 100195 to 100299) alert on it, mapped to MITRE
 ATT&CK: repeated failed sign-ins from one address, a reused refresh token, a blocked SSRF probe, a
 monitoring tool paused or disconnected, account changes, and a broken audit chain. Those alerts
 come back on **Detections** like any other, on the host `palisade-forged`, and each tenant sees
@@ -141,7 +141,7 @@ new ones (or set the new passwords and trust the new certificates).
 - **"the Wazuh indexer has no wazuh-alerts-\* indices yet":** a brand-new lab has not written an
   alert yet. Give it a few minutes; the worker keeps trying.
 - **Nothing new on Detections:** `docker compose logs worker` shows each run and why a sync failed.
-- **No Palisade alerts (rules 1002xx):** `docker compose -p palisade-wazuh logs palisade-audit-agent`
+- **No Palisade alerts (rules 100195 to 100299):** `docker compose -p palisade-wazuh logs palisade-audit-agent`
   should show the agent enrolled in group `palisade` and reading `/var/log/palisade/audit.jsonl`;
   `docker compose logs worker | grep "audit exported"` shows the worker writing it. "the
   palisade-audit-export volume does not exist" from `make wazuh` means `make dev` has not run
