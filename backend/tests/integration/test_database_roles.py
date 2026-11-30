@@ -36,6 +36,8 @@ EXPECTED_APP_PRIVILEGES: dict[str, set[str]] = {
     # Never DELETE (a host the tool stops reporting is marked removed). UPDATE is column-level.
     "assets": {"SELECT", "INSERT"},
     "detections": {"SELECT", "INSERT"},  # evidence: never edited, never deleted
+    # The audit export's cursor: moved forward, never deleted (ADR-0011). UPDATE is column-level.
+    "audit_exports": {"SELECT", "INSERT"},
 }
 
 # Column-level grants beyond the table-level ones above: (table, column) -> privileges.
@@ -64,6 +66,11 @@ EXPECTED_APP_COLUMN_PRIVILEGES: dict[tuple[str, str], set[str]] = {
             "last_synced_at",
             "removed_at",
         )
+    },
+    # The export cursor moves; the tenant it belongs to does not (ADR-0011).
+    **{
+        ("audit_exports", column): {"UPDATE"}
+        for column in ("last_seq", "last_hash", "broken_seq", "exported_at")
     },
 }
 

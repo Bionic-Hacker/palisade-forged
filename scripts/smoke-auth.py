@@ -4,7 +4,8 @@
 Standard library only, so it runs on any machine with Python 3.10+. Through the browser entry point
 (the web container, :8080) it:
 
-  1. provisions a throwaway tenant and an ADMINISTRATOR in it and in the lab tenant (CLI)
+  1. provisions two throwaway tenants and an ADMINISTRATOR in each (CLI), so a run never adds
+     accounts or tools to a real tenant such as lab
   2. signs each in with the one-time password, changes it, enrolls TOTP MFA, signs in again with
      a TOTP code, and creates a user
   3. proves each tenant sees only its own users, and another tenant's user ID answers 404
@@ -176,17 +177,20 @@ def mfa_sign_in(client: Client, credentials: str, tenant: str) -> str:
 def main() -> int:
     print(f"Palisade Forged identity and tenancy smoke test against {WEB}")
     run = secrets.token_hex(3)
+    # Both tenants are throwaways: the smoke test never adds accounts or tools to a real tenant.
+    home = f"smoke-{run}-home"
     slug = f"smoke-{run}"
+    cli(OWNER_CLI, "create-tenant", "--slug", home, "--name", f"Smoke {run} home")
     cli(OWNER_CLI, "create-tenant", "--slug", slug, "--name", f"Smoke {run}")
-    check("tenant provisioned by the schema owner", True)
+    check("throwaway tenants provisioned by the schema owner", True)
 
-    lab_client, lab_creds = onboard(f"lab-admin-{run}@example.com", "lab")
+    lab_client, lab_creds = onboard(f"lab-admin-{run}@example.com", home)
     other_client, other_creds = onboard(f"admin-{run}@{slug}.example", slug)
 
     # A TOTP code is accepted once per 30-second step (replay protection), and enrollment just
     # used the current one. Wait for the next step before signing in with MFA.
     time.sleep(30 - time.time() % 30 + 1)
-    lab_token = mfa_sign_in(lab_client, lab_creds, "lab")
+    lab_token = mfa_sign_in(lab_client, lab_creds, home)
     other_token = mfa_sign_in(other_client, other_creds, slug)
 
     analyst_email = f"analyst-{run}@example.com"
@@ -196,7 +200,7 @@ def main() -> int:
         {"email": analyst_email, "display_name": "Smoke Analyst", "role": "SECURITY_ANALYST"},
         lab_token,
     )
-    check("lab: administrator creates a user with a temporary password", status == 201, str(status))
+    check("home: administrator creates a user with a temporary password", status == 201, str(status))
 
     status, lab_users = lab_client.call("GET", "/api/v1/users", token=lab_token)
     status, other_users = other_client.call("GET", "/api/v1/users", token=other_token)
@@ -207,7 +211,7 @@ def main() -> int:
         other_emails == {f"admin-{run}@{slug}.example"},
         str(other_emails),
     )
-    check("lab: does not see the other tenant's users", not lab_emails & other_emails)
+    check("home: does not see the other tenant's users", not lab_emails & other_emails)
     lab_admin_id = next(
         u["id"] for u in lab_users["items"] if u["email"] == f"lab-admin-{run}@example.com"
     )
@@ -215,27 +219,27 @@ def main() -> int:
     check(f"{slug}: another tenant's user ID answers 404", status == 404, str(status))
 
     # Permissions (Slice 3): the analyst signs in for real and is held to the analyst's rights.
-    # Before the refresh checks below: reuse detection deliberately revokes the lab session.
+    # Before the refresh checks below: reuse detection deliberately revokes the home session.
     status, admin_me = lab_client.call("GET", "/api/v1/auth/me", token=lab_token)
     check(
-        "lab: the administrator's profile lists users:manage",
+        "home: the administrator's profile lists users:manage",
         "users:manage" in admin_me.get("permissions", []),
         str(admin_me.get("permissions")),
     )
     check(
-        "lab: the profile names its own tenant (for the interface's header)",
-        (admin_me.get("tenant") or {}).get("slug") == "lab",
+        "home: the profile names its own tenant (for the interface's header)",
+        (admin_me.get("tenant") or {}).get("slug") == home,
         str(admin_me.get("tenant")),
     )
     analyst_client, analyst_creds = finish_setup(
-        analyst_email, issued["temporary_password"], "lab analyst"
+        analyst_email, issued["temporary_password"], "home analyst"
     )
-    # A second lab administrator, for four-eyes approvals (Slice 4). The CLI is the break-glass
+    # A second home-tenant administrator, for four-eyes approvals (Slice 4). The CLI is the break-glass
     # path: through the API, granting administrator access itself needs a second approver.
-    out = cli(CLI, "create-admin", "--email", f"approver-{run}@example.com", "--tenant", "lab")
+    out = cli(CLI, "create-admin", "--email", f"approver-{run}@example.com", "--tenant", home)
     one_time = re.search(r"One-time password: (\S+)", out).group(1)  # type: ignore[union-attr]
     approver_client, approver_creds = finish_setup(
-        f"approver-{run}@example.com", one_time, "lab approver"
+        f"approver-{run}@example.com", one_time, "home approver"
     )
     # Two security engineers, for the integration registry and its four-eyes rule (Slice 5).
     engineers = []
@@ -251,26 +255,26 @@ def main() -> int:
             lab_token,
         )
         engineers.append(
-            finish_setup(made["user"]["email"], made["temporary_password"], f"lab engineer {n}")
+            finish_setup(made["user"]["email"], made["temporary_password"], f"home engineer {n}")
         )
     time.sleep(30 - time.time() % 30 + 1)  # next TOTP step (see above), shared by all
-    analyst_token = mfa_sign_in(analyst_client, analyst_creds, "lab analyst")
-    approver_token = mfa_sign_in(approver_client, approver_creds, "lab approver")
+    analyst_token = mfa_sign_in(analyst_client, analyst_creds, "home analyst")
+    approver_token = mfa_sign_in(approver_client, approver_creds, "home approver")
     status, analyst_me = analyst_client.call("GET", "/api/v1/auth/me", token=analyst_token)
     perms = analyst_me.get("permissions", [])
     check(
-        "lab analyst: profile lists analyst permissions only",
+        "home analyst: profile lists analyst permissions only",
         "alerts:triage" in perms and "users:read" not in perms and "users:manage" not in perms,
         str(perms),
     )
     status, _ = analyst_client.call("GET", "/api/v1/users", token=analyst_token)
-    check("lab analyst: listing accounts is refused (403)", status == 403, str(status))
+    check("home analyst: listing accounts is refused (403)", status == 403, str(status))
     status, _ = analyst_client.call("GET", "/api/v1/audit-logs", token=analyst_token)
-    check("lab analyst: reading the audit log is refused (403)", status == 403, str(status))
+    check("home analyst: reading the audit log is refused (403)", status == 403, str(status))
     status, _ = analyst_client.call(
         "GET", f"/api/v1/users/{issued['user']['id']}", token=analyst_token
     )
-    check("lab analyst: can read their own record", status == 200, str(status))
+    check("home analyst: can read their own record", status == 200, str(status))
     status, denials = lab_client.call(
         "GET", "/api/v1/audit-logs?action=authz.denied", token=lab_token
     )
@@ -280,7 +284,7 @@ def main() -> int:
         if e.get("actor_id") == issued["user"]["id"]
     ]
     check(
-        "lab: both of the analyst's refusals are in the audit log",
+        "home: both of the analyst's refusals are in the audit log",
         sorted(e["resource_id"] for e in denied) == ["GET /api/v1/audit-logs", "GET /api/v1/users"],
         str([e.get("resource_id") for e in denied]),
     )
@@ -294,22 +298,22 @@ def main() -> int:
         lab_token,
     )
     check(
-        "lab: granting administrator access becomes a pending request (202)",
+        "home: granting administrator access becomes a pending request (202)",
         status == 202 and pending.get("status") == "PENDING",
         f"{status} {pending.get('status')}",
     )
     request_id = pending.get("id", "missing")
     status, _ = analyst_client.call("GET", f"/api/v1/approvals/{request_id}", token=analyst_token)
-    check("lab analyst: cannot see a request about themselves (404)", status == 404, str(status))
+    check("home analyst: cannot see a request about themselves (404)", status == 404, str(status))
     status, own = lab_client.call("POST", f"/api/v1/approvals/{request_id}/approve", {}, lab_token)
     check(
-        "lab: the requester cannot approve their own request",
+        "home: the requester cannot approve their own request",
         status == 409 and own.get("error", {}).get("code") == "self_approval",
         str(status),
     )
     status, analyst_me = analyst_client.call("GET", "/api/v1/auth/me", token=analyst_token)
     check(
-        "lab analyst: still an analyst while the request waits",
+        "home analyst: still an analyst while the request waits",
         analyst_me.get("role") == "SECURITY_ANALYST",
         str(analyst_me.get("role")),
     )
@@ -317,7 +321,7 @@ def main() -> int:
         "POST", f"/api/v1/approvals/{request_id}/approve", {"note": "confirmed"}, approver_token
     )
     check(
-        "lab approver: a second administrator approves",
+        "home approver: a second administrator approves",
         status == 200 and approved.get("status") == "APPROVED",
         f"{status} {approved.get('status')}",
     )
@@ -325,12 +329,12 @@ def main() -> int:
         "GET", f"/api/v1/users/{analyst_id}", token=approver_token
     )
     check(
-        "lab: the approved change took effect (now an administrator)",
+        "home: the approved change took effect (now an administrator)",
         record.get("role") == "ADMINISTRATOR",
         str(record.get("role")),
     )
     status, _ = analyst_client.call("GET", "/api/v1/auth/me", token=analyst_token)
-    check("lab analyst: the role change ended their old session (401)", status == 401, str(status))
+    check("home analyst: the role change ended their old session (401)", status == 401, str(status))
 
     first = lab_client.refresh
     status, _ = lab_client.call("POST", "/api/v1/auth/refresh")
@@ -349,12 +353,12 @@ def main() -> int:
     )
     # Integration registry and provenance (Slice 5).
     (eng1, eng1_creds), (eng2, eng2_creds) = engineers
-    eng1_token = mfa_sign_in(eng1, eng1_creds, "lab engineer 1")
-    eng2_token = mfa_sign_in(eng2, eng2_creds, "lab engineer 2")
+    eng1_token = mfa_sign_in(eng1, eng1_creds, "home engineer 1")
+    eng2_token = mfa_sign_in(eng2, eng2_creds, "home engineer 2")
     status, catalog = eng1.call("GET", "/api/v1/integrations/connectors", token=eng1_token)
     keys = {c["key"] for c in catalog.get("items", [])}
     check(
-        "lab engineer: the catalog lists the open-source tools",
+        "home engineer: the catalog lists the open-source tools",
         {"wazuh", "velociraptor", "fleet", "openvas", "suricata", "zeek", "nuclei"} <= keys,
         str(sorted(keys)),
     )
@@ -368,7 +372,7 @@ def main() -> int:
         "POST", f"/api/v1/integrations/{sim.get('id')}/health-check", {}, eng1_token
     )
     check(
-        "lab engineer: a simulated tool's health check is labelled SIMULATED",
+        "home engineer: a simulated tool's health check is labelled SIMULATED",
         status == 200
         and sim_check.get("provenance") == "SIMULATED"
         and sim_check.get("source_integration_id") is None,
@@ -387,7 +391,7 @@ def main() -> int:
         eng1_token,
     )
     check(
-        "lab engineer: a live tool is registered; its credential is never echoed back",
+        "home engineer: a live tool is registered; its credential is never echoed back",
         status == 201 and live.get("credential_set") is True and secret not in json.dumps(live),
         str(status),
     )
@@ -395,7 +399,7 @@ def main() -> int:
         "POST", f"/api/v1/integrations/{live.get('id')}/health-check", {}, eng1_token
     )
     check(
-        "lab engineer: a probe aimed at the cloud metadata address is refused",
+        "home engineer: a probe aimed at the cloud metadata address is refused",
         blocked.get("outcome") == "DOWN" and blocked.get("detail", "").startswith("refused"),
         str(blocked.get("detail")),
     )
@@ -403,14 +407,14 @@ def main() -> int:
         "POST", f"/api/v1/integrations/{live.get('id')}/disconnect", {}, eng1_token
     )
     check(
-        "lab engineer: disconnecting a live tool waits for a second engineer (202)",
+        "home engineer: disconnecting a live tool waits for a second engineer (202)",
         status == 202 and asked.get("status") == "PENDING",
         str(status),
     )
     status, _ = eng2.call("POST", f"/api/v1/approvals/{asked.get('id')}/approve", {}, eng2_token)
     status, gone = eng1.call("GET", f"/api/v1/integrations/{live.get('id')}", token=eng1_token)
     check(
-        "lab engineer 2: approves; the tool is disconnected and its credential destroyed",
+        "home engineer 2: approves; the tool is disconnected and its credential destroyed",
         gone.get("status") == "DISCONNECTED" and gone.get("credential_set") is False,
         f"{gone.get('status')} {gone.get('credential_set')}",
     )
@@ -420,7 +424,7 @@ def main() -> int:
         {"connector": "wazuh", "name": "admin attempt", "mode": "SIMULATED"},
         approver_token,
     )
-    check("lab administrator: can't register tools (403)", status == 403, str(status))
+    check("home administrator: can't register tools (403)", status == 403, str(status))
 
     # Rate limiting (Slice 4): failed sign-ins to one account are throttled, and the real password
     # would not help. A random address, so reruns do not collide; successes never count.

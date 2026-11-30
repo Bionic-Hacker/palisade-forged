@@ -207,18 +207,27 @@ class IndexerClient:
             raise WazuhError("the Wazuh indexer's answer was not the expected shape")
         return parsed
 
-    def count_since(self, since: datetime, *, min_level: int) -> int:
-        body = self._post(f"/{INDEX}/_count", {"query": _query(since, None, min_level)})
+    def count_since(self, since: datetime, *, min_level: int, tenant: str | None = None) -> int:
+        body = self._post(f"/{INDEX}/_count", {"query": _query(since, None, min_level, tenant)})
         count = body.get("count")
         if not isinstance(count, int):
             raise WazuhError("the Wazuh indexer's count was not the expected shape")
         return count
 
     def alerts_after(
-        self, *, since: datetime, cursor: Cursor | None, min_level: int, limit: int
+        self,
+        *,
+        since: datetime,
+        cursor: Cursor | None,
+        min_level: int,
+        limit: int,
+        tenant: str | None = None,
     ) -> tuple[list[WazuhAlert], Cursor | None]:
         """Up to ``limit`` alerts after the cursor (or since ``since``), oldest first, and the
-        cursor to resume from (past every hit read, including any that could not be parsed)."""
+        cursor to resume from (past every hit read, including any that could not be parsed).
+
+        With ``tenant``, alerts raised from another tenant's Palisade audit trail are left out
+        (see ``_query``)."""
         found: list[WazuhAlert] = []
         while len(found) < limit:
             request: dict[str, Any] = {
@@ -230,7 +239,7 @@ class IndexerClient:
                     {"id": {"order": "asc", "unmapped_type": "keyword"}},
                 ],
                 "_source": list(SOURCE_FIELDS),
-                "query": _query(since, cursor, min_level),
+                "query": _query(since, cursor, min_level, tenant),
             }
             if cursor is not None:
                 request["search_after"] = [cursor.timestamp, cursor.alert_id]
@@ -277,10 +286,30 @@ def _reason(body: bytes) -> str:
     return f" ({printable})" if printable else ""
 
 
-def _query(since: datetime, cursor: Cursor | None, min_level: int) -> dict[str, Any]:
+# Where a Palisade audit event's tenant lands once Wazuh's JSON decoder has read it.
+PALISADE_TENANT_FIELD = "data.palisade.tenant"
+
+
+def _query(
+    since: datetime, cursor: Cursor | None, min_level: int, tenant: str | None = None
+) -> dict[str, Any]:
     filters: list[dict[str, Any]] = [{"range": {"rule.level": {"gte": min_level}}}]
     if cursor is None:
         # Whole seconds, Z suffix: the plainest form every date format accepts.
         stamp = since.astimezone(UTC).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
         filters.append({"range": {"timestamp": {"gte": stamp}}})
-    return {"bool": {"filter": filters}}
+    query: dict[str, Any] = {"filter": filters}
+    if tenant is not None:
+        # One Wazuh can watch the audit trail of every tenant on this deployment. An alert raised
+        # from a Palisade audit event belongs to the tenant it names: leave out the others', so
+        # one tenant's accounts and addresses never show up in another tenant's Detections.
+        # Alerts that name no Palisade tenant (agents, the manager) are kept.
+        query["must_not"] = [
+            {
+                "bool": {
+                    "filter": [{"exists": {"field": PALISADE_TENANT_FIELD}}],
+                    "must_not": [{"term": {PALISADE_TENANT_FIELD: tenant}}],
+                }
+            }
+        ]
+    return {"bool": query}

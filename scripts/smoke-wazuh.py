@@ -14,9 +14,14 @@ As a person would, through the browser entry point:
   5. the same for the Wazuh indexer: its certificate compared and pinned, a signed-in health
      check, and a sync that brings Wazuh's alerts into Detections, labelled LIVE and linked to the
      lab's assets. With PALISADE_SYNC_INTERVAL_SECONDS of 60 or less (CI), it also waits for the
-     worker to sync on its own.
+     worker to sync on its own;
+  6. Palisade's own audit trail in Wazuh (ADR-0011): a burst of failed sign-ins from one address
+     comes back from the indexer as the Palisade brute-force detection (rule 100202), LIVE, in
+     this tenant only.
 
-Each run registers a new integration with a unique name.
+Everything happens in a throwaway tenant, so a run never adds accounts or integrations to the
+real lab tenant. Set PALISADE_SMOKE_AUDIT_ALERTS=0 to skip step 6 (a stand-in Wazuh has no agent
+reading the audit export).
 """
 
 from __future__ import annotations
@@ -76,9 +81,12 @@ def main() -> int:
     password = lab_setting("PALISADE_WAZUH_PASSWORD")
     expected = server_fingerprint()
 
-    admin, admin_creds = smoke.onboard(f"wazuh-admin-{run}@example.com", "lab")
+    tenant = f"smoke-wazuh-{run}"
+    smoke.cli(smoke.OWNER_CLI, "create-tenant", "--slug", tenant, "--name", f"Smoke Wazuh {run}")
+    check(f"{tenant}: a throwaway tenant for this run", True)
+    admin, admin_creds = smoke.onboard(f"wazuh-admin-{run}@example.com", tenant)
     next_totp_step()
-    admin_token = smoke.mfa_sign_in(admin, admin_creds, "lab")
+    admin_token = smoke.mfa_sign_in(admin, admin_creds, tenant)
     status, issued = admin.call(
         "POST",
         "/api/v1/users",
@@ -89,12 +97,12 @@ def main() -> int:
         },
         admin_token,
     )
-    check("lab: administrator creates a Security Engineer", status == 201, str(status))
+    check(f"{tenant}: administrator creates a Security Engineer", status == 201, str(status))
     engineer, engineer_creds = smoke.finish_setup(
-        issued["user"]["email"], issued["temporary_password"], "lab"
+        issued["user"]["email"], issued["temporary_password"], tenant
     )
     next_totp_step()
-    token = smoke.mfa_sign_in(engineer, engineer_creds, "lab")
+    token = smoke.mfa_sign_in(engineer, engineer_creds, tenant)
 
     status, integration = engineer.call(
         "POST",
@@ -243,11 +251,90 @@ def main() -> int:
             "PALISADE_SYNC_INTERVAL_SECONDS=60 or less checks it)"
         )
 
+    if os.environ.get("PALISADE_SMOKE_AUDIT_ALERTS", "1") != "0":
+        audit_alerts(admin, admin_token, engineer, token, ibase, indexer["id"], tenant, run)
+    else:
+        print("  SKIP  Palisade's audit trail in Wazuh (PALISADE_SMOKE_AUDIT_ALERTS=0)")
+
     if smoke.failures:
         print(f"{smoke.failures} Wazuh check(s) FAILED")
         return 1
     print("All Wazuh connector checks passed")
     return 0
+
+
+BRUTE_FORCE_RULE = "100202"
+
+
+def audit_alerts(
+    admin: Client,
+    admin_token: str,
+    engineer: Client,
+    token: str,
+    ibase: str,
+    indexer_id: str,
+    tenant: str,
+    run: str,
+) -> None:
+    """Failed sign-ins -> audit log -> worker export -> Wazuh agent -> rule 100202 -> Detections."""
+    # Three accounts, four wrong passwords each: twelve failures from this address, enough for the
+    # brute-force rule (8 within 2 minutes), while no account reaches its lockout (5).
+    targets = []
+    for n in (1, 2, 3):
+        status, made = admin.call(
+            "POST",
+            "/api/v1/users",
+            {
+                "email": f"target{n}-{run}@example.com",
+                "display_name": f"Smoke Target {n}",
+                "role": "SECURITY_ANALYST",
+            },
+            admin_token,
+        )
+        targets.append(made["user"]["email"])
+    refused = 0
+    for _ in range(4):
+        for email in targets:
+            status, _ = Client().call(
+                "POST", "/api/v1/auth/login", {"email": email, "password": "not-the-password"}
+            )
+            refused += status == 401
+    check("twelve wrong passwords are refused (401)", refused == 12, f"{refused} of 12")
+
+    found: list[dict[str, object]] = []
+    for _ in range(20):  # export (30 s tick) -> agent -> manager -> indexer: a minute or two
+        engineer.call("POST", f"{ibase}/sync", token=token)
+        status, page = engineer.call(
+            "GET", f"/api/v1/detections?provenance=LIVE&q={BRUTE_FORCE_RULE}", token=token
+        )
+        found = [
+            d
+            for d in page.get("items", [])
+            if d["integration_id"] == indexer_id and d["rule_id"] == BRUTE_FORCE_RULE
+        ]
+        if found:
+            break
+        time.sleep(15)
+    check(
+        "the failed sign-ins come back as Palisade's brute-force detection (rule 100202)",
+        bool(found),
+    )
+    if not found:
+        return
+    detection = found[0]
+    print(f"        {detection['severity']}: {detection['title']}")
+    check(
+        "it is LIVE, mapped to MITRE T1110, and raised on the palisade-forged audit agent",
+        detection["provenance"] == "LIVE"
+        and any(str(t).startswith("T1110") for t in detection["mitre_techniques"])  # type: ignore[attr-defined]
+        and detection["host_name"] == "palisade-forged",
+        str(detection),
+    )
+    check(
+        f"the alert is this tenant's own ({tenant} appears in the event)",
+        tenant in str(detection.get("full_log") or ""),
+        str(detection.get("full_log"))[:200],
+    )
 
 
 if __name__ == "__main__":

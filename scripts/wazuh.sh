@@ -10,7 +10,8 @@
 # It runs Wazuh's own compose files from a pinned, verified release, with Palisade Forged's
 # changes merged over them (lab/wazuh/compose.palisade.yml), and creates two read-only users
 # called `palisade`: one on the Wazuh API (agents), one on the indexer that can read only the
-# alert indices. Wazuh needs about 4 GB of memory while it runs.
+# alert indices. It also installs Palisade Forged's own detection rules and starts an agent that
+# ships Palisade's audit log to Wazuh (ADR-0011). Wazuh needs about 4 GB of memory while it runs.
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 2
 
@@ -48,6 +49,8 @@ preflight() {
     fail "Docker Compose 2.24.4 or later is required (found $version): update Docker Desktop or the compose plugin"
   docker network inspect palisade-tools >/dev/null 2>&1 ||
     fail "start Palisade Forged first (make dev): Wazuh joins its palisade-tools network"
+  docker volume inspect palisade-audit-export >/dev/null 2>&1 ||
+    fail "start Palisade Forged first (make dev): Wazuh reads its audit export volume"
   if [[ -r /proc/sys/vm/max_map_count ]] && (($(cat /proc/sys/vm/max_map_count) < 262144)); then
     say "The Wazuh indexer needs vm.max_map_count of at least 262144 (it is $(cat /proc/sys/vm/max_map_count))."
     say "  Now:        sudo sysctl -w vm.max_map_count=262144"
@@ -271,6 +274,37 @@ create_palisade_user() {
     -X POST "$API/security/users/$uid/roles?role_ids=$role" >/dev/null
 }
 
+# Palisade Forged's own rules, and the agent group that ships its audit log (ADR-0011).
+install_palisade_rules() {
+  local admin rules="$LAB/palisade/palisade_rules.xml" group_conf="$LAB/palisade/agent.conf"
+  local want have=""
+  want=$(cat "$rules" "$group_conf" | openssl dgst -sha256 -r | cut -d' ' -f1)
+  [[ -f "$STATE/palisade-rules.sha256" ]] && have=$(cat "$STATE/palisade-rules.sha256")
+  admin=$(token_for wazuh-wui "$WAZUH_API_PASSWORD")
+  # The group may exist from an earlier run: its creation is allowed to fail.
+  as_json group_id palisade |
+    api -H "Authorization: Bearer $admin" -H "Content-Type: application/json" \
+      -X POST "$API/groups" --data-binary @- >/dev/null || true
+  api --fail-with-body -H "Authorization: Bearer $admin" -H "Content-Type: application/xml" \
+    -X PUT "$API/groups/palisade/configuration" --data-binary @"$group_conf" >/dev/null ||
+    fail "could not configure the palisade agent group"
+  if [[ "$want" == "$have" ]]; then
+    return 0
+  fi
+  say "Installing Palisade Forged's detection rules into Wazuh..."
+  api --fail-with-body -H "Authorization: Bearer $admin" \
+    -H "Content-Type: application/octet-stream" \
+    -X PUT "$API/rules/files/palisade_rules.xml?overwrite=true" --data-binary @"$rules" \
+    >/dev/null || fail "Wazuh refused the Palisade rules file"
+  api --fail-with-body -H "Authorization: Bearer $admin" "$API/manager/configuration/validation" |
+    grep -q '"status": *"OK"' ||
+    fail "Wazuh's configuration does not validate with the Palisade rules"
+  api --fail-with-body -H "Authorization: Bearer $admin" -X PUT "$API/manager/restart" >/dev/null
+  sleep 10 # the manager restarts: wait for its API again
+  wait_for_api
+  echo "$want" >"$STATE/palisade-rules.sha256"
+}
+
 login() {
   # shellcheck disable=SC1091
   source "$STATE/wazuh.env"
@@ -314,11 +348,14 @@ case "${1:-up}" in
     write_state
     certificates
     say "Starting Wazuh (manager, indexer, dashboard, and the lab-linux-01 agent)..."
-    compose up -d --quiet-pull
+    compose up -d --quiet-pull wazuh.manager wazuh.indexer wazuh.dashboard lab-agent
     wait_for_api
     ensure_palisade_user
     say "Creating the read-only indexer user..."
     ensure_indexer_user
+    install_palisade_rules
+    say "Starting the agent that ships Palisade Forged's audit log..."
+    compose up -d --quiet-pull palisade-audit-agent
     login
     ;;
   login)

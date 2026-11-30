@@ -88,9 +88,11 @@ def alert(
     agent_id: str = "001",
     agent_name: str = "dc01.corp.example",
     mitre: tuple[str, ...] = ("T1110.001",),
+    palisade_tenant: str | None = None,
 ) -> dict[str, Any]:
-    """One alert document as the Wazuh indexer stores it (wazuh-alerts-*)."""
-    return {
+    """One alert document as the Wazuh indexer stores it (wazuh-alerts-*). With
+    ``palisade_tenant``, one raised from that tenant's Palisade audit trail (ADR-0011)."""
+    doc: dict[str, Any] = {
         "timestamp": at,
         "id": alert_id,
         "rule": {
@@ -104,6 +106,9 @@ def alert(
         "location": "/var/log/auth.log",
         "full_log": "Nov 28 21:00:00 dc01 sshd[1]: Invalid user admin from 203.0.113.9",
     }
+    if palisade_tenant is not None:
+        doc["data"] = {"palisade": {"event": "audit", "tenant": palisade_tenant}}
+    return doc
 
 
 def _epoch_ms(value: str) -> int:
@@ -180,7 +185,13 @@ def _handler(state: FakeWazuh) -> type[BaseHTTPRequestHandler]:
             state.searches.append(body)
             if state.search_error is not None:
                 return self._reply(400, state.search_error)
-            filters = body.get("query", {}).get("bool", {}).get("filter", [])
+            query = body.get("query", {}).get("bool", {})
+            filters = query.get("filter", [])
+            # The tenant guard (wazuh_indexer._query): drop alerts naming another Palisade tenant.
+            keep_tenant = None
+            for clause in query.get("must_not", []):
+                for term in clause.get("bool", {}).get("must_not", []):
+                    keep_tenant = term.get("term", {}).get("data.palisade.tenant", keep_tenant)
             min_level = 0
             since = None
             for f in filters:
@@ -194,6 +205,11 @@ def _handler(state: FakeWazuh) -> type[BaseHTTPRequestHandler]:
                     (_epoch_ms(a["timestamp"]), a["id"], a)
                     for a in state.alerts
                     if a["rule"]["level"] >= min_level
+                    and (
+                        keep_tenant is None
+                        or a.get("data", {}).get("palisade", {}).get("tenant")
+                        in (None, keep_tenant)
+                    )
                 ),
                 key=lambda t: (t[0], t[1]),
             )

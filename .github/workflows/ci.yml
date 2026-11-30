@@ -190,9 +190,9 @@ jobs:
         run: docker compose down -v
 
   wazuh:
-    name: Wazuh lab end to end (make wazuh, register, pin, sign in, sync, alerts, worker)
+    name: Wazuh lab end to end (make wazuh, register, pin, sign in, sync, alerts, worker, audit)
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 40
     needs: [backend, frontend]
     env:
       # A short schedule, so the smoke test can watch the worker sync on its own.
@@ -231,6 +231,26 @@ jobs:
           ! grep -E ':9200->' /tmp/ports
       - name: End to end through Palisade Forged
         run: make smoke-wazuh
+      - name: The audit agent reads Palisade's export read-only, and the export is chained
+        run: |
+          agent=$(docker compose -p palisade-wazuh ps -q palisade-audit-agent)
+          docker inspect -f '{{range .Mounts}}{{.Destination}} rw={{.RW}}{{"\n"}}{{end}}' "$agent" \
+            | tee /tmp/mounts
+          grep -qx '/var/log/palisade rw=false' /tmp/mounts
+          # Every exported record links to the one before it (the worker's own check, read back).
+          docker compose exec -T worker python - <<'PY'
+          import json
+          lines = [json.loads(x) for x in open("/var/lib/palisade/audit-export/audit.jsonl")]
+          events = [x["palisade"] for x in lines if x["palisade"]["event"] == "audit"]
+          by_tenant = {}
+          for e in events:
+              prev = by_tenant.get(e["tenant"])
+              assert prev is None or e["prev_hash"] == prev["record_hash"], e
+              assert prev is None or e["seq"] > prev["seq"], e  # one sequence for all tenants
+              by_tenant[e["tenant"]] = e
+          assert not [x for x in lines if x["palisade"]["event"] == "audit_chain_broken"]
+          print(f"{len(events)} records from {len(by_tenant)} tenants, every link intact")
+          PY
       - name: Logs on failure
         if: failure()
         run: |

@@ -19,7 +19,10 @@ its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 > real tool: Wazuh, signed in with a read-only account over a pinned certificate, its agents
 > synced into a LIVE asset inventory ([ADR-0009](docs/adr/0009-wazuh-connector-pinning-and-assets.md)).
 > Slice 3 brings Wazuh's alerts into Detections, and a worker keeps assets and alerts in sync on a
-> schedule ([ADR-0010](docs/adr/0010-wazuh-alerts-detections-and-worker.md)).
+> schedule ([ADR-0010](docs/adr/0010-wazuh-alerts-detections-and-worker.md)). Slice 4 sends
+> Palisade's own hash-chained audit log to Wazuh, where Palisade's rules (mapped to MITRE ATT&CK)
+> catch brute force, stolen sessions, SSRF probes and tampering, and their alerts come back into
+> Detections ([ADR-0011](docs/adr/0011-audit-log-to-wazuh.md)).
 >
 > **What it includes:** on the Slice 1 foundation, sign-in
 > with Argon2id and mandatory TOTP MFA, short-lived tokens with rotating refresh and reuse

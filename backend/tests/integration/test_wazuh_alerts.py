@@ -150,6 +150,51 @@ def test_later_syncs_read_only_new_alerts_and_never_store_one_twice(
     assert db_client.get("/api/v1/detections", headers=eng).json()["total"] == 4
 
 
+def test_alerts_from_another_tenants_audit_trail_stay_out_of_this_tenants_detections(
+    db_app: FastAPI,
+    db_client: TestClient,
+    eng: dict[str, str],
+    wazuh: FakeWazuh,
+    migrator_engine: Engine,
+) -> None:
+    # One Wazuh watches every tenant's audit export (ADR-0011): the brute-force alert raised from
+    # other-co's trail names other-co and must not reach lab's Detections, or lab would see
+    # other-co's accounts and addresses.
+    other = create_tenant(migrator_engine, "other-co")
+    other_eng = _headers(db_app, "oscar@other.example", Role.SECURITY_ENGINEER, other)
+    wazuh.alerts = [
+        alert(
+            "p.1",
+            at="2099-01-01T10:00:00.000+0000",
+            level=10,
+            rule_id="100202",
+            palisade_tenant="lab",
+        ),
+        alert(
+            "p.2",
+            at="2099-01-01T10:00:01.000+0000",
+            level=10,
+            rule_id="100202",
+            palisade_tenant="other-co",
+        ),
+        alert("p.3", at="2099-01-01T10:00:02.000+0000", level=7),  # an agent's: no tenant
+    ]
+    for headers in (eng, other_eng):
+        indexer = _register(db_client, headers, wazuh, "wazuh_indexer")
+        db_client.post(f"/api/v1/integrations/{indexer}/sync", headers=headers)
+    lab = {
+        d["source_ref"] for d in db_client.get("/api/v1/detections", headers=eng).json()["items"]
+    }
+    theirs = {
+        d["source_ref"]
+        for d in db_client.get("/api/v1/detections", headers=other_eng).json()["items"]
+    }
+    assert lab == {"p.1", "p.3"}
+    assert theirs == {"p.2", "p.3"}
+    health = db_client.post(f"/api/v1/integrations/{indexer}/health-check", headers=other_eng)
+    assert "2 alerts" in health.json()["detail"]
+
+
 def test_detections_can_be_filtered(
     db_client: TestClient, eng: dict[str, str], wazuh: FakeWazuh
 ) -> None:

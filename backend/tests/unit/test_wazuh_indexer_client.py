@@ -148,3 +148,28 @@ def test_the_server_api_registered_as_the_indexer_is_named(
     indexer.role = "api"
     with pytest.raises(WazuhError, match=r"not the Wazuh indexer \(the Wazuh server API"):
         client.count_since(SINCE, min_level=3)
+
+
+def test_alerts_from_another_tenants_audit_trail_are_left_out(
+    indexer: FakeWazuh, client: IndexerClient
+) -> None:
+    indexer.alerts = [
+        alert("1764363600.1", level=10, rule_id="100202", palisade_tenant="lab"),
+        alert("1764363600.2", level=10, rule_id="100202", palisade_tenant="other-co"),
+        alert("1764363600.3", level=10, rule_id="5712"),  # an agent's alert names no tenant
+    ]
+    alerts, _ = client.alerts_after(since=SINCE, cursor=None, min_level=3, limit=10, tenant="lab")
+    assert [a.alert_id for a in alerts] == ["1764363600.1", "1764363600.3"]
+    assert client.count_since(SINCE, min_level=3, tenant="lab") == 2
+    guard = indexer.searches[0]["query"]["bool"]["must_not"]
+    assert guard == [
+        {
+            "bool": {
+                "filter": [{"exists": {"field": "data.palisade.tenant"}}],
+                "must_not": [{"term": {"data.palisade.tenant": "lab"}}],
+            }
+        }
+    ]
+    # Without a tenant (the client on its own), nothing is filtered.
+    alerts, _ = client.alerts_after(since=SINCE, cursor=None, min_level=3, limit=10)
+    assert len(alerts) == 3

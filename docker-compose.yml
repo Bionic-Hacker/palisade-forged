@@ -118,6 +118,10 @@ services:
       PALISADE_MFA_PREVIOUS_ENCRYPTION_KEY: ${PALISADE_MFA_PREVIOUS_ENCRYPTION_KEY:-}
       PALISADE_INTEGRATION_EGRESS_CIDRS: ${PALISADE_INTEGRATION_EGRESS_CIDRS:-}
       PALISADE_SYNC_INTERVAL_SECONDS: ${PALISADE_SYNC_INTERVAL_SECONDS:-300}
+      # The audit log, appended as JSON lines for a SIEM collector (ADR-0011; make wazuh ships it).
+      PALISADE_AUDIT_EXPORT_DIR: /var/lib/palisade/audit-export
+    volumes:
+      - audit-export:/var/lib/palisade/audit-export
     healthcheck:
       # Healthy while it keeps finishing runs: the heartbeat file is touched after each one.
       test: ["CMD", "python", "-m", "app.worker", "--healthy"]
@@ -159,3 +163,6 @@ networks:
 
 volumes:
   db-data: {}
+  audit-export:
+    # A fixed name, so a collector started beside the stack (make wazuh) can mount it read-only.
+    name: palisade-audit-export
