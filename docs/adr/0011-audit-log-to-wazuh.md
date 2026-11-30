@@ -96,8 +96,9 @@ repeated runs no longer add accounts and test integrations to the real `lab` ten
 
 ## Found in the owner's localhost check
 - **Certificates regenerated on every `make wazuh`.** The certificate generator (from Slice 2)
-  leaves its output owned by root, and on the owner's machine that directory was unreadable to
-  the user, so the test for `root-ca.pem` failed and every run generated new certificates. That
+  leaves its output owned by root. On the owner's machine the test for `root-ca.pem` failed on
+  every run although the file existed (most likely the directory is unreadable to the user), so
+  every run generated new certificates. That
   went unnoticed until the first `make wazuh` with Wazuh already running: the containers kept the
   old certificates, nothing could verify the indexer against the new CA, and the indexer-user
   step failed with `curl: (60)`. CI never runs `make wazuh` twice, so it could not see this.
