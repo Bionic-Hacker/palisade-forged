@@ -114,12 +114,22 @@ EOF
 
 NEW_CERTIFICATES=""
 certificates() {
-  if [[ ! -f "$SINGLE/config/wazuh_indexer_ssl_certs/root-ca.pem" ]]; then
-    NEW_CERTIFICATES=1
-    say "Generating Wazuh's internal certificates..."
-    docker compose -p palisade-wazuh-certs --project-directory "$SINGLE" \
-      -f "$SINGLE/generate-indexer-certs.yml" run --rm generator >/dev/null
+  local dir="$SINGLE/config/wazuh_indexer_ssl_certs"
+  # Generate once. The generator leaves its output owned by root, and the directory can be
+  # unreadable to you: a directory you cannot look into counts as generated (testing for the
+  # file there would say "missing" and regenerate on every run, under running containers).
+  if [[ -f "$STATE/certificates-generated" || -f "$dir/root-ca.pem" ]]; then
+    return 0
   fi
+  if [[ -d "$dir" && ! (-r "$dir" && -x "$dir") ]]; then
+    touch "$STATE/certificates-generated"
+    return 0
+  fi
+  NEW_CERTIFICATES=1
+  say "Generating Wazuh's internal certificates..."
+  docker compose -p palisade-wazuh-certs --project-directory "$SINGLE" \
+    -f "$SINGLE/generate-indexer-certs.yml" run --rm generator >/dev/null
+  touch "$STATE/certificates-generated"
 }
 
 server_certificate() {
