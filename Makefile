@@ -4,7 +4,7 @@ SHELL := /bin/bash
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
 
 .PHONY: help env env-check dev down logs clean migrate smoke verify-hardening create-tenant create-admin \
-        verify-audit refresh-intel rotate-keys new-key backup restore image-freshness permissions-matrix install test \
+        verify-audit refresh-intel rotate-keys new-key backup restore upgrade-db db-guard image-freshness permissions-matrix install test \
         wazuh wazuh-login wazuh-status wazuh-down wazuh-destroy smoke-wazuh book \
         test-backend test-frontend lint typecheck security secrets-scan lock-backend precommit check
 
@@ -30,7 +30,7 @@ env-check: # Refuse to start with a .env from an older slice (missing required s
 	    exit 1; }; \
 	done
 
-dev: env env-check ## Build and start the local stack (web :8080, api :8000)
+dev: env env-check db-guard ## Build and start the local stack (web :8080, api :8000)
 	@docker compose up --build -d || { ./scripts/diagnose-startup.sh; exit 1; }
 	@web=$$(sed -n 's/^PALISADE_WEB_PORT=//p' .env); api=$$(sed -n 's/^PALISADE_API_PORT=//p' .env); \
 	echo "Palisade Forged:  http://localhost:$${web:-8080}   API health: http://localhost:$${api:-8000}/api/v1/health"
@@ -72,6 +72,12 @@ backup: ## Encrypted database backup into backups/ (docs/runbooks/backup-restore
 
 restore: ## REPLACE the database with a backup: make restore FILE=backups/palisade-<time>.dump.gpg
 	./scripts/restore.sh "$(FILE)"
+
+upgrade-db: ## Move the database from PostgreSQL 17 to 18: backup, restore, verify (docs/runbooks/database-upgrade.md)
+	./scripts/upgrade-db.sh
+
+db-guard: # Refuse to start on an empty PostgreSQL 18 volume while the data is still on 17
+	@./scripts/db-guard.sh
 
 image-freshness: ## Report pinned base images whose tag has moved on (security rebuilds)
 	./scripts/image-freshness.sh

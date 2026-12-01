@@ -43,7 +43,7 @@ Palisade Forged is the successor to SentinelEdge, the owner's application, API a
 | Layer | Technology |
 |---|---|
 | API and worker | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic |
-| Database | PostgreSQL 17, row-level security, three least-privilege roles |
+| Database | PostgreSQL 18, row-level security, three least-privilege roles |
 | Interface | React 19, TypeScript (strict), Vite 8, Tailwind 4, served by hardened nginx |
 | Packaging | Docker Compose; non-root, read-only containers with no Linux capabilities |
 | First integrated tool | Wazuh 4.14.11 (server API, indexer, agents) |
@@ -76,7 +76,7 @@ The platform is one FastAPI service split into domain modules, one worker for ba
 <rect x="160" y="20" width="120" height="44" rx="6" fill="#EEF2F7" stroke="#2A3550"/><text x="220" y="40" text-anchor="middle">web (nginx)</text><text x="220" y="54" text-anchor="middle" fill="#475569" font-size="9">127.0.0.1:8080</text>
 <rect x="320" y="20" width="130" height="44" rx="6" fill="#DCE8FF" stroke="#1E5FD9"/><text x="385" y="40" text-anchor="middle" font-weight="600">api (FastAPI)</text><text x="385" y="54" text-anchor="middle" fill="#475569" font-size="9">palisade_app role</text>
 <rect x="320" y="120" width="130" height="44" rx="6" fill="#DCE8FF" stroke="#1E5FD9"/><text x="385" y="140" text-anchor="middle" font-weight="600">worker</text><text x="385" y="154" text-anchor="middle" fill="#475569" font-size="9">no JWT key, no port</text>
-<rect x="160" y="220" width="130" height="44" rx="6" fill="#EEF2F7" stroke="#2A3550"/><text x="225" y="240" text-anchor="middle">db (PostgreSQL 17)</text><text x="225" y="254" text-anchor="middle" fill="#475569" font-size="9">internal network only</text>
+<rect x="160" y="220" width="130" height="44" rx="6" fill="#EEF2F7" stroke="#2A3550"/><text x="225" y="240" text-anchor="middle">db (PostgreSQL 18)</text><text x="225" y="254" text-anchor="middle" fill="#475569" font-size="9">internal network only</text>
 <rect x="490" y="70" width="140" height="44" rx="6" fill="#FFF4E0" stroke="#B26B00"/><text x="560" y="90" text-anchor="middle">Wazuh manager</text><text x="560" y="104" text-anchor="middle" fill="#475569" font-size="9">API :55000</text>
 <rect x="490" y="150" width="140" height="44" rx="6" fill="#FFF4E0" stroke="#B26B00"/><text x="560" y="170" text-anchor="middle">Wazuh indexer</text><text x="560" y="184" text-anchor="middle" fill="#475569" font-size="9">alerts :9200</text>
 <rect x="490" y="232" width="140" height="44" rx="6" fill="#FFF4E0" stroke="#B26B00"/><text x="560" y="252" text-anchor="middle">palisade-forged agent</text><text x="560" y="266" text-anchor="middle" fill="#475569" font-size="9">ships audit export to manager</text>

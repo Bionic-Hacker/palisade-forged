@@ -45,7 +45,7 @@ jobs:
       # Ephemeral PostgreSQL for integration and security tests, bound to the runner only.
       # The admin password is unique per run and the database is destroyed with the job.
       postgres:
-        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+        image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
         env:
           POSTGRES_DB: palisade_test
           POSTGRES_USER: palisade_admin
@@ -189,6 +189,66 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  db-upgrade:
+    name: Database upgrade (PostgreSQL 17 data into 18, as an owner would)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    needs: [backend, frontend]
+    env:
+      # The last release on PostgreSQL 17 (Phase 2, Slice 8). Fixed, so this job keeps proving the
+      # path for anyone who has not upgraded yet, including across later migrations.
+      PG17_REF: 2d08b31f23fdb6117b76af2012812bc488c6f71c
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the PostgreSQL 17 release must be in the history
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af --volumes >/dev/null
+      - name: The previous release on PostgreSQL 17, with real data in it
+        run: |
+          git worktree add ../pg17 "$PG17_REF"
+          cd ../pg17
+          make env
+          docker compose up --build -d
+          for _ in $(seq 60); do curl -fsS -o /dev/null http://localhost:8080/api/v1/ready && break; sleep 3; done
+          make smoke
+          docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SHOW server_version"' | grep '^17\.'
+      - name: This version refuses to start on an empty PostgreSQL 18 while the data is on 17
+        run: |
+          cp ../pg17/.env .env
+          if make dev >guard.log 2>&1; then cat guard.log; echo "make dev started without the upgrade"; exit 1; fi
+          grep -q "make upgrade-db" guard.log
+          if docker volume inspect palisade_db-data-18 >/dev/null 2>&1; then echo "an empty PostgreSQL 18 volume was created"; exit 1; fi
+      - name: make upgrade-db
+        env:
+          UPGRADE_CONFIRM: "yes"
+        run: make upgrade-db
+      - name: On PostgreSQL 18, every check passes again
+        run: |
+          docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SHOW server_version"' | grep '^18\.'
+          make smoke
+          ./scripts/verify-hardening.sh
+          docker compose exec -T api python -m app.cli verify-audit
+      - name: The PostgreSQL 17 volume is still there, as the way back
+        run: docker volume inspect palisade_db-data >/dev/null
+      - name: A second run changes nothing
+        env:
+          UPGRADE_CONFIRM: "yes"
+        run: |
+          if make upgrade-db >again.log 2>&1; then cat again.log; echo "a second upgrade ran"; exit 1; fi
+          grep -q "already exists" again.log
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail 200; docker logs palisade-pg17-upgrade --tail 80 || true
+      - name: Stop the stack
+        if: always()
+        run: |
+          docker compose down -v
+          docker volume rm palisade_db-data || true
+
   wazuh:
     name: Wazuh lab end to end (make wazuh, register, pin, sign in, sync, alerts, worker, audit)
     runs-on: ubuntu-24.04
@@ -227,8 +287,12 @@ jobs:
           # Only the agent ports may listen on every interface.
           docker ps --filter label=com.docker.compose.project=palisade-wazuh \
             --format '{{.Names}} {{.Ports}}' | tee /tmp/ports
-          ! grep -E '0\.0\.0\.0:(55000|5601|9200|443)' /tmp/ports
-          ! grep -E ':9200->' /tmp/ports
+          # `if`, not a bare `!`: bash's errexit ignores a negated command, so only the last of two
+          # `! grep` lines could ever fail the step.
+          if grep -E '0\.0\.0\.0:(55000|5601|9200|443)' /tmp/ports; then
+            echo "A Wazuh management port listens on every interface"; exit 1
+          fi
+          if grep -E ':9200->' /tmp/ports; then echo "The indexer is published to the host"; exit 1; fi
       - name: End to end through Palisade Forged
         run: make smoke-wazuh
       - name: The audit agent reads Palisade's export read-only, and the export is chained

@@ -90,7 +90,7 @@ Four-eyes approvals need a second person: create a second administrator with `ma
 | `api` | `127.0.0.1:8000` | FastAPI as the `palisade_app` database role |
 | `worker` | — | syncs every active integration on a schedule (same role; no JWT key, no port) |
 | `migrate` | — | one-shot Alembic run as `palisade_migrator`, before the API starts |
-| `db` | internal network only | PostgreSQL 17, never published to the host |
+| `db` | internal network only | PostgreSQL 18, never published to the host |
 
 Operations, each with a runbook:
 
