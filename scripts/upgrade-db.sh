@@ -132,7 +132,11 @@ RESTORE_CONFIRM=yes ./scripts/restore.sh "$out" ||
 
 say "4/4 Migrations, then comparing every table"
 docker compose run --rm --no-deps migrate >/dev/null
+# The web proxy restarts after the API, never before: nginx looks the API's address up once, when
+# it starts, and a restarted API container can come back on a different address. (On the owner's
+# machine it did, and every request through the proxy failed until web was restarted.)
 docker compose restart api worker >/dev/null
+docker compose restart web >/dev/null
 version=$(docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SHOW server_version"')
 [[ "$version" == 18.* ]] || fail "expected PostgreSQL 18 after the upgrade, found $version."
 # shellcheck disable=SC2016  # $POSTGRES_* expand inside the database container
@@ -149,6 +153,18 @@ if [[ -n "$lost" ]]; then
   fail "data is missing after the restore. Your data is in $out and, unchanged, in $old_volume."
 fi
 echo "PostgreSQL $version: all $(wc -l <<<"$before") tables hold every row they held before."
+
+# Ready through the proxy, as a browser reaches it: proves the API, the database and the edge
+# all work together after the restarts, not just that the data arrived.
+port=$(env_value PALISADE_WEB_PORT)
+ready=0
+for _ in $(seq 40); do
+  curl -fs -o /dev/null "http://localhost:${port:-8080}/api/v1/ready" && { ready=1; break; }
+  sleep 3
+done
+((ready)) || fail "the data is on PostgreSQL 18, but Palisade did not become ready through the web
+proxy (see make logs). Your data is also in $out and, unchanged, in $old_volume."
+echo "Palisade answers through the web proxy."
 
 cat <<EOF
 

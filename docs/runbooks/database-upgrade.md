@@ -23,7 +23,8 @@ Type `upgrade` when asked. *Expected*, in four steps:
 1. Palisade stops; PostgreSQL 17 opens your data with no network, and counts every table.
 2. `Backup written and verified: backups/palisade-pg17-<time>.dump.gpg`.
 3. The stack starts on PostgreSQL 18 and the backup is restored; every tenant's audit chain verifies.
-4. `all N tables hold every row they held before`, then `Upgrade complete`.
+4. `all N tables hold every row they held before`, `Palisade answers through the web proxy`, then
+   `Upgrade complete`.
 
 Then sign in and check a few pages as usual. `make smoke` and `make smoke-wazuh` should pass.
 
@@ -52,6 +53,7 @@ backup file and the untouched PostgreSQL 17 volume.
 | `the backup did not read back` | The dump or its encryption failed | Nothing has changed; check free disk space and run again |
 | `the restore did not complete` | PostgreSQL 18 refused part of the backup and rolled it back | Go back (below), then report it |
 | `data is missing after the restore` | A table holds fewer rows than before | Go back (below), then report it |
+| `did not become ready through the web proxy` | The data moved, but the stack is not answering | `make logs`; usually `docker compose restart web` fixes it |
 | `the PostgreSQL 18 volume already exists` | It finished before, or an earlier attempt stopped part way | Follow the two cases in the message |
 
 ## Going back to PostgreSQL 17

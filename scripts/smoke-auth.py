@@ -121,7 +121,19 @@ class Client:
         cookie: str | None = None,
     ) -> tuple[int, Any]:
         status, raw = self._send(method, path, body, token, cookie)
-        return status, json.loads(raw) if raw else None
+        if not raw:
+            return status, None
+        try:
+            return status, json.loads(raw)
+        except ValueError:
+            # Not the API answering: typically the web proxy's own error page (502 when it cannot
+            # reach the API). Say so, instead of a JSON traceback.
+            text = raw.decode("utf-8", "replace").strip().replace("\n", " ")[:200]
+            raise SystemExit(
+                f"{method} {path} got HTTP {status} that is not from the API: {text}\n"
+                "Check that the stack is up (docker compose ps). If only requests through the web "
+                "proxy fail, restart it after the API: docker compose restart web"
+            ) from None
 
     def call_text(
         self, method: str, path: str, body: Any = None, token: str | None = None
