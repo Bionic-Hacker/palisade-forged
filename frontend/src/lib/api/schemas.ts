@@ -625,7 +625,9 @@ const isExceptionSummary = (v: unknown): v is ExceptionSummary =>
     revoked_by: strOrNull,
     revoke_reason: strOrNull,
   }) &&
-  (v["status"] === "active" || v["status"] === "expired" || v["status"] === "revoked");
+  (v["status"] === "active" ||
+    v["status"] === "expired" ||
+    v["status"] === "revoked");
 export interface RiskException extends ExceptionSummary {
   finding_id: string;
   cve: string;
@@ -637,7 +639,12 @@ export interface RiskException extends ExceptionSummary {
 }
 export interface ExceptionPage {
   items: RiskException[];
-  counts: { active: number; expiring_within_7_days: number; expired: number; revoked: number };
+  counts: {
+    active: number;
+    expiring_within_7_days: number;
+    expired: number;
+    revoked: number;
+  };
 }
 const isRiskException = (v: unknown): v is RiskException =>
   obj(v) &&
@@ -651,15 +658,24 @@ const isRiskException = (v: unknown): v is RiskException =>
     due_at: strOrNull,
   }) &&
   (v["remediation_tier"] === null ||
-    (str(v["remediation_tier"]) && (TIERS as string[]).includes(v["remediation_tier"])));
-export const isExceptionPage: Validator<ExceptionPage> = (b): b is ExceptionPage =>
+    (str(v["remediation_tier"]) &&
+      (TIERS as string[]).includes(v["remediation_tier"])));
+export const isExceptionPage: Validator<ExceptionPage> = (
+  b,
+): b is ExceptionPage =>
   obj(b) &&
   Array.isArray(b["items"]) &&
   b["items"].every(isRiskException) &&
   obj(b["counts"]) &&
-  has(b["counts"], { active: num, expiring_within_7_days: num, expired: num, revoked: num });
-export const isRiskExceptionRecord: Validator<RiskException> = (b): b is RiskException =>
-  isRiskException(b);
+  has(b["counts"], {
+    active: num,
+    expiring_within_7_days: num,
+    expired: num,
+    revoked: num,
+  });
+export const isRiskExceptionRecord: Validator<RiskException> = (
+  b,
+): b is RiskException => isRiskException(b);
 export type Tier = "3d_triage" | "3d" | "14d" | "60d" | "upgrade";
 export const TIERS: Tier[] = ["3d_triage", "3d", "14d", "60d", "upgrade"];
 const isTierOrNull = (v: unknown): v is Tier | null =>
@@ -884,3 +900,100 @@ export const isChainStatus: Validator<ChainStatus> = (b): b is ChainStatus =>
   bool(b["intact"]) &&
   num(b["records_checked"]) &&
   str(b["head_hash"]);
+
+// --- Reports (ADR-0015) --------------------------------------------------------------------
+
+export interface DeadlineOutcomes {
+  due: number;
+  met: number;
+  missed: number;
+  excepted: number;
+  pending: number;
+  on_time_rate: number | null;
+}
+export interface VulnerabilityReport {
+  period_from: string;
+  period_to: string;
+  generated_at: string;
+  outcomes: DeadlineOutcomes;
+  by_tier: {
+    tier: Tier;
+    outcomes: DeadlineOutcomes;
+    remediated: number;
+    mean_days_to_remediate: number | null;
+    median_days_to_remediate: number | null;
+  }[];
+  opened: number;
+  remediated: number;
+  backlog: {
+    open: number;
+    overdue: number;
+    excepted: number;
+    overdue_in_kev: number;
+    by_tier: Record<string, number>;
+  };
+  exceptions: {
+    granted: number;
+    ended: number;
+    revoked: number;
+    in_force_now: number;
+  };
+  weeks: { starts: string; opened: number; remediated: number }[];
+  /** null for a role that may not read assets. */
+  hosts:
+    { host: string; open: number; overdue: number; in_kev: number }[] | null;
+  basis: string;
+}
+const isOutcomes = (v: unknown): v is DeadlineOutcomes =>
+  obj(v) &&
+  has(v, { due: num, met: num, missed: num, excepted: num, pending: num }) &&
+  (v["on_time_rate"] === null || num(v["on_time_rate"]));
+export const isVulnerabilityReport: Validator<VulnerabilityReport> = (
+  b,
+): b is VulnerabilityReport =>
+  obj(b) &&
+  has(b, {
+    period_from: str,
+    period_to: str,
+    generated_at: str,
+    opened: num,
+    remediated: num,
+    basis: str,
+  }) &&
+  isOutcomes(b["outcomes"]) &&
+  Array.isArray(b["by_tier"]) &&
+  b["by_tier"].every(
+    (t) =>
+      obj(t) &&
+      str(t["tier"]) &&
+      (TIERS as string[]).includes(t["tier"]) &&
+      isOutcomes(t["outcomes"]) &&
+      num(t["remediated"]) &&
+      numOrNull(t["mean_days_to_remediate"]) &&
+      numOrNull(t["median_days_to_remediate"]),
+  ) &&
+  obj(b["backlog"]) &&
+  has(b["backlog"], {
+    open: num,
+    overdue: num,
+    excepted: num,
+    overdue_in_kev: num,
+  }) &&
+  obj(b["backlog"]["by_tier"]) &&
+  obj(b["exceptions"]) &&
+  has(b["exceptions"], {
+    granted: num,
+    ended: num,
+    revoked: num,
+    in_force_now: num,
+  }) &&
+  Array.isArray(b["weeks"]) &&
+  b["weeks"].every(
+    (w) => obj(w) && has(w, { starts: str, opened: num, remediated: num }),
+  ) &&
+  (b["hosts"] === null ||
+    (Array.isArray(b["hosts"]) &&
+      b["hosts"].every(
+        (h) =>
+          obj(h) && has(h, { host: str, open: num, overdue: num, in_kev: num }),
+      )));

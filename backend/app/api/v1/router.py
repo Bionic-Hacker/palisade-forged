@@ -11,6 +11,7 @@ from app.api.v1 import (
     exceptions,
     health,
     integrations,
+    reports,
     users,
     vulnerabilities,
 )
@@ -26,3 +27,4 @@ api_v1.include_router(assets.router)
 api_v1.include_router(detections.router)
 api_v1.include_router(vulnerabilities.router)
 api_v1.include_router(exceptions.router)
+api_v1.include_router(reports.router)

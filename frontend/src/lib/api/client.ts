@@ -80,6 +80,26 @@ export async function apiRequest<T>(path: string, options: RequestOptions<T>): P
   return body;
 }
 
+/** A file from the API (a CSV export), as a Blob, with the same rules as apiRequest: same-origin
+ * /api/* only, no redirects, never cached. Errors still answer in JSON. */
+export async function apiDownload(path: string, token: string | null): Promise<Blob> {
+  if (!PATH.test(path)) throw new Error("API paths must be same-origin /api/* paths");
+  const headers: Record<string, string> = { Accept: "text/csv, application/json" };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  const response = await fetch(path, { headers, credentials: "same-origin", redirect: "error", cache: "no-store" });
+  if (!response.ok) {
+    let body: unknown = undefined;
+    try {
+      body = JSON.parse(await response.text());
+    } catch {
+      /* not JSON: the status says enough */
+    }
+    throw errorFrom(response.status, body, path, response.headers.get("Retry-After"));
+  }
+  // Read as text: exports are CSV, and this behaves the same in every browser and test runner.
+  return new Blob([await response.text()], { type: response.headers.get("Content-Type") ?? "text/csv" });
+}
+
 export function apiGet<T>(path: string, validate: Validator<T>, signal?: AbortSignal): Promise<T> {
   return apiRequest(path, { validate, ...(signal ? { signal } : {}) });
 }

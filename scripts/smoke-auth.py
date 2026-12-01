@@ -74,14 +74,14 @@ class Client:
     def __init__(self) -> None:
         self.refresh: str | None = None
 
-    def call(
+    def _send(
         self,
         method: str,
         path: str,
         body: Any = None,
         token: str | None = None,
         cookie: str | None = None,
-    ) -> tuple[int, Any]:
+    ) -> tuple[int, bytes]:
         headers = {"Accept": "application/json", "Origin": WEB, "X-Palisade-CSRF": "1"}
         data = None
         if body is not None:
@@ -110,7 +110,25 @@ class Client:
         for header in set_cookie or []:
             if header.startswith(f"{COOKIE}="):
                 self.refresh = header.split(";", 1)[0].split("=", 1)[1]
+        return status, raw
+
+    def call(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,
+        token: str | None = None,
+        cookie: str | None = None,
+    ) -> tuple[int, Any]:
+        status, raw = self._send(method, path, body, token, cookie)
         return status, json.loads(raw) if raw else None
+
+    def call_text(
+        self, method: str, path: str, body: Any = None, token: str | None = None
+    ) -> tuple[int, str]:
+        """For an answer that is not JSON, such as a CSV export."""
+        status, raw = self._send(method, path, body, token)
+        return status, raw.decode("utf-8", errors="replace")
 
 
 def cli(command: list[str], *args: str) -> str:

@@ -76,6 +76,7 @@ class AuditAction(StrEnum):
     ASSET_EXPOSURE_SET = "asset.exposure_set"
     RISK_EXCEPTION_GRANTED = "risk_exception.granted"
     RISK_EXCEPTION_REVOKED = "risk_exception.revoked"
+    REPORT_EXPORTED = "report.exported"
 
 
 @dataclass(frozen=True)

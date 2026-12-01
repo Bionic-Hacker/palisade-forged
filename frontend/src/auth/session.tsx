@@ -10,7 +10,7 @@
 //   what the interface offers.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ApiError, apiRequest, isNothing, type Method, type Validator } from "../lib/api/client";
+import { ApiError, apiDownload, apiRequest, isNothing, type Method, type Validator } from "../lib/api/client";
 import {
   isAuthenticated,
   isEnrollment,
@@ -40,6 +40,8 @@ export interface Session {
   signOut(): Promise<void>;
   /** An authenticated API call, with one quiet refresh-and-retry on 401. */
   call<T>(path: string, validate: Validator<T>, init?: { method?: Method; body?: unknown }): Promise<T>;
+  /** An authenticated file download (a CSV export), with the same refresh-and-retry. */
+  download(path: string): Promise<Blob>;
   can(permission: string): boolean;
 }
 
@@ -132,6 +134,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [refresh, signedOut],
   );
 
+  const download = useCallback(
+    async (path: string): Promise<Blob> => {
+      try {
+        return await apiDownload(path, token.current);
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 401) throw error;
+        if (await refresh()) return apiDownload(path, token.current);
+        signedOut("Your session ended. Sign in again to continue.");
+        throw error;
+      }
+    },
+    [refresh, signedOut],
+  );
+
   const reloadProfile = useCallback(async () => {
     const profile = await call("/api/v1/auth/me", isProfile);
     setState({ status: "signed_in", profile });
@@ -202,11 +218,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         signedOut("You have signed out.");
       },
       call,
+      download,
       can(permission) {
         return state.status === "signed_in" && state.profile.permissions.includes(permission);
       },
     }),
-    [state, adopt, call, reloadProfile, signedOut],
+    [state, adopt, call, download, reloadProfile, signedOut],
   );
 
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;

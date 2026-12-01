@@ -404,3 +404,22 @@ When a deadline genuinely cannot be met (Chapter 17). Two people are involved: a
 | "A request for this is already waiting" | One request per finding | Withdraw it on Approvals to change it |
 {: .caption="Table R11.1 · Risk exception messages"}
 
+
+# R12 · The manager report {#r-12}
+
+Monthly, and whenever someone asks how the programme is doing (Chapter 18).
+
+1. **Read**: **Overview → Manager Report**, choose the **Period** (this month so far, last month, last 90 days; UTC days). *Expected:* tiles for On time, Deadlines met, Missed, Risk accepted and Still ahead; **By deadline** by tier; **Now** with the backlog; **Hosts** for roles that may read assets.
+
+2. **Export** (Vulnerability Manager or Auditor): **Export the evidence (CSV)**. *Expected:* `vulnerability-report-<from>-to-<to>.csv`, one row per finding whose deadline fell in the period, and a `report.exported` audit record.
+
+3. **Monthly routine**: on the first working day, choose **Last month** and export. Explain every Missed row, review every Risk accepted row against its exception, and report the on-time rate with the excepted count and overdue-in-KEV beside it.
+
+| What you see | Meaning | Do |
+|---|---|---|
+| On time shows a dash | No deadline in the period has been met or missed yet | Nothing; check Still ahead |
+| No Hosts section | Your role does not hold `assets:read` | Expected for Executive |
+| No export button | Your role does not hold `reports:export` | Ask a Vulnerability Manager or Auditor |
+| "A report covers at most 366 days." | The period is too long | Shorten it |
+| All zeros | No LIVE or IMPORTED finding had a deadline in the period | Check Vulnerabilities and `make refresh-intel` (R10) |
+{: .caption="Table R12.1 · Reading the manager report"}

@@ -317,3 +317,35 @@ Each grant is audited with the CVE, host, length and requester, and Wazuh rule 1
 
 An opened finding offers **Ask to accept the risk**, with the reason and the length, and states the limit. It is not offered at all for forensic triage. Approvals labels the request as a finding, with its length and whether the CVE is in KEV. The Exceptions page, planned since Phase 1, is now built. It shows exceptions in force, ending within seven days, ended and revoked, with days left, and lets a Vulnerability Manager revoke one with a reason.
 
+
+# 18 · Slice 8: the manager report {#ch-18}
+
+<p class="lede">Deadlines met, missed and accepted, how long fixes take, and what is open now, computed from records nobody can quietly edit (ADR-0015).</p>
+
+## The question a lead is asked every month
+
+Slices 6 and 7 gave every finding a deadline and an accountable way to carry one. The report turns those records into the answer a vulnerability-management lead gives each month. The owner chose to build it before OpenVAS: the definitions matter more than a second data source, and every source added later is reported the same way.
+
+## Four outcomes, defined once
+
+| Outcome | When | In the on-time rate |
+|---|---|---|
+| Met | Fixed on or before the deadline | Yes, as on time |
+| Missed | Fixed after it, or still open after it, with no exception in force at the deadline | Yes, as late |
+| Excepted | An approved risk exception was in force at the deadline | No, shown beside it |
+| Pending | The deadline is in the period but has not arrived | No |
+{: .caption="Table 18.1 · Deadline outcomes, and how the on-time rate treats them"}
+
+On time is met / (met + missed). Counting an excepted deadline as met would let a programme except its way to 100%; counting it as missed would punish a decision made properly with four eyes and push people back to the workarounds Chapter 17 exists to prevent. So excepted deadlines stand beside the rate, where a manager can ask about them. Only LIVE and IMPORTED findings are counted; simulated and demonstration data never reach a management number.
+
+## What the page shows
+
+The headline tiles give the outcomes for the period. **By deadline** splits them by BOD 26-04 tier, with mean and median days from opening to fix. **Now** is the backlog at this moment: open, overdue, overdue and in CISA KEV (the number to act on first), and exceptions in force. Week by week shows findings opened and fixed. **Hosts** lists the most overdue machines, but only for a role that may read assets: an Executive sees the numbers, not the list of weak hosts. Periods are UTC days, at most 366, so two people in different time zones get the same answer.
+
+## Evidence an auditor can check
+
+A Vulnerability Manager or Auditor exports one CSV row per finding whose deadline fell in the period, with its outcome and the exception that carried it. Every count on the page is a count of those rows. Each export is audited as `report.exported`. CVE text, package and host names come from outside, so any cell beginning `=`, `+`, `-`, `@` or a control character is prefixed with `'`: a spreadsheet shows it as text instead of running it (CSV formula injection).
+
+## What testing found
+
+The integration test places five findings, one per outcome plus a fixed-late one, and a simulated one that must not count, and checks every number, the host gating and the export's audit record. The first version of the export lived at `/reports/vulnerabilities.csv`; the interface's own API guard, which allows no dots in a path, refused it, and the route became `/reports/vulnerabilities/export`. The browser test found the test runner's `Response.blob()` unimplemented, so the download builds its file from text. `make smoke-wazuh` now ends by reading the report and exporting it as the Vulnerability Manager, checking the fixture's excepted finding is marked excepted, and that an engineer is refused.

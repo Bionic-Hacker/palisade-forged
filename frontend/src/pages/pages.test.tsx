@@ -1,6 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
+import { periodFor } from "./Report";
 import { describe, expect, it } from "vitest";
 import { App } from "../app/App";
 import { authenticated, fakeApi, SHELL } from "../test/fakeApi";
@@ -946,5 +947,98 @@ describe("Exceptions", () => {
     at("/exceptions");
     expect(await screen.findByText("CVE-2024-6387")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
+  });
+});
+
+describe("Manager Report", () => {
+  const [from, to] = periodFor("this-month");
+  const reportPath = `/api/v1/reports/vulnerabilities?from=${from}&to=${to}`;
+  const csvPath = `/api/v1/reports/vulnerabilities/export?from=${from}&to=${to}`;
+  const outcomes = (o: Record<string, unknown> = {}) => ({
+    due: 5,
+    met: 1,
+    missed: 2,
+    excepted: 1,
+    pending: 1,
+    on_time_rate: 1 / 3,
+    ...o,
+  });
+  const report = (over: Record<string, unknown> = {}) => ({
+    period_from: "2026-11-01",
+    period_to: "2026-12-01",
+    generated_at: "2026-11-30T12:00:00Z",
+    outcomes: outcomes(),
+    by_tier: [
+      {
+        tier: "14d",
+        outcomes: outcomes(),
+        remediated: 2,
+        mean_days_to_remediate: 13,
+        median_days_to_remediate: 13,
+      },
+      {
+        tier: "60d",
+        outcomes: outcomes({ due: 0, met: 0, missed: 0, excepted: 0, pending: 0, on_time_rate: null }),
+        remediated: 0,
+        mean_days_to_remediate: null,
+        median_days_to_remediate: null,
+      },
+    ],
+    opened: 5,
+    remediated: 2,
+    backlog: { open: 3, overdue: 1, excepted: 1, overdue_in_kev: 1, by_tier: { "14d": 3 } },
+    exceptions: { granted: 1, ended: 0, revoked: 0, in_force_now: 1 },
+    weeks: [{ starts: "2026-11-01", opened: 5, remediated: 2 }],
+    hosts: [{ host: "db01.corp.example", open: 3, overdue: 1, in_kev: 1 }],
+    basis: "LIVE and IMPORTED findings only.",
+    ...over,
+  });
+
+  it("leads with the on-time rate, then tiers, the backlog and hosts; exports the evidence", async () => {
+    const created: string[] = [];
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      writable: true,
+      value: () => {
+        created.push("blob");
+        return "blob:report";
+      },
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      writable: true,
+      value: () => undefined,
+    });
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("VULNERABILITY_MANAGER") },
+      ...SHELL,
+      [`GET ${reportPath}`]: { status: 200, body: report() },
+      [`GET ${csvPath}`]: { status: 200, body: "cve,outcome" },
+    });
+    const user = userEvent.setup();
+    at("/report");
+    const tiles = await screen.findByLabelText("Deadlines in this period");
+    expect(within(tiles).getByText("33%")).toBeInTheDocument(); // on time
+    expect(screen.getByText("14 days")).toBeInTheDocument();
+    expect(screen.queryByText("60 days")).toBeNull(); // nothing in that tier
+    expect(screen.getByText("db01.corp.example")).toBeInTheDocument();
+    expect(screen.getAllByText("13.0 d")).toHaveLength(2); // mean and median
+    await user.click(screen.getByRole("button", { name: "Export the evidence (CSV)" }));
+    await waitFor(() => expect(created).toHaveLength(1));
+    expect(from).toMatch(/^\d{4}-\d{2}-01$/);
+    expect(sent.map((r) => r.path)).toContain(csvPath);
+  });
+
+  it("gives an executive the numbers, without hosts or an export", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("EXECUTIVE") },
+      ...SHELL,
+      [`GET ${reportPath}`]: { status: 200, body: report({ hosts: null }) },
+    });
+    at("/report");
+    const tiles = await screen.findByLabelText("Deadlines in this period");
+    expect(within(tiles).getByText("33%")).toBeInTheDocument();
+    expect(screen.queryByText("db01.corp.example")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Export/ })).toBeNull();
   });
 });
