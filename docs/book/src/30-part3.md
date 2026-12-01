@@ -349,3 +349,25 @@ A Vulnerability Manager or Auditor exports one CSV row per finding whose deadlin
 ## What testing found
 
 The integration test places five findings, one per outcome plus a fixed-late one, and a simulated one that must not count, and checks every number, the host gating and the export's audit record. The first version of the export lived at `/reports/vulnerabilities.csv`; the interface's own API guard, which allows no dots in a path, refused it, and the route became `/reports/vulnerabilities/export`. The browser test found the test runner's `Response.blob()` unimplemented, so the download builds its file from text. CI's Semgrep then refused the week-by-week bars, which set their width with an inline style. The project rule exists because the content security policy (`style-src 'self'`) drops style attributes written into markup; React sets them through the DOM, which the policy allows, so the bars had drawn locally, but the rule keeps every style in the stylesheet rather than relying on how a library applies them. The bars became SVG rectangles whose width is geometry, the browser test now checks they have width under the production policy, and the local gate runs Semgrep over the frontend as CI does, not only the backend and scripts. `make smoke-wazuh` now ends by reading the report and exporting it as the Vulnerability Manager, checking the fixture's excepted finding is marked excepted, and that an engineer is refused.
+
+# 19 · Between phases: PostgreSQL 18 {#ch-19}
+
+<p class="lede">A major database upgrade on the owner's machine, with the old data kept as the way back and CI rehearsing the owner's exact path (ADR-0016).</p>
+
+## Why the version changed, and why not to 19
+
+Dependabot proposed moving from PostgreSQL 17 to 19 by changing an image tag. Merged as it was, it would have stopped the owner's database from starting. A major version cannot open an older one's data folder, and from 18 the official image keeps its data in a version-named folder under a new mount point, `/var/lib/postgresql`, that the compose file did not use. The owner chose 18 rather than 19. PostgreSQL 19 was twelve days old and Amazon RDS, where the cloud deployment will run, offered it only in a 60-day preview, while 18 has been supported on RDS for a year. The lab runs what the cloud will run, and 19 follows through the same tooling once RDS supports it.
+
+## The upgrade
+
+`make upgrade-db` stops the stack, opens the old volume with PostgreSQL 17 in a throwaway container with no network, and counts every table. It writes an encrypted backup with 17's own `pg_dump`, exactly as `make backup` does, and checks it reads back. Then it starts the stack on 18 with a new volume and restores through `make restore`, which works in one transaction and verifies every tenant's audit hash chain. Finally it applies any newer migrations and requires every table to hold at least the rows it held before. Any failure stops it with the location of the data: the backup file, and the PostgreSQL 17 volume, which the upgrade never changes. A second run refuses. Until the upgrade has run, `make dev` refuses to start, because otherwise it would open an empty PostgreSQL 18 database and Palisade would look wiped.
+
+`pg_upgrade --link` would be faster, but it rewrites the old data folder in place, which gives up the way back. For a lab database, a dump and restore takes seconds and reuses the restore path CI already drills.
+
+## Proving the owner's path
+
+A CI job checks out the last PostgreSQL 17 release, fills it with real data through the smoke tests, then switches to the new code. It checks that `make dev` refuses, runs `make upgrade-db`, repeats the smoke, hardening and audit-chain checks on 18, and confirms the old volume survives and a second upgrade refuses. The starting release is fixed, so the job keeps proving the path for anyone who has not upgraded yet. The test databases moved to 18 in the same change, so the tests run on the version that ships.
+
+## What building it found
+
+Running the CI workflow through `actionlint` turned up an older bug in the Wazuh job. Two `! grep` lines checked that Wazuh's management ports listen only on localhost, but bash's errexit ignores a negated command, so only the second line could ever fail the step. The ports were in fact bound to localhost; the check now uses explicit conditions and can fail. The PostgreSQL 18 image could not be run in Claude's workspace, which cannot reach Docker Hub, so the image digest came from the official images' published records, and the upgrade itself was first run for real by CI and on the owner's machine.

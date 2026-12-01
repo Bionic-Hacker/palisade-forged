@@ -9,7 +9,7 @@
 # - The container is removed on exit, whether the command passes, fails, or is interrupted.
 set -euo pipefail
 
-IMAGE="${TEST_DB_IMAGE:-postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73}"
+IMAGE="${TEST_DB_IMAGE:-postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71}"
 NAME="palisade-testdb-$$"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 rand() { openssl rand -hex 24; }
@@ -24,7 +24,7 @@ trap cleanup EXIT INT TERM
 
 docker run -d --rm --name "$NAME" \
   -p 127.0.0.1::5432 \
-  --tmpfs /var/lib/postgresql/data \
+  --tmpfs /var/lib/postgresql \
   -e POSTGRES_DB=palisade_test \
   -e POSTGRES_USER=palisade_admin \
   -e POSTGRES_PASSWORD="$admin_password" \

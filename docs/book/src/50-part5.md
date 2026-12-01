@@ -4,7 +4,7 @@
 <p class="part-lede">What comes next, and the limits this volume leaves open.</p>
 </div>
 
-# 19 · Next slices and open gaps {#ch-19}
+# 20 · Next slices and open gaps {#ch-20}
 
 ## Phase 2 closes; Phase 3 is OpenVAS
 
@@ -27,7 +27,7 @@ Phase 0's priority and SLA model (P1 to P5, 7 to 180 days) was replaced in Slice
 | Detections are read-only | Triage needs acknowledge, assign and close | Recorded beside a detection with Incidents (Phase 4), never by editing it |
 | The report is computed from every finding on each request | Slow at tens of thousands of hosts | Aggregate in SQL or a nightly summary when it matters |
 | Restore re-sends exported audit records | Wazuh may see records twice after a restore | Accepted: the chain check is unaffected and nothing is lost |
-{: .caption="Table 19.1 · Gaps carried into the next volume"}
+{: .caption="Table 20.1 · Gaps carried into the next volume"}
 
 ## How this book grows
 

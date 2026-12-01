@@ -47,7 +47,10 @@ services:
     restart: unless-stopped
     tmpfs: [/tmp, /var/run/postgresql]
     volumes:
-      - db-data:/var/lib/postgresql/data
+      # PostgreSQL 18+ keeps its data in a version-named folder (PGDATA=/var/lib/postgresql/18/docker)
+      # under this mount. A new volume per major version: the PostgreSQL 17 volume (db-data) is left
+      # untouched by make upgrade-db, as the way back (docs/runbooks/database-upgrade.md).
+      - db-data-18:/var/lib/postgresql
       - ./db/bootstrap-roles.sh:/docker-entrypoint-initdb.d/10-bootstrap-roles.sh:ro
     networks: [data]
     healthcheck:
@@ -162,7 +165,7 @@ networks:
         - subnet: 172.30.90.0/24
 
 volumes:
-  db-data: {}
+  db-data-18: {}
   audit-export:
     # A fixed name, so a collector started beside the stack (make wazuh) can mount it read-only.
     name: palisade-audit-export

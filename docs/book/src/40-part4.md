@@ -423,3 +423,21 @@ Monthly, and whenever someone asks how the programme is doing (Chapter 18).
 | "A report covers at most 366 days." | The period is too long | Shorten it |
 | All zeros | No LIVE or IMPORTED finding had a deadline in the period | Check Vulnerabilities and `make refresh-intel` (R10) |
 {: .caption="Table R12.1 · Reading the manager report"}
+
+# R13 · Upgrading the database to PostgreSQL 18 {#r-13}
+
+Once, after pulling the PostgreSQL 18 change (Chapter 19, `docs/runbooks/database-upgrade.md`).
+
+1. **Upgrade**: `make upgrade-db`, then type `upgrade`. *Expected:* four steps ending `all N tables hold every row they held before` and `Upgrade complete`. Then sign in, and run `make smoke` and `make smoke-wazuh`.
+
+2. **Remove the old volume** once you are satisfied (for example, after a day of normal use): `docker volume rm palisade_db-data`. Until then it is the way back. Keep the `backups/palisade-pg17-*.dump.gpg` file until the volume is gone.
+
+3. **Go back** if needed: `docker compose down`, `docker volume rm palisade_db-data-18`, `git checkout 2d08b31`, `make dev`. The PostgreSQL 17 data is exactly as it was.
+
+| What you see | Meaning | Do |
+|---|---|---|
+| `make dev` says the database is still on PostgreSQL 17 | The upgrade has not run | `make upgrade-db` |
+| `the backup did not read back` | The dump or its encryption failed | Nothing changed; check disk space, run again |
+| `the restore did not complete` or `data is missing` | PostgreSQL 18 did not take the data whole | Go back (step 3), then report it |
+| `the PostgreSQL 18 volume already exists` | It finished before, or an earlier attempt stopped part way | Follow the message |
+{: .caption="Table R13.1 · Upgrading the database"}
