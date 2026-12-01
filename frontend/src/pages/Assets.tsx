@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useSession } from "../auth/session";
-import { isAssetPage, type Asset, type AssetCounts } from "../lib/api/schemas";
+import {
+  isAssetPage,
+  isAssetRecord,
+  type Asset,
+  type AssetCounts,
+} from "../lib/api/schemas";
 import {
   Empty,
   Label,
@@ -16,7 +21,7 @@ import {
   type Tone,
 } from "../ui/primitives";
 import { ProvenanceLabel } from "../ui/provenance";
-import { useResource } from "./useResource";
+import { errorText, useResource } from "./useResource";
 
 const AGENT: Record<string, [Tone, string]> = {
   active: ["ok", "Active"],
@@ -80,6 +85,82 @@ function VulnerabilityCell({ asset }: { asset: Asset }) {
   );
 }
 
+const EXPOSURE_LABEL = {
+  unknown: "Not set (counted as exposed)",
+  exposed: "Internet-facing",
+  internal: "Internal only",
+} as const;
+
+/** Is the host reachable from the internet? BOD 26-04's first question (ADR-0013). */
+function ExposureCell({
+  asset,
+  canSet,
+  onChanged,
+}: {
+  asset: Asset;
+  canSet: boolean;
+  onChanged: () => void;
+}) {
+  const session = useSession();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = async (exposure: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await session.call(`/api/v1/assets/${asset.id}/exposure`, isAssetRecord, {
+        method: "PUT",
+        body: { exposure },
+      });
+      onChanged();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const label = EXPOSURE_LABEL[asset.exposure];
+  return (
+    <div className="flex flex-col gap-1">
+      {canSet && !asset.removed_at ? (
+        <select
+          aria-label={`Internet exposure of ${asset.hostname}`}
+          className="border border-rule-strong bg-canvas px-1 py-0.5 text-xs"
+          value={asset.exposure}
+          disabled={busy}
+          onChange={(e) => void set(e.target.value)}
+        >
+          {asset.exposure === "unknown" && (
+            <option value="unknown" disabled>
+              {label}
+            </option>
+          )}
+          <option value="exposed">{EXPOSURE_LABEL.exposed}</option>
+          <option value="internal">{EXPOSURE_LABEL.internal}</option>
+        </select>
+      ) : (
+        <span
+          className={
+            asset.exposure === "unknown" ? "text-xs text-ink-faint" : "text-sm"
+          }
+        >
+          {label}
+        </span>
+      )}
+      {asset.exposure_set_by && (
+        <span className="text-xs text-ink-faint">
+          by {asset.exposure_set_by}
+        </span>
+      )}
+      {error && (
+        <span role="alert" className="text-xs text-sev-critical">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function os(asset: Asset): string {
   if (!asset.os_name) return "Unknown";
   return asset.os_version
@@ -107,10 +188,11 @@ export function Assets() {
   if (provenance) params.set("provenance", provenance);
   if (removed) params.set("include_removed", "true");
   const query = params.toString();
-  const [page] = useResource(
+  const [page, reload] = useResource(
     `/api/v1/assets${query ? `?${query}` : ""}`,
     isAssetPage,
   );
+  const canSetExposure = session.can("assets:manage");
   const filtered = Boolean(query);
   const showVulns = session.can("vulnerabilities:read");
 
@@ -203,6 +285,7 @@ export function Assets() {
                     <th scope="col">Agent</th>
                     <th scope="col">Last seen</th>
                     <th scope="col">Groups</th>
+                    <th scope="col">Internet exposure</th>
                     {showVulns && <th scope="col">Open vulnerabilities</th>}
                     <th scope="col">Source</th>
                   </tr>
@@ -251,6 +334,13 @@ export function Assets() {
                         </td>
                         <td className="text-xs text-ink-muted">
                           {a.groups.join(", ") || "None"}
+                        </td>
+                        <td>
+                          <ExposureCell
+                            asset={a}
+                            canSet={canSetExposure}
+                            onChanged={reload}
+                          />
                         </td>
                         {showVulns && (
                           <td>

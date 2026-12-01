@@ -70,6 +70,10 @@ class Asset(ProvenanceMixin, Base):
             "removed_at IS NULL OR removed_at >= first_synced_at", name="removed_after_seen"
         ),
         Index("ix_assets_tenant_hostname", "tenant_id", "hostname"),
+        CheckConstraint("exposure IN ('unknown', 'exposed', 'internal')", name="exposure_known"),
+        CheckConstraint(
+            "(exposure = 'unknown') = (exposure_set_at IS NULL)", name="exposure_set_when_set"
+        ),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -90,3 +94,9 @@ class Asset(ProvenanceMixin, Base):
     first_synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     removed_at: Mapped[datetime | None] = timestamp()
+    # Is the host reachable from the internet (BOD 26-04's first question, ADR-0013)? A person
+    # decides, never a sync; until then it is unknown, which the deadline engine counts as
+    # exposed. Every change is audited.
+    exposure: Mapped[str] = mapped_column(String(16), nullable=False, default="unknown")
+    exposure_set_by_label: Mapped[str | None] = mapped_column(String(254))
+    exposure_set_at: Mapped[datetime | None] = timestamp()

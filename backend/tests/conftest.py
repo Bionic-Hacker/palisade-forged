@@ -47,6 +47,8 @@ def make_settings(**overrides: object) -> Settings:
         "password_hash_memory_kib": 1024,
         "password_hash_time_cost": 1,
         "password_hash_parallelism": 1,
+        # Tests never reach CISA or FIRST: those that need the feeds pass a stand-in fetch.
+        "intel_feeds_enabled": False,
     }
     base.update(overrides)
     return Settings(**base)  # type: ignore[arg-type]

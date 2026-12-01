@@ -91,6 +91,16 @@ class Finding(ProvenanceMixin, Base):
             "(status = 'resolved') = (resolved_at IS NOT NULL)", name="resolved_when_resolved"
         ),
         CheckConstraint("score IS NULL OR (score >= 0 AND score <= 10)", name="score_range"),
+        CheckConstraint(
+            "remediation_tier IS NULL OR remediation_tier IN "
+            "('3d_triage', '3d', '14d', '60d', 'upgrade')",
+            name="remediation_tier_known",
+        ),
+        CheckConstraint(
+            "forensic_triage = (remediation_tier IS NOT DISTINCT FROM '3d_triage')",
+            name="triage_only_in_its_tier",
+        ),
+        Index("ix_findings_tenant_due", "tenant_id", "status", "due_at"),
         Index("ix_findings_tenant_status_severity", "tenant_id", "kind", "status", "severity"),
         Index("ix_findings_asset", "tenant_id", "asset_id", "status"),
         Index("ix_findings_tenant_opened", "tenant_id", "opened_at"),
@@ -117,6 +127,14 @@ class Finding(ProvenanceMixin, Base):
     tool_detected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The sync run that last saw it: a complete run resolves what it did not see.
     last_sync_run: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    # The remediation deadline under BOD 26-04 (app.core.remediation, ADR-0013), worked out from
+    # the asset's exposure and the CVE's intelligence, never typed in. Recomputed when any input
+    # changes; due_at counts from opened_at, so a reopened finding starts a new clock. NULL
+    # tier: not worked out yet. NULL due_at in the upgrade tier: no deadline.
+    remediation_tier: Mapped[str | None] = mapped_column(String(16))
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    forensic_triage: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    remediation_basis: Mapped[str | None] = mapped_column(String(300))
 
 
 class FindingVulnerability(Base):

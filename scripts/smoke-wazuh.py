@@ -17,6 +17,10 @@ As a person would, through the browser entry point:
      reported some: a new lab downloads its vulnerability feed first). With
      PALISADE_SYNC_INTERVAL_SECONDS of 60 or less (CI), it also waits for the worker to sync on
      its own;
+  5b. remediation deadlines (ADR-0013): every finding has one when it opens; after
+     `refresh-intel` reads the real CISA and FIRST feeds, Log4Shell (a real CVE on a fixture
+     package) is in KEV and due in three days with forensic triage; an engineer records a host's
+     internet exposure. PALISADE_SMOKE_INTEL=0 skips the feeds (no internet);
   6. Palisade's own audit trail in Wazuh (ADR-0011): a burst of failed sign-ins from one address
      comes back from the indexer as the Palisade brute-force detection (rule 100202), LIVE, in
      this tenant only.
@@ -240,6 +244,7 @@ def main() -> int:
 
     vulnerabilities(engineer, token, ibase)
     fixture_vulnerabilities(engineer, token, run)
+    exposure(engineer, token)
 
     interval = int(os.environ.get("PALISADE_SYNC_INTERVAL_SECONDS", "300"))
     if interval <= 60:
@@ -390,7 +395,17 @@ def fixture_vulnerabilities(engineer: Client, token: str, run: str) -> None:
         )
         for n in range(FIXTURE_BULK)
     ]
-    fixture("load", index, documents=[fixed, high, unfixed, *bulk])
+    # A real CVE on a synthetic package: the finding is the fixture's, but what CISA and FIRST
+    # say about Log4Shell is real, so the deadline check reads the real feeds (ADR-0013).
+    log4shell = fixture_doc(
+        LOG4SHELL,
+        f"{FIXTURE_PACKAGE}-log4j",
+        "2.14.1",
+        "Critical",
+        10.0,
+        "Package less than 2.15.0",
+    )
+    fixture("load", index, documents=[fixed, high, unfixed, log4shell, *bulk])
     try:
         fixture_lifecycle(engineer, token, run, index, unfixed)
     finally:
@@ -400,7 +415,7 @@ def fixture_vulnerabilities(engineer: Client, token: str, run: str) -> None:
 def fixture_lifecycle(
     engineer: Client, token: str, run: str, index: str, unfixed: dict[str, object]
 ) -> None:
-    expected = 3 + FIXTURE_BULK
+    expected = 4 + FIXTURE_BULK
     status, created = engineer.call(
         "POST",
         "/api/v1/integrations",
@@ -464,6 +479,8 @@ def fixture_lifecycle(
         str({k: (g.get("finding_count"), g.get("fixed_version")) for k, g in named.items()}),
     )
 
+    deadlines(engineer, token, created["id"])
+
     def the_unfixed_finding() -> dict[str, object]:
         _, page = engineer.call(
             "GET", "/api/v1/vulnerabilities?cve=CVE-2099-90003&status=all", token=token
@@ -502,6 +519,84 @@ def fixture_lifecycle(
         "an index that disappears is an incomplete read, and resolves nothing",
         v.get("complete") is False and v.get("open_now") == expected,
         str(v),
+    )
+
+
+LOG4SHELL = "CVE-2021-44228"  # in CISA KEV since 2021-12-10
+
+
+def deadlines(engineer: Client, token: str, integration_id: str) -> None:
+    """BOD 26-04 deadlines from the real public feeds (ADR-0013): Palisade reads CISA KEV,
+    CISA Vulnrichment and FIRST EPSS from the internet, and Log4Shell, on a host whose exposure
+    nobody has set, must get three days with forensic triage."""
+    _, page = engineer.call("GET", "/api/v1/vulnerabilities?limit=500", token=token)
+    mine = [i for i in (page or {}).get("items", []) if i["integration_id"] == integration_id]
+    check(
+        "every fixture finding has a deadline as soon as it opens",
+        bool(mine) and all(i["remediation_tier"] and i["remediation_basis"] for i in mine),
+        str({i["remediation_tier"] for i in mine}),
+    )
+    if os.environ.get("PALISADE_SMOKE_INTEL", "1") == "0":
+        print("  SKIP  the public feeds (PALISADE_SMOKE_INTEL=0)")
+        return
+    # Exit status 1 only says a feed failed; the checks below say which, and whether it matters.
+    result = subprocess.run(  # noqa: S603 - a fixed command of this repository
+        [*smoke.CLI, "refresh-intel", "--force"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    print(f"        {(result.stdout or result.stderr).strip()[:300]}")
+    _, page = engineer.call("GET", f"/api/v1/vulnerabilities?cve={LOG4SHELL}", token=token)
+    found = [i for i in (page or {}).get("items", []) if i["integration_id"] == integration_id]
+    log4shell = found[0] if found else {}
+    check(
+        "Log4Shell is in CISA KEV, read from the internet, since 2021-12-10",
+        log4shell.get("kev") is True and log4shell.get("kev_date_added") == "2021-12-10",
+        str({k: log4shell.get(k) for k in ("kev", "kev_date_added")}),
+    )
+    check(
+        "so its deadline is three days, with forensic triage, and says why",
+        log4shell.get("remediation_tier") == "3d_triage"
+        and log4shell.get("forensic_triage") is True
+        and "in KEV since 2021-12-10" in str(log4shell.get("remediation_basis")),
+        str(log4shell.get("remediation_basis")),
+    )
+    _, status = engineer.call("GET", "/api/v1/vulnerabilities/intelligence", token=token)
+    feeds = {f["feed"]: f for f in (status or {}).get("feeds", [])}
+    check(
+        "the KEV catalog's version and source are recorded",
+        bool(feeds.get("kev", {}).get("version"))
+        and str(feeds.get("kev", {}).get("detail", "")).startswith("read from"),
+        str(feeds.get("kev")),
+    )
+    if log4shell.get("epss") is not None:
+        check("FIRST's EPSS score arrived", 0 < float(log4shell["epss"]) <= 1, str(log4shell))
+        print(f"        EPSS {log4shell['epss']}, percentile {log4shell.get('epss_percentile')}")
+    else:
+        # FIRST's API is a convenience for ordering, not an input to the deadline.
+        print(f"  SKIP  EPSS ({feeds.get('epss', {}).get('detail')})")
+
+
+def exposure(engineer: Client, token: str) -> None:
+    """A person says whether a host is internet-facing; it is recorded and shown (ADR-0013)."""
+    _, assets = engineer.call("GET", "/api/v1/assets?q=lab-linux-01", token=token)
+    items = (assets or {}).get("items", [])
+    if not items:
+        print("  SKIP  internet exposure (lab-linux-01 is not in Assets)")
+        return
+    status, changed = engineer.call(
+        "PUT",
+        f"/api/v1/assets/{items[0]['id']}/exposure",
+        {"exposure": "internal", "reason": "smoke test: a lab container"},
+        token,
+    )
+    check(
+        "an engineer records that lab-linux-01 is internal, and it shows who said so",
+        status == 200
+        and changed.get("exposure") == "internal"
+        and bool(changed.get("exposure_set_by")),
+        str(changed),
     )
 
 

@@ -73,6 +73,7 @@ class AuditAction(StrEnum):
     INTEGRATION_TLS_UNPINNED = "integration.tls_unpinned"
     INTEGRATION_SYNCED = "integration.synced"
     KEYS_ROTATED = "security.keys_rotated"
+    ASSET_EXPOSURE_SET = "asset.exposure_set"
 
 
 @dataclass(frozen=True)

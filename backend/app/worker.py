@@ -4,6 +4,9 @@
     python -m app.worker --once     # one pass, then exit (tests, cron, troubleshooting)
     python -m app.worker --healthy  # exit 0 if a run finished recently (the container check)
 
+Once a day it refreshes public CVE intelligence (CISA KEV, CISA Vulnrichment, FIRST EPSS) and
+works out every tenant's remediation deadlines again (ADR-0013).
+
 It also appends the audit log to a JSON-lines file for a SIEM to collect, every 30 seconds
 (PALISADE_AUDIT_EXPORT_DIR; ADR-0011), and walks every tenant's whole audit chain once an hour so a
 change to an old record is caught too.
@@ -47,12 +50,15 @@ from app.security.secrets import SecretBox
 from app.services.audit import SYSTEM_CONTEXT, verify_chain
 from app.services.audit_export import AuditExporter
 from app.services.integrations import SCHEDULER, IntegrationService
+from app.services.intel import IntelRun, IntelService
 
 log = logging.getLogger("palisade.worker")
 
 # An arbitrary, fixed key: "one worker syncing at a time" across every process and container.
 _LOCK_KEY = 7_142_026_501
 _EXPORT_LOCK_KEY = 7_142_026_502
+_INTEL_LOCK_KEY = 7_142_026_503
+INTEL_RETRY_SECONDS = 3600  # after a failed refresh, try again within the hour
 TICK_SECONDS = 30  # how often the audit export runs; syncs run every sync interval
 HEARTBEAT = Path(tempfile.gettempdir()) / "palisade-worker-heartbeat"
 SYNCING = sorted(k for k, c in CONNECTORS.items() if c.syncs_assets or c.syncs_alerts)
@@ -184,6 +190,26 @@ def run_once(
     return total
 
 
+def refresh_intel(
+    engine: Engine, factory: sessionmaker[Session], settings: Settings
+) -> IntelRun | None:
+    """One intelligence refresh, then every tenant's deadlines. With the feeds off, only the
+    deadlines (an exposure or a new finding may still have changed them). None: another worker
+    holds the lock."""
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as lock_conn:
+        if not lock_conn.scalar(text("SELECT pg_try_advisory_lock(:k)"), {"k": _INTEL_LOCK_KEY}):
+            return None
+        try:
+            service = IntelService(factory, settings)
+            if settings.intel_feeds_enabled:
+                return service.refresh()
+            run = IntelRun(kev="off", vulnrichment="off", epss="off")
+            run.deadlines_changed = service.recompute_all()
+            return run
+        finally:
+            lock_conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": _INTEL_LOCK_KEY})
+
+
 def healthy() -> bool:
     """A run finished within two intervals (plus a minute for a slow one)."""
     interval = int(os.environ.get("PALISADE_SYNC_INTERVAL_SECONDS", "300"))
@@ -221,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
             "audit_export": str(settings.audit_export_dir or "off"),
         },
     )
-    next_sync = next_verify = 0.0
+    next_sync = next_verify = next_intel = 0.0
     try:
         while True:
             now = time.monotonic()
@@ -236,6 +262,17 @@ def main(argv: list[str] | None = None) -> int:
                 result = run_once(engine, factory, settings, box)
                 log.info("run finished", extra={"synced": result.synced, "failed": result.failed})
                 next_sync = now + settings.sync_interval_seconds
+            if now >= next_intel:
+                # Each feed keeps its own schedule (intel_refresh_hours); this only decides how
+                # often to look. A failure is retried within the hour.
+                intel = refresh_intel(engine, factory, settings)
+                if intel is not None:
+                    log.info("intelligence", extra={"summary": intel.summary()})
+                    next_intel = now + (
+                        INTEL_RETRY_SECONDS
+                        if intel.failed
+                        else min(INTEL_RETRY_SECONDS, settings.intel_refresh_hours * 3600)
+                    )
             HEARTBEAT.touch()
             if args.once or stop.wait(min(TICK_SECONDS, settings.sync_interval_seconds)):
                 break

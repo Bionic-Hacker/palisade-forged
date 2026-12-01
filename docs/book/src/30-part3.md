@@ -232,3 +232,49 @@ Each Wazuh indexer integration now names the index it reads vulnerabilities from
 `make smoke-wazuh` uses this to prove the whole lifecycle against the real indexer. With `scripts/wazuh.sh fixture`, which writes and removes only one concrete `palisade-fixture-` index, it loads 1,203 clearly synthetic findings (host `smoke-fixture`, packages `palisade-smoke-fixture*`, CVE IDs in 2099). An integration in the smoke test's throwaway tenant, registered with that index, then has to show: all findings open, read over two scroll pages and labelled LIVE, with the fixed version Wazuh names and none where it names none; one finding removed is resolved; put back, it is reopened with the history *opened, resolved, reopened*; and with the index dropped, the read is incomplete and resolves nothing. The index is removed when the test ends. No other tenant reads it, because every other integration reads Wazuh's own indices. CI now uses the same path in place of Slice 5's CI-only seeding script, so CI and the owner's check run identical code. The real indices are still read and their count reported.
 
 The integration tests caught one bug before anything ran against Wazuh. The CHECK constraint was first written with a non-capturing group, `(?:wazuh-...`. SQLAlchemy took `:wazuh` for a bind parameter and stored `(?NULL-states-...`, an invalid expression that rejected every value. The constraint now uses plain groups, and a test proves it both refuses bad names and accepts good ones.
+
+# 16 · Slice 6: remediation deadlines under BOD 26-04 {#ch-16}
+
+<p class="lede">Every open finding gets a deadline from the facts CISA now uses: exposure, known exploitation, automation and control (ADR-0013).</p>
+
+## A plan changed by what was found
+
+The agreed plan was Phase 0's: a priority from CVSS severity, EPSS and asset criticality, with fixed 7, 30, 90 and 180-day SLAs. The search for current practice turned up CISA's Binding Operational Directive 26-04, issued on 10 June 2026. It supersedes BOD 22-01, which created the KEV catalogue with flat deadlines, and BOD 19-02, which used CVSS for internet-facing systems. Under BOD 26-04, CVSS severity no longer sets a deadline. Four yes-or-no facts do: whether the asset is publicly exposed, whether the CVE is in KEV, whether exploitation is automatable, and whether it gives total or partial control. The directive binds federal agencies, but vendors and FedRAMP already align to it. Work stopped, the owner saw both designs side by side, and chose the directive's.
+
+| Asset | Automatable, total | Automatable, partial | Not automatable, total | Not automatable, partial |
+|---|---|---|---|---|
+| Exposed, in KEV | 3 days + forensic triage | 3 days | 3 days + forensic triage | 14 days |
+| Exposed, not in KEV | 3 days | 14 days | 14 days | 60 days |
+| Internal, in KEV | 3 days + forensic triage | 14 days | 14 days | 14 days |
+| Internal, not in KEV | 60 days | 60 days | next system upgrade | next system upgrade |
+{: .caption="Table 16.1 · BOD 26-04's 16 combinations and five outcomes, as app.core.remediation holds them"}
+
+The directive's own page could not be fetched from the build environment, so the table was assembled from secondary sources whose row counts and named rows agree. It is kept as data in one module. Unit tests pin its shape (3, 2, 6, 3 and 2 rows per outcome), every row the sources name, and one property the reconstruction had to satisfy: making any one fact riskier never gives a later deadline. ADR-0013 asks for the table to be checked against the directive's Appendix A before anyone relies on it for compliance.
+
+## Where the four facts come from
+
+CISA publishes three of them. KEV is a feed, read in full (about 1,800 entries) from cisa.gov, falling back to CISA's own GitHub mirror, which it keeps in sync within minutes. Automatable and Technical Impact are SSVC decision points in CISA's Vulnrichment records, one file per CVE on GitHub. The real records drove the design. Log4Shell reads "Exploitation: active, Automatable: yes, Technical Impact: total". CISA also added a `forensicTriage` field to KEV entries this year, which Palisade stores and shows. FIRST's EPSS is not one of the four facts; it orders findings that share a deadline.
+
+The fourth fact belongs to the organisation. A host starts as **exposure not set**, and an engineer marks it internet-facing or internal on **Assets**. The change is audited, and that host's deadlines move in the same transaction. Marking a host internal relaxes its deadlines, so it also raises a Wazuh alert (rule 100214, Appendix D): an insider cannot quietly push remediation out by relabelling hosts.
+
+## Unknown means the riskier answer, said out loud
+
+A fact nobody has supplied is taken as exposed, automatable and total control. A deadline can then only be too strict for lack of data, never too lenient. Every finding stores its basis in words, with each assumption named, for example "publicly exposed (assumed: exposure not set) · in KEV since 2021-12-10 · automatable · total control". A deadline counts from when the finding opened, so a reopened finding starts a new clock. It is recomputed whenever an input changes. It moves earlier when a CVE enters KEV and later when a host is confirmed internal, which is the directive's intent.
+
+## Reading public feeds without trusting them blindly
+
+These are Palisade's first outbound connections that no tenant configured, so they follow the integration rules and more. Only three hosts are ever contacted, over HTTPS with full certificate verification, through the same client that refuses private and metadata addresses. Parsing is strict. The catalogue's stated count must match its entries. A catalogue more than 10% smaller than the last good one is refused, so a truncated or substituted file cannot take findings out of KEV, while a genuine delisting of one entry is applied. Only CVE identifiers of open findings leave Palisade. A failed feed leaves the others, and everything already stored, untouched. `cve_intel` and `intel_feeds` are the first tables without a tenant besides two operational ones: what CISA and FIRST publish is the same for everyone and about no one. The deadlines themselves live on each tenant's findings, under row-level security.
+
+## What testing found
+
+- **Tests that reached the internet.** The CLI test's stand-in for the feeds never took effect, because the real fetch function had been bound as a default argument when the class was defined. The test fetched the real KEV catalogue from cisa.gov instead. That proved the real path worked, but a test must never depend on the network. The fetch is now looked up at call time, and every deadline test runs with the real fetch replaced by one that fails the test.
+- **A filter with nothing to select from.** The `kev` filter's subquery correlated away its only table, because the listing already joins the intelligence. It is now a plain condition on the joined row.
+- **An exposure change that did not move deadlines.** Autoflush is off in this codebase, so the recompute read the old exposure. The service now flushes first, and a mutation test proves the test suite catches the missing flush.
+- **Impossible CVE identifiers.** The smoke test's 1,200 synthetic findings use 2099 identifiers and stay open in throwaway tenants. The refresh would have asked CISA and FIRST about them every week. A CVE year beyond next year is now never sent.
+
+The end to end test adds Log4Shell, a real CVE, to the fixture index on a synthetic package. After `refresh-intel` reads the real feeds, it must be in KEV since 2021-12-10, with a deadline of three days and forensic triage, and say why.
+
+## The interface
+
+The Vulnerabilities page now leads with counts of overdue findings, findings needing forensic triage, findings due within seven days, and findings in KEV. Both views sort by deadline. Each finding shows its outcome, the time left or how overdue it is, a KEV badge and its EPSS. Opened, it explains why, with what CISA's KEV entry says and what forensic triage means. A line under the table names the KEV catalogue version and the EPSS date, and any feed whose last attempt failed.
+

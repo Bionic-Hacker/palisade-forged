@@ -42,6 +42,10 @@ EXPECTED_APP_PRIVILEGES: dict[str, set[str]] = {
     "findings": {"SELECT", "INSERT"},
     "finding_vulnerability": {"SELECT", "INSERT"},
     "finding_events": {"SELECT", "INSERT"},  # history: never edited, never deleted
+    # Public CVE intelligence, the same for every tenant: the worker fills and refreshes it; a
+    # CVE leaving KEV is updated, never deleted (ADR-0013).
+    "cve_intel": {"SELECT", "INSERT", "UPDATE"},
+    "intel_feeds": {"SELECT", "INSERT", "UPDATE"},
 }
 
 # Column-level grants beyond the table-level ones above: (table, column) -> privileges.
@@ -69,6 +73,10 @@ EXPECTED_APP_COLUMN_PRIVILEGES: dict[tuple[str, str], set[str]] = {
             "observed_at",
             "last_synced_at",
             "removed_at",
+            # A person's decision about the host (ADR-0013), never a sync's.
+            "exposure",
+            "exposure_set_by_label",
+            "exposure_set_at",
         )
     },
     # The export cursor moves; the tenant it belongs to does not (ADR-0011).
@@ -93,6 +101,11 @@ EXPECTED_APP_COLUMN_PRIVILEGES: dict[tuple[str, str], set[str]] = {
             "tool_detected_at",
             "last_sync_run",
             "observed_at",
+            # The BOD 26-04 deadline, worked out from the inputs (ADR-0013).
+            "remediation_tier",
+            "due_at",
+            "forensic_triage",
+            "remediation_basis",
         )
     },
     **{

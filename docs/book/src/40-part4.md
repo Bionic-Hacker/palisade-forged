@@ -339,6 +339,10 @@ make backup && RESTORE_CONFIRM=yes make restore FILE="$(ls -1 backups/*.dump.gpg
 | Sync says "incomplete read, nothing resolved" | Part of the vulnerability read failed | Nothing was marked fixed; the next sync tries again; the text after the colon says why |
 | Vulnerabilities empty; sync says "0 vulnerabilities", complete | Wazuh scanned the agents and holds nothing: the official agent images carry current packages | Nothing to fix. The runbook's troubleshooting compares the admin's count, Palisade's count and each agent's package inventory to confirm |
 | A `palisade-fixture-vulnerabilities-*` index left after a crashed smoke run | The run stopped before removing it | `./scripts/wazuh.sh fixture drop <index>` |
+| Every deadline is 3 days | No host's exposure is set and the feeds have not been read | R10: set exposure on Assets; `make refresh-intel` |
+| "KEV: failed (… answered 403 …)" | Neither cisa.gov nor CISA's GitHub mirror could be read | Check outbound HTTPS from the worker; the last good catalogue stays in use |
+| "KEV: failed (refused: N entries …)" | The catalogue that arrived was over 10% smaller than the last good one | Usually a truncated download: `make refresh-intel FORCE=1` later |
+| "(assumed: not scored by CISA)" on a finding | Vulnrichment has no SSVC for that CVE yet | Nothing; asked again weekly, and the riskier answer applies meanwhile |
 | `make wazuh`: "start Palisade Forged first" | The stack is not running | `make dev` first |
 | `make wazuh`: "the palisade-audit-export volume does not exist" | `make dev` has not run with Slice 4 or later | `make dev`, then `make wazuh` |
 | Wazuh API never comes up | Usually low memory | `make wazuh-status`; `docker compose -p palisade-wazuh logs wazuh.manager` |
@@ -361,3 +365,24 @@ Then, on **Integrations**, re-check the **Wazuh Indexer** certificate and trust 
 **Confirmed in CI**, which recreates the Wazuh containers and runs `make wazuh` a second time on every change.
 
 </div>
+
+# R10 · Remediation deadlines {#r-10}
+
+Every open finding has a CISA BOD 26-04 deadline (Chapter 16). This procedure makes those deadlines reflect the real estate.
+
+1. Read the public feeds now (the worker also reads them daily):
+
+    ```bash
+    make refresh-intel FORCE=1
+    ```
+
+    *Expected output:* one line such as `KEV: catalog 2026.11.27, 1808 entries; Vulnrichment: asked about 4 CVEs; CISA has scored 4 of them; EPSS: scores for 4 of 4 CVEs; 3 deadlines changed`. Exit status 1 means a feed failed; the others still ran.
+
+2. On **Assets**, set **Internet exposure** for each host: *Internet-facing* if anything on the internet can reach it (a public address, a port forward, a load balancer), otherwise *Internal only*. Until set, a host counts as exposed. *Expected:* the row shows who set it; marking a host internal raises rule 100214 in Wazuh, which comes back on Detections.
+
+3. On **Vulnerabilities**, choose **Deadline → Overdue**, then **Within 3 days**. Work the list top down. For anything marked **3 days + forensic triage**, patch it **and** check the host for compromise: its Detections, its logins and its Wazuh alerts since the CVE entered KEV.
+
+4. When a deadline looks wrong, open the finding: **Why** names each fact and any assumption. Fix the input (the host's exposure), or wait for CISA to score the CVE. Never edit a deadline: none can be typed in.
+
+Palisade reaches only `www.cisa.gov`, `raw.githubusercontent.com` and `api.first.org` for this, over HTTPS with full certificate checks; an egress allow-list names exactly those three.
+

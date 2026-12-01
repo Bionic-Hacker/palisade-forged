@@ -418,9 +418,16 @@ export interface Asset {
   connector: string;
   source_ref: string;
   observed_at: string;
+  /** Reachable from the internet (BOD 26-04)? unknown counts as exposed. */
+  exposure: Exposure;
+  exposure_set_by: string | null;
+  exposure_set_at: string | null;
   /** Open vulnerabilities by severity; null for a role that may not read them. */
   open_vulnerabilities?: VulnerabilityCounts | null;
 }
+export type Exposure = "unknown" | "exposed" | "internal";
+const isExposure = (v: unknown): v is Exposure =>
+  v === "unknown" || v === "exposed" || v === "internal";
 const isAsset = (b: unknown): b is Asset =>
   obj(b) &&
   has(b, {
@@ -438,8 +445,12 @@ const isAsset = (b: unknown): b is Asset =>
     integration_name: str,
     connector: str,
     source_ref: str,
+    exposure: isExposure,
+    exposure_set_by: strOrNull,
+    exposure_set_at: strOrNull,
   }) &&
   strings(b["groups"]);
+export const isAssetRecord: Validator<Asset> = (b): b is Asset => isAsset(b);
 
 export interface AssetCounts {
   total: number;
@@ -569,7 +580,24 @@ export interface Vulnerability {
   integration_id: string;
   integration_name: string;
   source_ref: string;
+  /** The BOD 26-04 deadline (ADR-0013); null until worked out. due_at null: next upgrade. */
+  remediation_tier: Tier | null;
+  due_at: string | null;
+  forensic_triage: boolean;
+  remediation_basis: string | null;
+  kev: boolean;
+  kev_date_added: string | null;
+  kev_ransomware: boolean | null;
+  kev_forensic_triage: boolean | null;
+  epss: number | null;
+  epss_percentile: number | null;
 }
+export type Tier = "3d_triage" | "3d" | "14d" | "60d" | "upgrade";
+export const TIERS: Tier[] = ["3d_triage", "3d", "14d", "60d", "upgrade"];
+const isTierOrNull = (v: unknown): v is Tier | null =>
+  v === null || (str(v) && (TIERS as string[]).includes(v));
+const numOrNull = (v: unknown): v is number | null => v === null || num(v);
+const boolOrNull = (v: unknown): v is boolean | null => v === null || bool(v);
 const isSeverityOrNull = (v: unknown): v is Severity | null =>
   v === null || (str(v) && ["critical", "high", "medium", "low"].includes(v));
 const isVulnerability = (b: unknown): b is Vulnerability =>
@@ -593,6 +621,16 @@ const isVulnerability = (b: unknown): b is Vulnerability =>
     provenance: str,
     integration_name: str,
     source_ref: str,
+    remediation_tier: isTierOrNull,
+    due_at: strOrNull,
+    forensic_triage: bool,
+    remediation_basis: strOrNull,
+    kev: bool,
+    kev_date_added: strOrNull,
+    kev_ransomware: boolOrNull,
+    kev_forensic_triage: boolOrNull,
+    epss: numOrNull,
+    epss_percentile: numOrNull,
   }) &&
   (b["score"] === null || num(b["score"]));
 
@@ -603,6 +641,10 @@ export interface OpenCounts {
   low: number;
   unscored: number;
   opened_last_7_days: number;
+  overdue: number;
+  due_within_7_days: number;
+  forensic_triage: number;
+  in_kev: number;
 }
 export interface VulnerabilityPage {
   items: Vulnerability[];
@@ -624,6 +666,10 @@ export const isVulnerabilityPage: Validator<VulnerabilityPage> = (
     low: num,
     unscored: num,
     opened_last_7_days: num,
+    overdue: num,
+    due_within_7_days: num,
+    forensic_triage: num,
+    in_kev: num,
   });
 
 export interface FindingEvent {
@@ -654,6 +700,10 @@ export interface PackageGroup {
   finding_count: number;
   worst_severity: Severity | null;
   max_score: number | null;
+  earliest_due_at: string | null;
+  most_urgent_tier: Tier | null;
+  kev: boolean;
+  forensic_triage: number;
 }
 const isPackageGroup = (b: unknown): b is PackageGroup =>
   obj(b) &&
@@ -665,6 +715,10 @@ const isPackageGroup = (b: unknown): b is PackageGroup =>
     host_count: num,
     finding_count: num,
     worst_severity: isSeverityOrNull,
+    earliest_due_at: strOrNull,
+    most_urgent_tier: isTierOrNull,
+    kev: bool,
+    forensic_triage: num,
   }) &&
   strings(b["versions"]) &&
   strings(b["cves"]) &&
@@ -681,6 +735,33 @@ export const isPackageGroupPage: Validator<PackageGroupPage> = (
   Array.isArray(b["items"]) &&
   b["items"].every(isPackageGroup) &&
   num(b["total"]);
+
+export interface IntelFeed {
+  feed: "kev" | "vulnrichment" | "epss";
+  last_attempt_at: string | null;
+  last_success_at: string | null;
+  version: string | null;
+  records: number | null;
+  detail: string | null;
+}
+export interface IntelStatus {
+  feeds: IntelFeed[];
+}
+export const isIntelStatus: Validator<IntelStatus> = (b): b is IntelStatus =>
+  obj(b) &&
+  Array.isArray(b["feeds"]) &&
+  b["feeds"].every(
+    (f) =>
+      obj(f) &&
+      has(f, {
+        feed: str,
+        last_attempt_at: strOrNull,
+        last_success_at: strOrNull,
+        version: strOrNull,
+        detail: strOrNull,
+      }) &&
+      numOrNull(f["records"]),
+  );
 
 // --- Audit -----------------------------------------------------------------------------------
 
