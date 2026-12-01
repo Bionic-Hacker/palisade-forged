@@ -38,7 +38,7 @@ then the owner's own localhost run.
 
 ## Evidence
 
-Every gate passes on `main` at merge commit `MAIN_SHA`, run fresh for this review on 2026-12-01.
+Every gate passes on `main` at merge commit `29d1bda` (#36), run fresh for this review on 2026-12-01.
 
 | Gate | What it checks | Result on main |
 | --- | --- | --- |
