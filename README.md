@@ -11,9 +11,10 @@ the same interface, so the blueprint scales by configuration rather than rewrite
 It is the successor to [SentinelEdge](https://github.com/Bionic-Hacker/Sentinel-Edge), seeded from
 its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 
-> **Status: Phase 1 complete (v0.1.0); Phase 2 in progress.** The evidence that every Phase 1
-> control works, the commit history and the known gaps are in the
-> [Phase 1 exit review](docs/phase-1-exit-review.md). Phase 2, Slice 1 closes three of those gaps:
+> **Status: Phase 2 complete; Phase 3 (network scanning with OpenVAS) next.** The evidence that
+> every control works, the commit history and the known gaps are in the
+> [Phase 1 exit review](docs/phase-1-exit-review.md) (v0.1.0) and the
+> [Phase 2 exit review](docs/phase-2-exit-review.md). Phase 2, Slice 1 closes three of those gaps:
 > encryption key rotation, encrypted and restore-tested backups, and image scanning with an SBOM
 > ([ADR-0008](docs/adr/0008-key-rotation-backups-image-scanning.md)). Slice 2 connects the first
 > real tool: Wazuh, signed in with a read-only account over a pinned certificate, its agents
