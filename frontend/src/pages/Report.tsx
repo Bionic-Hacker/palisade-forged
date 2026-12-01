@@ -146,11 +146,14 @@ function Weeks({ report }: { report: VulnerabilityReport }) {
   );
   const bar = (n: number, cls: string) => (
     <span className="flex items-center gap-2">
-      <span
-        className={`inline-block h-2 ${cls}`}
-        style={{ width: `${Math.round((n / peak) * 120)}px` }}
-        aria-hidden="true"
-      />
+      {/* SVG geometry, not an inline style: the CSP drops style attributes. */}
+      <svg width="120" height="8" aria-hidden="true">
+        <rect
+          className={cls}
+          width={Math.round((n / peak) * 120)}
+          height="8"
+        />
+      </svg>
       <span className="font-mono text-xs">{n}</span>
     </span>
   );
@@ -168,8 +171,8 @@ function Weeks({ report }: { report: VulnerabilityReport }) {
           {report.weeks.map((w) => (
             <tr key={w.starts}>
               <td className="font-mono text-xs">{w.starts}</td>
-              <td>{bar(w.opened, "bg-sev-medium")}</td>
-              <td>{bar(w.remediated, "bg-ok")}</td>
+              <td>{bar(w.opened, "fill-sev-medium")}</td>
+              <td>{bar(w.remediated, "fill-ok")}</td>
             </tr>
           ))}
         </tbody>
