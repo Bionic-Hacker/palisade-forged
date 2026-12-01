@@ -10,7 +10,7 @@
 
 # checkov:skip=CKV_DOCKER_2: the health check is defined in docker-compose.yml (pg_isready over TCP)
 # checkov:skip=CKV_DOCKER_3: the entrypoint starts as root only to chown the data directory, then drops to postgres
-FROM postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+FROM postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
 # The Go binary is deleted (an image layer records the deletion, so scanners see it gone) and a
 # two-line script takes its name in /usr/local/sbin, which comes first on the default PATH.
 RUN apk upgrade --no-cache \

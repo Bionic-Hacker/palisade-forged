@@ -10,7 +10,7 @@
 # The PostgreSQL image is used only for its client; no server runs in this container.
 
 # checkov:skip=CKV_DOCKER_2: a one-off task that runs a script and exits; it serves nothing a health check could probe, and ECS judges it by its exit code
-FROM postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+FROM postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
 COPY --chown=root:root --chmod=0755 bootstrap-roles.sh /usr/local/bin/bootstrap-roles.sh
 COPY --from=certs --chown=root:root rds-global-bundle.pem /srv/certs/rds-global-bundle.pem
 # The image's own unprivileged postgres user (UID 70); the task also runs it read-only.
