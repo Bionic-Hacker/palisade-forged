@@ -386,3 +386,21 @@ Every open finding has a CISA BOD 26-04 deadline (Chapter 16). This procedure ma
 
 Palisade reaches only `www.cisa.gov`, `raw.githubusercontent.com` and `api.first.org` for this, over HTTPS with full certificate checks; an egress allow-list names exactly those three.
 
+# R11 · Risk exceptions {#r-11}
+
+When a deadline genuinely cannot be met (Chapter 17). Two people are involved: an engineer or analyst asks, a Vulnerability Manager decides.
+
+1. **Ask** (engineer): **Vulnerabilities → By host**, open the finding, fill in **Why, and what protects it meanwhile** and **Days** (at most 90, or 14 for a CVE in KEV), then **Ask to accept the risk**. *Expected:* "Sent for approval." The form is absent for a finding needing forensic triage: that one is patched, never excepted.
+
+2. **Decide** (Vulnerability Manager): **Approvals** shows *Finding: CVE on host* with the length and reason. Approve only a real reason, with controls in place, for the shortest length that works. *Expected:* the finding reads **Risk accepted until …**, **Exceptions** lists it **In force**, and within a couple of minutes **Detections** shows rule 100215 naming the CVE.
+
+3. **Watch**: **Exceptions** shows those ending within 7 days. Nothing renews: to carry the risk longer, ask again. To end one early: **Revoke**, with a reason; the deadline applies again at once.
+
+| Message | Meaning | Do |
+|---|---|---|
+| "At most 14 days for a CVE in CISA KEV" | The CVE is known exploited | Ask for 14 or fewer and fix inside that |
+| "This finding needs forensic triage" | Exploited, total control | Patch and check the host; no exception exists |
+| "Approved, but it could not be carried out" | The finding changed after the request | Nothing was granted; ask again if still needed |
+| "A request for this is already waiting" | One request per finding | Withdraw it on Approvals to change it |
+{: .caption="Table R11.1 · Risk exception messages"}
+

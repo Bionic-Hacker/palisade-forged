@@ -23,6 +23,7 @@ from app.schemas.approvals import ApprovalList, ApprovalOut, ApproveRequest, Rej
 from app.security.passwords import PasswordHasher
 from app.security.secrets import SecretBox
 from app.services.approvals import ApprovalService
+from app.services.exceptions import ExceptionService
 from app.services.integrations import IntegrationService
 from app.services.users import UserService
 
@@ -43,7 +44,11 @@ def get_approval_service(
         db=db,
         settings=settings,
         ctx=ctx,
-        executors={**users.approval_executors(), **integrations.approval_executors()},
+        executors={
+            **users.approval_executors(),
+            **integrations.approval_executors(),
+            **ExceptionService(db=db, settings=settings, ctx=ctx).approval_executors(),
+        },
     )
 
 

@@ -130,6 +130,14 @@
     <description>Palisade Forged: a host was marked internal, relaxing its remediation deadlines ($(palisade.details.hostname))</description>
   </rule>
 
+  <!-- Risk exceptions (ADR-0014): every accepted risk is seen by the people watching Wazuh,
+       not only by the two who agreed to it. -->
+  <rule id="100215" level="7">
+    <if_sid>100200</if_sid>
+    <field name="palisade.action" type="pcre2">^risk_exception\.granted$</field>
+    <description>Palisade Forged: a risk exception was granted for $(palisade.details.cve) on $(palisade.details.host) ($(palisade.details.days) days, requested by $(palisade.details.requested_by))</description>
+  </rule>
+
   <!-- People and approvals -->
   <rule id="100220" level="5">
     <if_sid>100200</if_sid>

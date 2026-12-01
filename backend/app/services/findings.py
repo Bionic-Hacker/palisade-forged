@@ -42,6 +42,7 @@ from app.models.finding import (
 )
 from app.models.integration import Integration
 from app.models.intel import CveIntel
+from app.models.risk_exception import RiskException
 from app.schemas.vulnerabilities import (
     AssetVulnerabilityCounts,
     OpenCounts,
@@ -53,6 +54,7 @@ from app.schemas.vulnerabilities import (
     VulnerabilityOut,
 )
 from app.services.assets import escape_like
+from app.services.exceptions import active_by_finding, active_condition, summary
 
 RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1}
 GROUP_ROW_LIMIT = 100_000  # open findings grouped in one request (lab and mid scale)
@@ -241,7 +243,11 @@ def apply_snapshot(
 
 
 def to_out(
-    f: Finding, v: FindingVulnerability, integration: Integration, intel: CveIntel | None
+    f: Finding,
+    v: FindingVulnerability,
+    integration: Integration,
+    intel: CveIntel | None,
+    exception: RiskException | None = None,
 ) -> VulnerabilityOut:
     return VulnerabilityOut(
         id=f.id,
@@ -283,6 +289,16 @@ def to_out(
         kev_forensic_triage=intel.kev_forensic_triage if intel is not None else None,
         epss=intel.epss if intel is not None else None,
         epss_percentile=intel.epss_percentile if intel is not None else None,
+        exception=summary(exception, utcnow()) if exception is not None else None,
+    )
+
+
+def excepted_now() -> Any:
+    """SQL: the finding has a risk exception in force now (ADR-0014)."""
+    return (
+        select(RiskException.id)
+        .where(RiskException.finding_id == Finding.id, active_condition(utcnow()))
+        .exists()
     )
 
 
@@ -325,8 +341,9 @@ class Filters:
     cve: str | None = None
     package: str | None = None
     tier: list[Tier] | None = None
-    overdue: bool = False  # open and past its deadline
+    overdue: bool = False  # open, past its deadline, and no risk exception in force
     kev: bool | None = None
+    excepted: bool | None = None  # a risk exception in force
 
     def apply(self, query: Any) -> Any:
         if self.q:
@@ -358,7 +375,11 @@ class Filters:
         if self.tier:
             query = query.where(Finding.remediation_tier.in_([t.value for t in self.tier]))
         if self.overdue:
-            query = query.where(Finding.status == FindingStatus.OPEN, Finding.due_at < utcnow())
+            query = query.where(
+                Finding.status == FindingStatus.OPEN, Finding.due_at < utcnow(), ~excepted_now()
+            )
+        if self.excepted is not None:
+            query = query.where(excepted_now() if self.excepted else ~excepted_now())
         if self.kev is not None:  # every query filtered here outer-joins cve_intel
             query = query.where(CveIntel.kev.is_(True) if self.kev else CveIntel.kev.is_not(True))
         return query
@@ -411,7 +432,8 @@ class VulnerabilityService:
         return OpenCounts(
             **counts,
             opened_last_7_days=week,
-            overdue=count_open(Finding.due_at < now),
+            overdue=count_open(Finding.due_at < now, ~excepted_now()),
+            excepted=count_open(excepted_now()),
             due_within_7_days=count_open(
                 Finding.due_at >= now, Finding.due_at < now + timedelta(days=7)
             ),
@@ -436,8 +458,9 @@ class VulnerabilityService:
             .limit(limit)
             .offset(offset)
         ).all()
+        exceptions = active_by_finding(self.db, [f.id for f, _, _, _ in rows])
         return VulnerabilityList(
-            items=[to_out(f, v, i, c) for f, v, i, c in rows],
+            items=[to_out(f, v, i, c, exceptions.get(f.id)) for f, v, i, c in rows],
             total=total,
             open=self._open_counts(),
         )
@@ -560,7 +583,13 @@ class VulnerabilityService:
             .order_by(FindingEvent.at, FindingEvent.id)
         )
         return VulnerabilityDetail(
-            **to_out(row[0], row[1], row[2], row[3]).model_dump(),
+            **to_out(
+                row[0],
+                row[1],
+                row[2],
+                row[3],
+                active_by_finding(self.db, [row[0].id]).get(row[0].id),
+            ).model_dump(),
             events=[VulnerabilityEventOut(kind=e.kind, at=e.at) for e in events],
         )
 

@@ -42,6 +42,7 @@ EXPECTED_APP_PRIVILEGES: dict[str, set[str]] = {
     "findings": {"SELECT", "INSERT"},
     "finding_vulnerability": {"SELECT", "INSERT"},
     "finding_events": {"SELECT", "INSERT"},  # history: never edited, never deleted
+    "risk_exceptions": {"SELECT", "INSERT"},  # granted is final; see the revocation columns
     # Public CVE intelligence, the same for every tenant: the worker fills and refreshes it; a
     # CVE leaving KEV is updated, never deleted (ADR-0013).
     "cve_intel": {"SELECT", "INSERT", "UPDATE"},
@@ -54,6 +55,11 @@ EXPECTED_APP_COLUMN_PRIVILEGES: dict[tuple[str, str], set[str]] = {
     **{
         ("approval_requests", column): {"UPDATE"}
         for column in ("status", "decided_by_id", "decided_by_label", "decided_at", "decision_note")
+    },
+    # A risk exception gains a revocation and nothing else (ADR-0014; a trigger also enforces it).
+    **{
+        ("risk_exceptions", column): {"UPDATE"}
+        for column in ("revoked_at", "revoked_by_id", "revoked_by_label", "revoke_reason")
     },
     # A sync updates what the tool observed, never the provenance label, the owning integration
     # or the tool's identifier for the host (ADR-0009).

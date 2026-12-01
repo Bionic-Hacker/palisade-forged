@@ -29,6 +29,12 @@ with forensic triage wherever the host is.
 Decide from evidence: a host behind a load balancer, with a public IP, or reachable through a
 port forward is internet-facing even if it "only serves the VPN".
 
+## When a deadline cannot be met
+
+Ask for a risk exception on the finding: a reason, a length, and a Vulnerability Manager's
+approval (see [risk-exceptions.md](risk-exceptions.md)). It never changes the deadline; it keeps
+the finding from counting as overdue until it ends. Forensic-triage findings cannot be excepted.
+
 ## Forensic triage
 
 A finding in the "3 days + forensic triage" tier is a CVE CISA has seen exploited that gives an

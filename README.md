@@ -31,7 +31,10 @@ its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 > exploitation, total or partial control), read from CISA's and FIRST's public feeds, with forensic
 > triage flagged where the directive requires it
 > ([ADR-0013](docs/adr/0013-remediation-deadlines-bod-26-04.md),
-> [runbook](docs/runbooks/remediation-deadlines.md)).
+> [runbook](docs/runbooks/remediation-deadlines.md)). Slice 7 adds risk exceptions: asked for
+> with a reason, approved by a second person, at most 90 days (14 for a CVE in KEV), never for
+> forensic triage, never renewed, and alerted on in Wazuh
+> ([ADR-0014](docs/adr/0014-risk-exceptions.md), [runbook](docs/runbooks/risk-exceptions.md)).
 >
 > **What it includes:** on the Slice 1 foundation, sign-in
 > with Argon2id and mandatory TOTP MFA, short-lived tokens with rotating refresh and reuse

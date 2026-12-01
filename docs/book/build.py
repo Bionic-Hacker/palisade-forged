@@ -16,7 +16,7 @@ from weasyprint import HTML
 ROOT = Path(__file__).parent
 SRC = ROOT / "src"
 OUT = ROOT / "out"
-EDITION = "Volume 1 · Phase 0 to Phase 2, Slice 6"
+EDITION = "Volume 1 · Phase 0 to Phase 2, Slice 7"
 DATE = "November 30, 2026"
 
 LOGO = """<svg viewBox="0 0 120 140" xmlns="http://www.w3.org/2000/svg" class="logo">
@@ -92,7 +92,7 @@ def main() -> None:
 </section>
 <section class="colophon">
   <p><strong>Building Palisade Forged</strong><br>{EDITION}<br>{DATE}</p>
-  <p>Covers Phase 0 (architecture), Phase 1, Slices 1 to 6 (tagged v0.1.0), and Phase 2, Slices 1 to 5 and the first part of Slice 6 (merged), and Slice 6's remediation deadlines under CISA BOD 26-04 (in review at the time of writing).</p>
+  <p>Covers Phase 0 (architecture), Phase 1, Slices 1 to 6 (tagged v0.1.0), and Phase 2, Slices 1 to 6 (merged), and Slice 7's risk exceptions (in review at the time of writing).</p>
   <p>Repository: github.com/Bionic-Hacker/palisade-forged. Every technical claim in this book is drawn from the repository's code, tests, architecture decision records, runbooks and CI history. Runbook procedures contain only commands that have been run successfully.</p>
   <p>Compliance content is mapping and gap analysis only. Palisade Forged does not claim FedRAMP, FISMA, CMMC or ISO certification.</p>
   <p>Wazuh, OpenVAS, Velociraptor, osquery, Fleet, MeshCentral, Suricata, Zeek, Nuclei, Nessus and other product names belong to their owners and are used only to identify the tools integrated.</p>

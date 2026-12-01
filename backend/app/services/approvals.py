@@ -17,7 +17,8 @@ The rules, each enforced here and the first two also by the database:
   * requests are visible only to their requester and to people who could decide them; anything
     else answers 404, so request IDs cannot be probed.
 
-New domains add a policy here (response actions and risk exceptions in Phase 2) and an executor;
+New domains add a policy here (risk exceptions since Phase 2, Slice 7; response actions next) and
+an executor;
 the workflow, the API and the tests stay as they are.
 """
 
@@ -52,6 +53,7 @@ class ApprovalAction(StrEnum):
     RESET_ACCOUNT_MANAGER_MFA = "user.reset_account_manager_mfa"
     PAUSE_INTEGRATION = "integration.pause"
     DISCONNECT_INTEGRATION = "integration.disconnect"
+    RISK_EXCEPTION = "finding.risk_exception"
 
 
 @dataclass(frozen=True)
@@ -89,6 +91,14 @@ POLICIES: Mapping[ApprovalAction, ApprovalPolicy] = MappingProxyType(
             "Disconnect a live security tool for good and destroy its stored credential",
             Permission.INTEGRATIONS_MANAGE,
             Permission.INTEGRATIONS_MANAGE,
+        ),
+        # Not meeting a remediation deadline is the organisation's decision, not the
+        # requester's: the vulnerability programme's owner approves it (ADR-0014).
+        ApprovalAction.RISK_EXCEPTION: ApprovalPolicy(
+            ApprovalAction.RISK_EXCEPTION,
+            "Accept the risk of a finding for a fixed time: its deadline is paused until then",
+            Permission.EXCEPTIONS_REQUEST,
+            Permission.EXCEPTIONS_APPROVE,
         ),
     }
 )

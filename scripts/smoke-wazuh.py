@@ -21,7 +21,10 @@ As a person would, through the browser entry point:
      `refresh-intel` reads the real CISA and FIRST feeds, Log4Shell (a real CVE on a fixture
      package) is in KEV and due in three days with forensic triage; an engineer records a host's
      internet exposure. PALISADE_SMOKE_INTEL=0 skips the feeds (no internet);
-  6. Palisade's own audit trail in Wazuh (ADR-0011): a burst of failed sign-ins from one address
+  5c. a risk exception (ADR-0014): an engineer asks, a Vulnerability Manager approves, the
+     finding shows it with its deadline unchanged; Log4Shell (forensic triage) is refused;
+  6. Palisade's own audit trail in Wazuh (ADR-0011), including rules 100214 (a host marked
+     internal) and 100215 (a risk exception granted): a burst of failed sign-ins from one address
      comes back from the indexer as the Palisade brute-force detection (rule 100202), LIVE, in
      this tenant only.
 
@@ -110,6 +113,23 @@ def main() -> int:
     )
     next_totp_step()
     token = smoke.mfa_sign_in(engineer, engineer_creds, tenant)
+    # A second person, for the four-eyes risk exception (ADR-0014).
+    status, issued = admin.call(
+        "POST",
+        "/api/v1/users",
+        {
+            "email": f"vuln-manager-{run}@example.com",
+            "display_name": "Smoke Vulnerability Manager",
+            "role": "VULNERABILITY_MANAGER",
+        },
+        admin_token,
+    )
+    check(f"{tenant}: administrator creates a Vulnerability Manager", status == 201, str(status))
+    manager, manager_creds = smoke.finish_setup(
+        issued["user"]["email"], issued["temporary_password"], tenant
+    )
+    next_totp_step()
+    manager_token = smoke.mfa_sign_in(manager, manager_creds, tenant)
 
     status, integration = engineer.call(
         "POST",
@@ -243,7 +263,7 @@ def main() -> int:
     )
 
     vulnerabilities(engineer, token, ibase)
-    fixture_vulnerabilities(engineer, token, run)
+    fixture_vulnerabilities(engineer, token, run, (manager, manager_token))
     exposure(engineer, token)
 
     interval = int(os.environ.get("PALISADE_SYNC_INTERVAL_SECONDS", "300"))
@@ -355,7 +375,9 @@ def fixture(*args: str, documents: list[dict[str, object]] | None = None) -> Non
         sys.exit(f"wazuh.sh fixture {args[0]} failed: {result.stderr.strip()}")
 
 
-def fixture_vulnerabilities(engineer: Client, token: str, run: str) -> None:
+def fixture_vulnerabilities(
+    engineer: Client, token: str, run: str, approver: tuple[Client, str]
+) -> None:
     """Findings open, resolve and reopen, read through the real indexer as the read-only user,
     from a fixture index this run writes and then removes (ADR-0012). Only an integration
     registered with this index reads it, so no other tenant ever sees these findings."""
@@ -407,13 +429,18 @@ def fixture_vulnerabilities(engineer: Client, token: str, run: str) -> None:
     )
     fixture("load", index, documents=[fixed, high, unfixed, log4shell, *bulk])
     try:
-        fixture_lifecycle(engineer, token, run, index, unfixed)
+        fixture_lifecycle(engineer, token, run, index, unfixed, approver)
     finally:
         fixture("drop", index)
 
 
 def fixture_lifecycle(
-    engineer: Client, token: str, run: str, index: str, unfixed: dict[str, object]
+    engineer: Client,
+    token: str,
+    run: str,
+    index: str,
+    unfixed: dict[str, object],
+    approver: tuple[Client, str],
 ) -> None:
     expected = 4 + FIXTURE_BULK
     status, created = engineer.call(
@@ -480,6 +507,7 @@ def fixture_lifecycle(
     )
 
     deadlines(engineer, token, created["id"])
+    risk_exception(engineer, token, approver, created["id"])
 
     def the_unfixed_finding() -> dict[str, object]:
         _, page = engineer.call(
@@ -578,6 +606,71 @@ def deadlines(engineer: Client, token: str, integration_id: str) -> None:
         print(f"  SKIP  EPSS ({feeds.get('epss', {}).get('detail')})")
 
 
+def risk_exception(
+    engineer: Client, token: str, approver: tuple[Client, str], integration_id: str
+) -> None:
+    """An engineer asks to accept a finding's risk; a Vulnerability Manager approves it on
+    Approvals; the finding then shows the exception, its deadline unchanged (ADR-0014)."""
+    manager, manager_token = approver
+
+    def mine(path: str) -> list[dict[str, object]]:
+        _, page = engineer.call("GET", path, token=token)
+        return [i for i in (page or {}).get("items", []) if i["integration_id"] == integration_id]
+
+    high = mine("/api/v1/vulnerabilities?cve=CVE-2099-90002")
+    if not high:
+        check("the fixture's high finding is there to except", False)
+        return
+    finding = high[0]
+    reason = "Smoke test: the fixture package has no fixed build yet."
+    status, asked = engineer.call(
+        "POST",
+        f"/api/v1/vulnerabilities/{finding['id']}/exceptions",
+        {"reason": reason, "days": 30},
+        token,
+    )
+    check(
+        "an engineer asks to accept a finding's risk for 30 days; it waits for approval",
+        status == 202 and asked.get("status") == "PENDING",
+        f"{status} {asked}",
+    )
+    status, _ = engineer.call("POST", f"/api/v1/approvals/{asked.get('id')}/approve", {}, token)
+    check("the engineer cannot approve it", status in (403, 404, 409), str(status))
+    status, approved = manager.call(
+        "POST", f"/api/v1/approvals/{asked.get('id')}/approve", {}, manager_token
+    )
+    check(
+        "a Vulnerability Manager approves it on Approvals",
+        status == 200 and approved.get("status") == "APPROVED",
+        f"{status} {approved}",
+    )
+    _, detail = engineer.call("GET", f"/api/v1/vulnerabilities/{finding['id']}", token=token)
+    exception = (detail or {}).get("exception") or {}
+    check(
+        "the finding shows the exception in force, approved by someone else, deadline unchanged",
+        exception.get("status") == "active"
+        and exception.get("days") == 30
+        and exception.get("approved_by") != exception.get("requested_by")
+        and detail.get("due_at") == finding["due_at"],
+        str(exception),
+    )
+    if os.environ.get("PALISADE_SMOKE_INTEL", "1") != "0":
+        log4shell = mine(f"/api/v1/vulnerabilities?cve={LOG4SHELL}")
+        if log4shell:
+            status, body = engineer.call(
+                "POST",
+                f"/api/v1/vulnerabilities/{log4shell[0]['id']}/exceptions",
+                {"reason": "Smoke test: this must be refused outright.", "days": 7},
+                token,
+            )
+            check(
+                "an exception for Log4Shell (forensic triage) is refused outright",
+                status == 409
+                and (body or {}).get("error", {}).get("code") == "triage_not_exceptable",
+                f"{status} {body}",
+            )
+
+
 def exposure(engineer: Client, token: str) -> None:
     """A person says whether a host is internet-facing; it is recorded and shown (ADR-0013)."""
     _, assets = engineer.call("GET", "/api/v1/assets?q=lab-linux-01", token=token)
@@ -602,6 +695,8 @@ def exposure(engineer: Client, token: str) -> None:
 
 FAILED_SIGN_IN_RULE = "100201"
 BRUTE_FORCE_RULE = "100202"
+EXPOSURE_RELAXED_RULE = "100214"
+EXCEPTION_GRANTED_RULE = "100215"
 
 
 def audit_alerts(
@@ -649,13 +744,29 @@ def audit_alerts(
 
     single: list[dict[str, object]] = []
     found: list[dict[str, object]] = []
+    relaxed: list[dict[str, object]] = []
+    excepted: list[dict[str, object]] = []
     for _ in range(24):  # export (30 s tick) -> agent -> manager -> indexer: a minute or two
         engineer.call("POST", f"{ibase}/sync", token=token)
         single = single or palisade_detections(FAILED_SIGN_IN_RULE)
-        found = palisade_detections(BRUTE_FORCE_RULE)
-        if found:
+        found = found or palisade_detections(BRUTE_FORCE_RULE)
+        relaxed = relaxed or palisade_detections(EXPOSURE_RELAXED_RULE)
+        excepted = excepted or palisade_detections(EXCEPTION_GRANTED_RULE)
+        if found and relaxed and excepted:
             break
         time.sleep(15)
+    # Earlier in this run a host was marked internal and a risk exception was granted: both must
+    # reach the people watching Wazuh, not only the people who did them.
+    check(
+        "marking a host internal comes back from Wazuh as rule 100214",
+        bool(relaxed),
+        str(relaxed[0]["title"]) if relaxed else "",
+    )
+    check(
+        "granting a risk exception comes back from Wazuh as rule 100215, naming the CVE",
+        bool(excepted) and "CVE-2099-90002" in str(excepted[0]["title"]),
+        str(excepted[0]["title"]) if excepted else "",
+    )
     # Two checks, so a failure says where the chain stopped: nothing from the audit trail reached
     # Wazuh (export, agent, rules), or single events did but the correlation rule did not fire.
     check(

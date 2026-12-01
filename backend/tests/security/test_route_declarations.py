@@ -83,6 +83,10 @@ EXPECTED_ACCESS: dict[str, str] = {
     "GET /api/v1/vulnerabilities": "vulnerabilities:read",
     "GET /api/v1/vulnerabilities/by-package": "vulnerabilities:read",
     "GET /api/v1/vulnerabilities/intelligence": "vulnerabilities:read",
+    "POST /api/v1/vulnerabilities/{vulnerability_id}/exceptions": "exceptions:request",
+    "GET /api/v1/exceptions": "exceptions:read",
+    "GET /api/v1/exceptions/{exception_id}": "exceptions:read",
+    "POST /api/v1/exceptions/{exception_id}/revoke": "exceptions:approve",
     "GET /api/v1/vulnerabilities/{vulnerability_id}": "vulnerabilities:read",
 }
 

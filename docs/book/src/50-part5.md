@@ -4,11 +4,11 @@
 <p class="part-lede">What comes next, and the limits this volume leaves open.</p>
 </div>
 
-# 17 · Next slices and open gaps {#ch-17}
+# 18 · Next slices and open gaps {#ch-18}
 
-## Phase 2, Slice 7: risk exceptions
+## Phase 2, Slice 8: OpenVAS, then reporting
 
-Findings now have deadlines; the next slice lets the organisation decide, accountably, not to meet one. A risk exception is requested for a finding by one role, approved by the Vulnerability Manager under four eyes (ADR-0005), carries a reason and an expiry, and pauses the deadline only while it is in force. It is a record beside the finding, never a change to its deadline or status, so the evidence of what was due and when stays intact. Reports of deadlines met and missed follow, then OpenVAS scanning of the lab hosts.
+Findings now have deadlines and an accountable way to carry risk. The next slice brings a second source: OpenVAS (Greenbone Community Edition) scanning the lab's hosts from the network, which sees what an agent cannot, for example a service listening that no package explains. Its findings join the same table with the same deadlines. Reports of deadlines met, missed and excepted follow, which is what a vulnerability-management lead is asked for every month.
 
 Phase 0's priority and SLA model (P1 to P5, 7 to 180 days) was replaced in Slice 6 by CISA BOD 26-04's deadlines (Chapter 16).
 
@@ -24,7 +24,7 @@ Phase 0's priority and SLA model (P1 to P5, 7 to 180 days) was replaced in Slice
 | Wazuh's indexer admin password is the published lab default | Usable by anything on the machine that reaches the dashboard | The dashboard listens only on this machine and the indexer is unpublished; changing it is part of the cloud deployment |
 | Detections are read-only | Triage needs acknowledge, assign and close | Recorded beside a detection with Incidents (Phase 3), never by editing it |
 | Restore re-sends exported audit records | Wazuh may see records twice after a restore | Accepted: the chain check is unaffected and nothing is lost |
-{: .caption="Table 17.1 · Gaps carried into the next volume"}
+{: .caption="Table 18.1 · Gaps carried into the next volume"}
 
 ## How this book grows
 

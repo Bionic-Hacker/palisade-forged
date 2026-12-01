@@ -157,8 +157,8 @@ describe("the shell", () => {
 
   it("says plainly when a module is not built yet, instead of showing sample data", async () => {
     fakeApi({ "POST /api/v1/auth/refresh": { status: 200, body: authenticated() }, ...SHELL });
-    renderAt("/exceptions");
-    expect(await screen.findByRole("heading", { name: "Exceptions" })).toBeInTheDocument();
+    renderAt("/incidents");
+    expect(await screen.findByRole("heading", { name: "Incidents" })).toBeInTheDocument();
     expect(screen.getByText(/rather than sample data/)).toBeInTheDocument();
   });
 

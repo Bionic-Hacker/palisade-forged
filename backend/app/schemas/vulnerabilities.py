@@ -11,6 +11,7 @@ from app.core.provenance import Provenance
 from app.core.remediation import Tier
 from app.models.detection import Severity
 from app.models.finding import FindingEventKind, FindingStatus
+from app.schemas.exceptions import ExceptionSummary
 
 
 class VulnerabilityOut(BaseModel):
@@ -55,6 +56,8 @@ class VulnerabilityOut(BaseModel):
     kev_forensic_triage: bool | None  # CISA's own flag on the KEV entry
     epss: float | None
     epss_percentile: float | None
+    # A risk exception in force (ADR-0014): the deadline stands, but is not counted as missed.
+    exception: ExceptionSummary | None
 
 
 class VulnerabilityEventOut(BaseModel):
@@ -78,6 +81,7 @@ class OpenCounts(BaseModel):
     due_within_7_days: int
     forensic_triage: int
     in_kev: int
+    excepted: int
 
 
 class VulnerabilityList(BaseModel):

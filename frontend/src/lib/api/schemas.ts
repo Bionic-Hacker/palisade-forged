@@ -159,6 +159,8 @@ export interface Approval {
   description: string;
   target_type: string;
   target_label: string;
+  /** What exactly was asked for (for a risk exception: days, cve, host, kev). */
+  payload?: Record<string, unknown>;
   reason: string | null;
   status: ApprovalStatus;
   requested_by: { id: string; label: string };
@@ -189,7 +191,8 @@ const isApproval = (b: unknown): b is Approval =>
     can_cancel: bool,
   }) &&
   party(b["requested_by"]) &&
-  (b["decided_by"] === null || party(b["decided_by"]));
+  (b["decided_by"] === null || party(b["decided_by"])) &&
+  (b["payload"] === undefined || obj(b["payload"]));
 export const isApprovalRecord: Validator<Approval> = (b): b is Approval =>
   isApproval(b);
 /** Some account changes need a second administrator and answer with an approval request. */
@@ -591,7 +594,72 @@ export interface Vulnerability {
   kev_forensic_triage: boolean | null;
   epss: number | null;
   epss_percentile: number | null;
+  /** A risk exception in force (ADR-0014): the deadline stands but is not counted as missed. */
+  exception: ExceptionSummary | null;
 }
+export type ExceptionStatus = "active" | "expired" | "revoked";
+export interface ExceptionSummary {
+  id: string;
+  status: ExceptionStatus;
+  granted_at: string;
+  expires_at: string;
+  days: number;
+  reason: string;
+  requested_by: string;
+  approved_by: string;
+  revoked_at: string | null;
+  revoked_by: string | null;
+  revoke_reason: string | null;
+}
+const isExceptionSummary = (v: unknown): v is ExceptionSummary =>
+  obj(v) &&
+  has(v, {
+    id: str,
+    granted_at: str,
+    expires_at: str,
+    days: num,
+    reason: str,
+    requested_by: str,
+    approved_by: str,
+    revoked_at: strOrNull,
+    revoked_by: strOrNull,
+    revoke_reason: strOrNull,
+  }) &&
+  (v["status"] === "active" || v["status"] === "expired" || v["status"] === "revoked");
+export interface RiskException extends ExceptionSummary {
+  finding_id: string;
+  cve: string;
+  package_name: string;
+  host_name: string | null;
+  finding_status: "open" | "resolved";
+  remediation_tier: Tier | null;
+  due_at: string | null;
+}
+export interface ExceptionPage {
+  items: RiskException[];
+  counts: { active: number; expiring_within_7_days: number; expired: number; revoked: number };
+}
+const isRiskException = (v: unknown): v is RiskException =>
+  obj(v) &&
+  isExceptionSummary(v) &&
+  has(v, {
+    finding_id: str,
+    cve: str,
+    package_name: str,
+    host_name: strOrNull,
+    finding_status: str,
+    due_at: strOrNull,
+  }) &&
+  (v["remediation_tier"] === null ||
+    (str(v["remediation_tier"]) && (TIERS as string[]).includes(v["remediation_tier"])));
+export const isExceptionPage: Validator<ExceptionPage> = (b): b is ExceptionPage =>
+  obj(b) &&
+  Array.isArray(b["items"]) &&
+  b["items"].every(isRiskException) &&
+  obj(b["counts"]) &&
+  has(b["counts"], { active: num, expiring_within_7_days: num, expired: num, revoked: num });
+export const isRiskExceptionRecord: Validator<RiskException> = (b): b is RiskException =>
+  isRiskException(b);
 export type Tier = "3d_triage" | "3d" | "14d" | "60d" | "upgrade";
 export const TIERS: Tier[] = ["3d_triage", "3d", "14d", "60d", "upgrade"];
 const isTierOrNull = (v: unknown): v is Tier | null =>
@@ -632,6 +700,7 @@ const isVulnerability = (b: unknown): b is Vulnerability =>
     epss: numOrNull,
     epss_percentile: numOrNull,
   }) &&
+  (b["exception"] === null || isExceptionSummary(b["exception"])) &&
   (b["score"] === null || num(b["score"]));
 
 export interface OpenCounts {
@@ -645,6 +714,7 @@ export interface OpenCounts {
   due_within_7_days: number;
   forensic_triage: number;
   in_kev: number;
+  excepted: number;
 }
 export interface VulnerabilityPage {
   items: Vulnerability[];
@@ -670,6 +740,7 @@ export const isVulnerabilityPage: Validator<VulnerabilityPage> = (
     due_within_7_days: num,
     forensic_triage: num,
     in_kev: num,
+    excepted: num,
   });
 
 export interface FindingEvent {

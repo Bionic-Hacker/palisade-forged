@@ -86,8 +86,14 @@ function Row({ approval, onDone }: { approval: Approval; onDone: (message: strin
         <div className="flex flex-col gap-1">
           <span>{approval.description}</span>
           <span className="text-xs text-ink-muted">
-            {approval.target_type === "user" ? "Account" : "Integration"}: <span className="text-ink-soft">{approval.target_label}</span>
+            {approval.target_type === "user" ? "Account" : approval.target_type === "finding" ? "Finding" : "Integration"}: <span className="text-ink-soft">{approval.target_label}</span>
           </span>
+          {approval.target_type === "finding" && typeof approval.payload?.["days"] === "number" && (
+            <span className="text-xs text-ink-muted">
+              For {String(approval.payload["days"])} days from approval
+              {approval.payload?.["kev"] === true ? " · the CVE is in CISA KEV" : ""}
+            </span>
+          )}
           {approval.reason && <span className="text-xs text-ink-faint">Reason: “{approval.reason}”</span>}
           {approval.decision_note && approval.status !== "PENDING" && (
             <span className="text-xs text-ink-faint">Decision note: {approval.decision_note}</span>
@@ -137,7 +143,7 @@ export function Approvals() {
       <PageHeader
         crumb="04 RESPONSE / APPROVALS"
         title="Approvals"
-        description="High-risk actions never run on one person's word. Granting administrator access, removing an administrator's MFA, and pausing or disconnecting a live security tool each wait here for a second person."
+        description="High-risk actions never run on one person's word. Granting administrator access, removing an administrator's MFA, pausing or disconnecting a live security tool, and accepting a finding's risk each wait here for a second person."
       />
       {done && <Notice tone="success">{done}</Notice>}
       {list.state === "loading" && <Loading what="approval requests" />}

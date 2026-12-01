@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useSession } from "../auth/session";
 import {
+  isApprovalRecord,
   isIntelStatus,
   isPackageGroupPage,
   isVulnerabilityDetail,
@@ -21,13 +22,14 @@ import {
   PageHeader,
   Section,
   SelectField,
+  TextAreaField,
   TextField,
   When,
 } from "../ui/primitives";
 import { ProvenanceLabel } from "../ui/provenance";
 import { Deadline, Exploitation, TIER_LABELS } from "../ui/deadline";
 import { SEVERITIES, SeverityBadge } from "../ui/severity";
-import { useResource } from "./useResource";
+import { errorText, useResource } from "./useResource";
 
 type View = "package" | "host";
 
@@ -38,13 +40,14 @@ function Tiles({ open }: { open: OpenCounts }) {
     ["forensic triage", open.forensic_triage, open.forensic_triage > 0],
     ["due · 7 days", open.due_within_7_days, false],
     ["in CISA KEV", open.in_kev, false],
+    ["risk accepted", open.excepted, false],
     ["critical", open.critical, false],
     ["high", open.high, false],
     ["new · 7 days", open.opened_last_7_days, false],
   ];
   return (
     <dl
-      className="grid grid-cols-2 gap-px border border-rule bg-rule sm:grid-cols-4 lg:grid-cols-7"
+      className="grid grid-cols-2 gap-px border border-rule bg-rule sm:grid-cols-4 lg:grid-cols-8"
       aria-label="Open vulnerabilities"
     >
       {tiles.map(([label, value, alarm]) => (
@@ -201,6 +204,108 @@ function History({ id }: { id: string }) {
   );
 }
 
+/** A risk exception in force, or the form to ask for one (ADR-0014). */
+function RiskAcceptance({ v }: { v: Vulnerability }) {
+  const session = useSession();
+  const limit = v.kev ? 14 : 90;
+  const [reason, setReason] = useState("");
+  const [days, setDays] = useState(String(Math.min(30, limit)));
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const e = v.exception;
+  if (e)
+    return (
+      <div className="mt-3 border-t border-rule pt-3 text-[13px]">
+        <p>
+          <Label tone="muted">RISK ACCEPTED</Label> until{" "}
+          <When iso={e.expires_at} /> ({e.days} days), asked for by{" "}
+          {e.requested_by} and approved by {e.approved_by}. The deadline stands:
+          when the exception ends it applies again.
+        </p>
+        <p className="mt-1 text-ink-faint">Reason: “{e.reason}”</p>
+      </div>
+    );
+  if (
+    v.status === "resolved" ||
+    v.forensic_triage ||
+    !session.can("exceptions:request")
+  )
+    return v.forensic_triage && v.status !== "resolved" ? (
+      <p className="mt-3 border-t border-rule pt-3 text-xs text-ink-faint">
+        No risk exception is possible: an exploited CVE giving total control is
+        patched and the host checked.
+      </p>
+    ) : null;
+  if (sent)
+    return (
+      <div className="mt-3">
+        <Notice tone="success" role="status">
+          {sent}
+        </Notice>
+      </div>
+    );
+  const ask = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await session.call(
+        `/api/v1/vulnerabilities/${v.id}/exceptions`,
+        isApprovalRecord,
+        { method: "POST", body: { reason: reason.trim(), days: Number(days) } },
+      );
+      setSent(
+        "Sent for approval. A Vulnerability Manager decides it on Approvals; nothing changes until then.",
+      );
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-3 flex flex-col gap-2 border-t border-rule pt-3">
+      <p className="text-xs text-ink-faint">
+        Can&apos;t fix it in time? Ask to accept the risk for a fixed time, up
+        to {limit} days{v.kev ? " (it is in CISA KEV)" : ""}. A Vulnerability
+        Manager must approve it, and it cannot be renewed.
+      </p>
+      <div className="grid grid-cols-1 gap-2 md:grid-cols-[1fr_8rem]">
+        <TextAreaField
+          label="Why, and what protects it meanwhile"
+          value={reason}
+          rows={2}
+          maxLength={2000}
+          onChange={(ev) => setReason(ev.target.value)}
+          hint="At least 20 characters."
+        />
+        <TextField
+          label="Days"
+          type="number"
+          min={1}
+          max={limit}
+          value={days}
+          onChange={(ev) => setDays(ev.target.value)}
+        />
+      </div>
+      {error && (
+        <Notice tone="error" role="alert">
+          {error}
+        </Notice>
+      )}
+      <div>
+        <Button
+          size="sm"
+          disabled={busy || reason.trim().length < 20 || !Number(days)}
+          onClick={() => void ask()}
+        >
+          Ask to accept the risk
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function HostRow({
   v,
   open,
@@ -219,6 +324,7 @@ function HostRow({
             due={v.due_at}
             triage={v.forensic_triage}
             resolved={v.status === "resolved"}
+            exception={v.exception}
           />
         </td>
         <td>
@@ -344,6 +450,7 @@ function HostRow({
               <dt className="text-ink-faint">Finding ID</dt>
               <dd className="font-mono text-xs break-all">{v.source_ref}</dd>
             </dl>
+            <RiskAcceptance v={v} />
           </td>
         </tr>
       )}
