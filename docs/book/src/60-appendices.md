@@ -136,6 +136,7 @@ Installed by `make wazuh` from `lab/wazuh/palisade/palisade_rules.xml`. Rules 10
 | 0012 | Findings, and vulnerabilities from Wazuh | 15 |
 | 0013 | Remediation deadlines under CISA BOD 26-04 | 16 |
 | 0014 | Risk exceptions | 17 |
+| 0015 | The vulnerability management report | 18 |
 {: .caption="Table E.1 · Decision records in docs/adr/"}
 
 # F · Glossary {#app-f}
@@ -148,6 +149,7 @@ Installed by `make wazuh` from `lab/wazuh/palisade/palisade_rules.xml`. Rules 10
 <p class="gloss"><strong>Four eyes</strong> — A rule that a second, different person approves an action before it runs.</p>
 <p class="gloss"><strong>KEV</strong> — CISA's Known Exploited Vulnerabilities catalog: CVEs with confirmed exploitation in the wild.</p>
 <p class="gloss"><strong>Integration</strong> — One connection to one tool endpoint: address, write-only credential, pinned certificate, mode and health.</p>
+<p class="gloss"><strong>On-time rate</strong> — Deadlines met divided by deadlines met plus missed in a period; deadlines carried by a risk exception are reported beside it, not in it.</p>
 <p class="gloss"><strong>Pin</strong> — The SHA-256 of a server's certificate, verified by an engineer, that replaces the public-CA check for that server only.</p>
 <p class="gloss"><strong>Provenance</strong> — The label saying where a record came from (<code>LIVE</code>, <code>IMPORTED</code>, <code>MANUAL</code>, <code>SIMULATED</code>, <code>DEMO</code>).</p>
 <p class="gloss"><strong>Risk exception</strong> — An approved, expiring record that one finding's deadline will not be met; it never changes the finding and never renews.</p>

@@ -35,6 +35,9 @@ its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 > with a reason, approved by a second person, at most 90 days (14 for a CVE in KEV), never for
 > forensic triage, never renewed, and alerted on in Wazuh
 > ([ADR-0014](docs/adr/0014-risk-exceptions.md), [runbook](docs/runbooks/risk-exceptions.md)).
+> Slice 8 adds the manager report: deadlines met, missed and excepted with the on-time rate, time
+> to remediate, the backlog now, and a CSV of the evidence for auditors
+> ([ADR-0015](docs/adr/0015-vulnerability-report.md), [runbook](docs/runbooks/manager-report.md)).
 >
 > **What it includes:** on the Slice 1 foundation, sign-in
 > with Argon2id and mandatory TOTP MFA, short-lived tokens with rotating refresh and reuse

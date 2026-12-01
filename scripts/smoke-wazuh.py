@@ -42,6 +42,7 @@ import secrets
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -508,6 +509,7 @@ def fixture_lifecycle(
 
     deadlines(engineer, token, created["id"])
     risk_exception(engineer, token, approver, created["id"])
+    report(engineer, token, approver)
 
     def the_unfixed_finding() -> dict[str, object]:
         _, page = engineer.call(
@@ -669,6 +671,36 @@ def risk_exception(
                 and (body or {}).get("error", {}).get("code") == "triage_not_exceptable",
                 f"{status} {body}",
             )
+
+
+def report(engineer: Client, token: str, approver: tuple[Client, str]) -> None:
+    """The manager report counts this run's deadlines, the exception among them, and its export
+    is the evidence behind the numbers (ADR-0015)."""
+    manager, manager_token = approver
+    today = datetime.now(UTC).date()
+    period = f"from={today - timedelta(days=1)}&to={today + timedelta(days=100)}"
+    status, body = engineer.call("GET", f"/api/v1/reports/vulnerabilities?{period}", token=token)
+    outcomes = (body or {}).get("outcomes", {})
+    check(
+        "the manager report counts this run's deadlines, with the accepted risk shown apart",
+        status == 200 and outcomes.get("due", 0) > 0 and outcomes.get("excepted", 0) >= 1,
+        str(outcomes),
+    )
+    status, text = manager.call_text(
+        "GET", f"/api/v1/reports/vulnerabilities/export?{period}", token=manager_token
+    )
+    rows = [line.split(",") for line in text.splitlines()] if status == 200 else []
+    check(
+        "a Vulnerability Manager exports the evidence: the excepted finding is a row, as excepted",
+        bool(rows)
+        and rows[0][:2] == ["cve", "package"]
+        and any(r[0] == "CVE-2099-90002" and "excepted" in r for r in rows[1:]),
+        f"{status} {text[:200]}",
+    )
+    status, _ = engineer.call(
+        "GET", f"/api/v1/reports/vulnerabilities/export?{period}", token=token
+    )
+    check("an engineer cannot export it (reports:export)", status == 403, str(status))
 
 
 def exposure(engineer: Client, token: str) -> None:
