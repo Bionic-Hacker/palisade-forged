@@ -65,7 +65,7 @@ The platform is one FastAPI service split into domain modules, one worker for ba
 | Worker | Scheduled syncs; audit export to the SIEM | Built (Phase 2, Slices 3 and 4) |
 | Database | PostgreSQL with row-level security, append-only evidence tables | Built |
 | Edge | nginx: serves the SPA, proxies `/api/*`, strict CSP | Built (lab); CloudFront and WAF in AWS (planned) |
-| AI gateway, MCP server | Provider adapters, guards, scoped tools | Planned (Phase 4) |
+| AI gateway, MCP server | Provider adapters, guards, scoped tools | Planned (Phase 5) |
 {: .caption="Table 2.1 · Runtime components"}
 
 <figure>
@@ -106,7 +106,7 @@ The highest risk identified in Phase 0 is that Palisade holds credentials to the
 | TB2 | Browser → API | Session cookie, JWT, user input | Server-side authorization, CSRF header, input validation, strict CSP |
 | TB3 | API → PostgreSQL | Queries, personal data, credential ciphertext | Least-privilege roles, row-level security |
 | TB4 | API and worker → tools | Decrypted credentials, API calls | Read-only tool accounts, certificate pinning, SSRF-safe sessions, egress allow-list |
-| TB5–TB6 | API → AI gateway → model; model → tools | Prompts, tool calls | Planned with Phase 4 |
+| TB5–TB6 | API → AI gateway → model; model → tools | Prompts, tool calls | Planned with Phase 5 |
 | TB7 | CI/CD → cloud | Deploy credentials | Planned with the AWS deployment |
 | TB8 | Platform → isolated labs | Test traffic | Labs on networks with no egress |
 {: .caption="Table 2.2 · Trust boundaries (from the Phase 0 threat model)"}
@@ -127,17 +127,18 @@ The highest risk identified in Phase 0 is that Palisade holds credentials to the
 
 ## The roadmap
 
-Phase 0 laid out six phases, each ending with a tagged release, evidence and a stop for approval. Phase 1 is complete (v0.1.0). Phase 2 began with the operational gaps the Phase 1 exit review found, then the first real tool, Wazuh; the order of later work is kept under review at each phase gate.
+Phase 0 laid out six phases, each ending with a tagged release, evidence and a stop for approval. Phase 1 is complete (v0.1.0) and so is Phase 2 (its exit review is `docs/phase-2-exit-review.md`). At the Phase 2 gate the owner gave network scanning with OpenVAS a phase of its own, so the later phases moved down by one; the order of later work stays under review at each gate.
 
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Architecture, threat model, data model, roadmap | Approved |
 | 1 | Secure foundation: identity, tenancy, permissions, audit, approvals, provenance, integration registry, interface | Complete (v0.1.0) |
-| 2 | Operations hardening and integrations: key rotation, backups, image scanning; Wazuh assets, alerts, audit trail and vulnerabilities; prioritisation next | In progress (Slices 1–5) |
-| 3 | Vulnerability management and security monitoring at depth: scans, prioritisation, SLAs, rescan verification, detections, incidents, endpoint response | Planned |
-| 4 | AI application security: gateway, RAG with per-user authorization, MCP tools, attack harness | Planned |
-| 5 | DevSecOps and governance: pipeline view, control crosswalk, risk register, reports | Planned |
-| 6 | Deployment, hardening and validation in AWS; enterprise deployment design | Planned |
+| 2 | Operations hardening and the first integration: key rotation, backups, image scanning; Wazuh assets, alerts, audit trail and vulnerabilities; BOD 26-04 deadlines, risk exceptions, the manager report | Complete (Slices 1–8) |
+| 3 | Network vulnerability scanning with OpenVAS: import, approved scan scope and scheduling, rescan verification | Next |
+| 4 | Security monitoring at depth: detection triage, incidents, endpoint response | Planned |
+| 5 | AI application security: gateway, RAG with per-user authorization, MCP tools, attack harness | Planned |
+| 6 | DevSecOps and governance: pipeline view, control crosswalk, risk register | Planned |
+| 7 | Deployment, hardening and validation in AWS; enterprise deployment design | Planned |
 {: .caption="Table 2.4 · Phases and status at the time of this volume"}
 
 # 3 · How it is built {#ch-3}
