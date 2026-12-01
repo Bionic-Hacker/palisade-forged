@@ -278,3 +278,42 @@ The end to end test adds Log4Shell, a real CVE, to the fixture index on a synthe
 
 The Vulnerabilities page now leads with counts of overdue findings, findings needing forensic triage, findings due within seven days, and findings in KEV. Both views sort by deadline. Each finding shows its outcome, the time left or how overdue it is, a KEV badge and its EPSS. Opened, it explains why, with what CISA's KEV entry says and what forensic triage means. A line under the table names the KEV catalogue version and the EPSS date, and any feed whose last attempt failed.
 
+# 17 · Slice 7: risk exceptions {#ch-17}
+
+<p class="lede">An accountable, expiring way to say a deadline will not be met, without rewriting what was due (ADR-0014).</p>
+
+## Why an exception, and why so strict
+
+With every finding on a BOD 26-04 deadline, some deadlines will not be met: an appliance whose fixed build is not yet certified, a system weeks from replacement. Without a sanctioned way to say so, people either ignore a permanently red dashboard or quietly edit data, and both destroy the evidence. The owner's direction was that everything gets patched, so an exception has to be rare, short, visible and impossible where the risk is greatest.
+
+| Rule | Where it is enforced |
+|---|---|
+| Asked for by one person, approved by a different one holding `exceptions:approve` | Approval workflow; CHECK `four_eyes` on both tables |
+| Never for a finding in the forensic-triage tier | Service, when asked and again when approved |
+| At most 90 days; 14 for a CVE in CISA KEV; never over 180 | Settings; schema; CHECK `days_range` and `expiry` |
+| No renewal: a new exception is a new request and a new approval | Service; no update path for length or expiry; trigger |
+| One exception in force, or one request waiting, per finding | Service; the approvals' one-pending index |
+| Once granted, only a single, one-way revocation can be added | Column grants; trigger `risk_exceptions_guard` |
+| Every grant raises a Wazuh alert | Audit `risk_exception.granted`; rule 100215 |
+{: .caption="Table 17.1 · The rules of a risk exception, and where each is enforced"}
+
+## A record beside the finding
+
+The exception never touches the finding. Its deadline, status and history stay exactly as they were. While the exception is in force the finding reads "Risk accepted until …" and is left out of overdue counts. When it ends, by expiry or revocation, the deadline applies again; if its date has passed, the finding is overdue at once. A later report of deadlines met and missed can always tell a met deadline from a waived one.
+
+## Built on the four-eyes workflow
+
+Phase 1 built approvals for exactly this kind of action, and its module said so: risk exceptions would be the next policy. A request becomes `finding.risk_exception` on Approvals. The Vulnerability Manager, who owns the programme and so cannot request exceptions, approves it. Approval runs the grant, which checks every rule again at that moment: the CVE may have entered KEV, or the finding may have moved into forensic triage, since it was asked for. A failed check closes the request as FAILED and grants nothing. The integration test for that case adds Log4Shell's KEV entry between the request and the decision, and the 30-day request then fails with "at most 14 days".
+
+## The evidence cannot be edited
+
+The app role may insert and read exceptions, update only the four revocation columns, and never delete. A trigger freezes every granted field, so even the schema owner cannot lengthen an exception or reword its reason. It allows one revocation and refuses to undo it. The tests prove each refusal: by the app role (permission denied), by the owner (the trigger), and by CHECK constraints on a forged insert (self-approval, 181 days, an expiry that does not match the length). Mutation tests prove the suite notices a missing triage rule, a missing re-check at approval, the KEV limit ignored, and excepted findings still counted as overdue.
+
+## Seen by the people watching
+
+Each grant is audited with the CVE, host, length and requester, and Wazuh rule 100215 raises it. The end to end test waits for it to come back to Palisade's Detections, naming the CVE, alongside rule 100214 from Slice 6, which fires when a host is marked internal. Both are ways to relax a deadline, so neither stays between the two people who did it.
+
+## The interface
+
+An opened finding offers **Ask to accept the risk**, with the reason and the length, and states the limit. It is not offered at all for forensic triage. Approvals labels the request as a finding, with its length and whether the CVE is in KEV. The Exceptions page, planned since Phase 1, is now built. It shows exceptions in force, ending within seven days, ended and revoked, with days left, and lets a Vulnerability Manager revoke one with a reason.
+

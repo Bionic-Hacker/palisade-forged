@@ -74,6 +74,8 @@ class AuditAction(StrEnum):
     INTEGRATION_SYNCED = "integration.synced"
     KEYS_ROTATED = "security.keys_rotated"
     ASSET_EXPOSURE_SET = "asset.exposure_set"
+    RISK_EXCEPTION_GRANTED = "risk_exception.granted"
+    RISK_EXCEPTION_REVOKED = "risk_exception.revoked"
 
 
 @dataclass(frozen=True)

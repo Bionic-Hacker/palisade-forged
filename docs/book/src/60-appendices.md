@@ -57,6 +57,7 @@ All commands run from the repository root. `make help` prints the current list.
 | `PALISADE_AUDIT_VERIFY_INTERVAL_SECONDS` | Full chain re-verification interval | 3600 |
 | `PALISADE_VULNERABILITY_SYNC_MAX` | Largest vulnerability read; beyond it the read is incomplete and resolves nothing | 200000 |
 | `PALISADE_INTEL_FEEDS_ENABLED` | Read CISA KEV, Vulnrichment and FIRST EPSS; off, deadlines use what is stored | true |
+| `PALISADE_EXCEPTION_MAX_DAYS` · `PALISADE_EXCEPTION_MAX_DAYS_KEV` | Longest risk exception · for a CVE in KEV (the database refuses over 180) | 90 · 14 |
 | `PALISADE_INTEL_REFRESH_HOURS` · `PALISADE_INTEL_SSVC_RECHECK_DAYS` · `PALISADE_INTEL_SSVC_PER_RUN` | KEV and EPSS interval · when to ask CISA again about a CVE · CVEs asked per run | 24 · 7 · 300 |
 {: .caption="Table B.1 · Principal settings"}
 
@@ -108,6 +109,7 @@ Installed by `make wazuh` from `lab/wazuh/palisade/palisade_rules.xml`. Rules 10
 | 100212 | 7 | `integration.tls_pinned`, `integration.tls_unpinned` | T1553.004 Install Root Certificate |
 | 100213 | 7 | `integration.credential_set` | T1098 Account Manipulation |
 | 100214 | 8 | `asset.exposure_set` to `internal` (deadlines relaxed) | — |
+| 100215 | 7 | `risk_exception.granted` | — |
 | 100220 | 5 | `user.created` | T1136 Create Account |
 | 100221 | 8 | `user.mfa_reset`, `user.password_reset` | T1098 Account Manipulation |
 | 100222 | 9 | `user.deleted` | T1531 Account Access Removal |
@@ -133,6 +135,7 @@ Installed by `make wazuh` from `lab/wazuh/palisade/palisade_rules.xml`. Rules 10
 | 0011 | Palisade's audit log into Wazuh, watched by Wazuh's rules | 14 |
 | 0012 | Findings, and vulnerabilities from Wazuh | 15 |
 | 0013 | Remediation deadlines under CISA BOD 26-04 | 16 |
+| 0014 | Risk exceptions | 17 |
 {: .caption="Table E.1 · Decision records in docs/adr/"}
 
 # F · Glossary {#app-f}
@@ -147,6 +150,7 @@ Installed by `make wazuh` from `lab/wazuh/palisade/palisade_rules.xml`. Rules 10
 <p class="gloss"><strong>Integration</strong> — One connection to one tool endpoint: address, write-only credential, pinned certificate, mode and health.</p>
 <p class="gloss"><strong>Pin</strong> — The SHA-256 of a server's certificate, verified by an engineer, that replaces the public-CA check for that server only.</p>
 <p class="gloss"><strong>Provenance</strong> — The label saying where a record came from (<code>LIVE</code>, <code>IMPORTED</code>, <code>MANUAL</code>, <code>SIMULATED</code>, <code>DEMO</code>).</p>
+<p class="gloss"><strong>Risk exception</strong> — An approved, expiring record that one finding's deadline will not be met; it never changes the finding and never renews.</p>
 <p class="gloss"><strong>Row-level security (RLS)</strong> — PostgreSQL policies that filter every query by the bound tenant, enforced by the database rather than the application.</p>
 <p class="gloss"><strong>Slice</strong> — One coherent capability delivered as one pull request, proven on two machines before merging.</p>
 <p class="gloss"><strong>SSRF</strong> — Server-side request forgery: tricking a server into making requests on an attacker's behalf, for example to a cloud metadata address.</p>

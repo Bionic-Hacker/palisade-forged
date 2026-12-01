@@ -1,4 +1,4 @@
-import type { Tier } from "../lib/api/schemas";
+import type { ExceptionSummary, Tier } from "../lib/api/schemas";
 
 /** The five BOD 26-04 outcomes, most urgent first (ADR-0013). */
 export const TIER_LABELS: Record<Tier, string> = {
@@ -25,20 +25,35 @@ export function dueText(iso: string | null, now: number = Date.now()): string {
   return `due in ${days} ${days === 1 ? "day" : "days"}`;
 }
 
-/** A finding's deadline: its tier and how long is left. Red once overdue or with triage. */
+/** A finding's deadline: its tier and how long is left. Red once overdue or with triage. With a
+ * risk exception in force (ADR-0014), the deadline still shows, with when the exception ends. */
 export function Deadline({
   tier,
   due,
   triage,
   resolved = false,
+  exception = null,
 }: {
   tier: Tier | null;
   due: string | null;
   triage: boolean;
   resolved?: boolean;
+  exception?: ExceptionSummary | null;
 }) {
   if (!tier)
     return <span className="text-xs text-ink-faint">Not worked out yet</span>;
+  if (exception && !resolved)
+    return (
+      <span className="flex flex-col gap-0.5">
+        <span className="inline-flex self-start border border-rule-strong px-1.5 py-0.5 font-mono text-[10px] tracking-[0.08em] whitespace-nowrap text-ink-muted uppercase">
+          Risk accepted
+        </span>
+        <span className="text-xs whitespace-nowrap text-ink-faint">
+          until {new Date(exception.expires_at).toLocaleDateString()} ·{" "}
+          {TIER_LABELS[tier].toLowerCase()} deadline
+        </span>
+      </span>
+    );
   const overdue = !resolved && due !== null && daysUntil(due) < 0;
   const urgent = overdue || triage || tier === "3d";
   return (

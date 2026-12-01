@@ -146,6 +146,10 @@ class Settings(BaseSettings):
     intel_refresh_hours: int = Field(default=24, ge=1, le=168)
     intel_ssvc_recheck_days: int = Field(default=7, ge=1, le=90)
     intel_ssvc_per_run: int = Field(default=300, ge=1, le=5000)
+    # Risk exceptions (ADR-0014): the longest an exception may last, and the longest for a CVE in
+    # CISA KEV (already exploited). The database refuses anything over 180 days whatever these say.
+    exception_max_days: int = Field(default=90, ge=1, le=180)
+    exception_max_days_kev: int = Field(default=14, ge=1, le=180)
     # The worker (app/worker.py) syncs every active integration this often.
     sync_interval_seconds: int = Field(default=300, ge=30, le=86_400)
     # Where the worker appends the audit log for a SIEM to collect (ADR-0011); unset, no export.

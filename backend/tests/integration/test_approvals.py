@@ -16,6 +16,7 @@ from app.models.tenant import LAB_TENANT_ID
 from app.models.user import Role, User
 from app.services.approvals import POLICIES, ApprovalAction
 from app.services.audit import AuditAction
+from app.services.exceptions import ExceptionService
 from app.services.integrations import IntegrationService
 from app.services.users import UserService
 from tests.conftest import make_settings
@@ -343,8 +344,14 @@ def test_every_policy_has_exactly_one_executor() -> None:
         ctx=None,  # type: ignore[arg-type]
         box=None,  # type: ignore[arg-type]
     ).approval_executors()
+    exceptions = ExceptionService(
+        db=None,  # type: ignore[arg-type]
+        settings=settings,
+        ctx=None,  # type: ignore[arg-type]
+    ).approval_executors()
     assert not set(users) & set(integrations)
-    assert set(users) | set(integrations) == set(POLICIES) == set(ApprovalAction)
+    assert not (set(users) | set(integrations)) & set(exceptions)
+    assert set(users) | set(integrations) | set(exceptions) == set(POLICIES) == set(ApprovalAction)
 
 
 # --- The database holds the line too ---------------------------------------------------------

@@ -595,6 +595,7 @@ describe("Vulnerabilities", () => {
     due_within_7_days: 2,
     forensic_triage: 1,
     in_kev: 1,
+    excepted: 0,
   };
   const finding = (over: Record<string, unknown> = {}) => ({
     id: "f-1",
@@ -637,6 +638,7 @@ describe("Vulnerabilities", () => {
     kev_forensic_triage: null,
     epss: 0.42,
     epss_percentile: 0.97,
+    exception: null,
     ...over,
   });
   const group = (over: Record<string, unknown> = {}) => ({
@@ -733,6 +735,107 @@ describe("Vulnerabilities", () => {
     expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities?overdue=true");
   });
 
+  it("lets an engineer ask to accept a finding's risk, which goes to Approvals", async () => {
+    const f = finding({ id: "f-2", cve: "CVE-2024-6387" });
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/vulnerabilities": { status: 200, body: { items: [f], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package": { status: 200, body: { items: [], total: 0 } },
+      "GET /api/v1/vulnerabilities/f-2": { status: 200, body: { ...f, events: [] } },
+      "POST /api/v1/vulnerabilities/f-2/exceptions": {
+        status: 202,
+        body: {
+          id: "ap-1",
+          action: "finding.risk_exception",
+          description: "Accept the risk",
+          target_type: "finding",
+          target_label: "CVE-2024-6387 on dc01",
+          payload: { days: 21 },
+          reason: "x",
+          status: "PENDING",
+          requested_by: { id: "u", label: "erin@example.com" },
+          requested_at: "2026-11-30T12:00:00Z",
+          expires_at: "2026-12-01T12:00:00Z",
+          decided_by: null,
+          decided_at: null,
+          decision_note: null,
+          can_decide: false,
+          can_cancel: true,
+        },
+      },
+    });
+    const user = userEvent.setup();
+    at("/vulnerabilities");
+    await user.click(await screen.findByRole("button", { name: "By host" }));
+    await user.click(await screen.findByRole("button", { name: "CVE-2024-6387" }));
+    expect(screen.getByText(/up to 90 days/)).toBeInTheDocument();
+    const ask = screen.getByRole("button", { name: "Ask to accept the risk" });
+    expect(ask).toBeDisabled();
+    await user.type(
+      screen.getByLabelText("Why, and what protects it meanwhile"),
+      "Vendor appliance; the certified build ships in March.",
+    );
+    const days = screen.getByLabelText("Days");
+    await user.clear(days);
+    await user.type(days, "21");
+    await user.click(ask);
+    expect(await screen.findByText(/Sent for approval/)).toBeInTheDocument();
+    const post = sent.find((r) => r.method === "POST" && r.path.endsWith("/exceptions"));
+    expect(post?.body).toEqual({
+      reason: "Vendor appliance; the certified build ships in March.",
+      days: 21,
+    });
+  });
+
+  it("shows accepted risk in place of a missed deadline, and never offers it for triage", async () => {
+    const excepted = finding({
+      id: "f-3",
+      cve: "CVE-2024-6387",
+      due_at: "2020-01-01T00:00:00Z",
+      exception: {
+        id: "ex-1",
+        status: "active",
+        granted_at: "2026-11-30T12:00:00Z",
+        expires_at: "2026-12-30T12:00:00Z",
+        days: 30,
+        reason: "Vendor appliance; the certified build ships in March.",
+        requested_by: "erin@example.com",
+        approved_by: "vince@example.com",
+        revoked_at: null,
+        revoked_by: null,
+        revoke_reason: null,
+      },
+    });
+    const triage = finding({
+      id: "f-4",
+      cve: "CVE-2021-44228",
+      package_name: "log4j",
+      remediation_tier: "3d_triage",
+      forensic_triage: true,
+      kev: true,
+    });
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/vulnerabilities": { status: 200, body: { items: [excepted, triage], total: 2, open } },
+      "GET /api/v1/vulnerabilities/by-package": { status: 200, body: { items: [], total: 0 } },
+      "GET /api/v1/vulnerabilities/f-3": { status: 200, body: { ...excepted, events: [] } },
+      "GET /api/v1/vulnerabilities/f-4": { status: 200, body: { ...triage, events: [] } },
+    });
+    const user = userEvent.setup();
+    at("/vulnerabilities");
+    await user.click(await screen.findByRole("button", { name: "By host" }));
+    const table = await screen.findByRole("table");
+    expect(within(table).getByText("Risk accepted")).toBeInTheDocument();
+    expect(within(table).queryByText(/overdue by/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "CVE-2024-6387" }));
+    expect(screen.getByText(/approved by vince@example.com/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "CVE-2021-44228" }));
+    expect(screen.getByText(/No risk exception is possible/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ask to accept the risk" })).toBeNull();
+  });
+
   it("opens a finding to show its description as text and its history", async () => {
     fakeApi({
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
@@ -782,5 +885,66 @@ describe("Vulnerabilities", () => {
     });
     at("/vulnerabilities");
     expect(await screen.findByText(/No vulnerabilities yet/)).toBeInTheDocument();
+  });
+});
+
+describe("Exceptions", () => {
+  const ex = (over: Record<string, unknown> = {}) => ({
+    id: "ex-1",
+    status: "active",
+    granted_at: "2026-11-30T12:00:00Z",
+    expires_at: new Date(Date.now() + 10 * 86_400_000).toISOString(),
+    days: 30,
+    reason: "Vendor appliance; the certified build ships in March.",
+    requested_by: "erin@example.com",
+    approved_by: "vince@example.com",
+    revoked_at: null,
+    revoked_by: null,
+    revoke_reason: null,
+    finding_id: "f-1",
+    cve: "CVE-2024-6387",
+    package_name: "openssh-server",
+    host_name: "dc01.corp.example",
+    finding_status: "open",
+    remediation_tier: "14d",
+    due_at: "2026-12-13T10:00:00Z",
+    ...over,
+  });
+  const counts = { active: 1, expiring_within_7_days: 0, expired: 0, revoked: 0 };
+
+  it("lets a Vulnerability Manager revoke one early, with a reason", async () => {
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("VULNERABILITY_MANAGER") },
+      ...SHELL,
+      "GET /api/v1/exceptions?status=active": [
+        { status: 200, body: { items: [ex()], counts } },
+        { status: 200, body: { items: [], counts: { ...counts, active: 0, revoked: 1 } } },
+      ],
+      "POST /api/v1/exceptions/ex-1/revoke": {
+        status: 200,
+        body: ex({ status: "revoked", revoked_at: "2026-12-01T00:00:00Z", revoked_by: "vince@example.com", revoke_reason: "fixed build arrived" }),
+      },
+    });
+    const user = userEvent.setup();
+    at("/exceptions");
+    expect(await screen.findByText("CVE-2024-6387")).toBeInTheDocument();
+    expect(screen.getByText(/days left of 30/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Revoke" }));
+    await user.type(screen.getByLabelText("Why end it now"), "fixed build arrived");
+    await user.click(screen.getByRole("button", { name: "Revoke exception" }));
+    expect(await screen.findByText(/Revoked\. The deadline for CVE-2024-6387/)).toBeInTheDocument();
+    const post = sent.find((r) => r.method === "POST" && r.path.endsWith("/revoke"));
+    expect(post?.body).toEqual({ reason: "fixed build arrived" });
+  });
+
+  it("shows exceptions to an engineer without a way to revoke them", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/exceptions?status=active": { status: 200, body: { items: [ex()], counts } },
+    });
+    at("/exceptions");
+    expect(await screen.findByText("CVE-2024-6387")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
   });
 });

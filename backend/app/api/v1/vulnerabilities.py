@@ -6,14 +6,19 @@ from __future__ import annotations
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
 from app.core.authz import Principal, require_permission
+from app.core.config import Settings
+from app.core.deps import app_settings
 from app.core.provenance import Provenance
 from app.core.remediation import Tier
+from app.core.request_context import request_context
 from app.db.session import get_db
 from app.models.detection import Severity
+from app.schemas.approvals import ApprovalOut
+from app.schemas.exceptions import ExceptionRequest
 from app.schemas.vulnerabilities import (
     IntelFeedOut,
     IntelStatus,
@@ -22,6 +27,7 @@ from app.schemas.vulnerabilities import (
     VulnerabilityList,
 )
 from app.security.permissions import Permission
+from app.services.exceptions import ExceptionService
 from app.services.findings import Filters, VulnerabilityService
 from app.services.intel import feed_status
 
@@ -41,6 +47,7 @@ def filters(
     tier: list[Tier] | None = Query(default=None),  # noqa: B008
     overdue: bool = False,
     kev: bool | None = None,
+    excepted: bool | None = None,
 ) -> Filters:
     return Filters(
         q=q,
@@ -54,6 +61,7 @@ def filters(
         tier=tier,
         overdue=overdue,
         kev=kev,
+        excepted=excepted,
     )
 
 
@@ -106,3 +114,18 @@ def get_vulnerability(
     db: Session = Depends(get_db),  # noqa: B008
 ) -> VulnerabilityDetail:
     return VulnerabilityService(db).get(vulnerability_id)
+
+
+@router.post("/{vulnerability_id}/exceptions", response_model=ApprovalOut, status_code=202)
+def request_exception(
+    vulnerability_id: uuid.UUID,
+    body: ExceptionRequest,
+    request: Request,
+    principal: Principal = Depends(require_permission(Permission.EXCEPTIONS_REQUEST)),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+    settings: Settings = Depends(app_settings),  # noqa: B008
+) -> ApprovalOut:
+    """Ask to carry this finding's risk for a fixed time (ADR-0014). Nothing changes until a
+    different person holding exceptions:approve approves it on Approvals."""
+    service = ExceptionService(db=db, settings=settings, ctx=request_context(request))
+    return service.request(principal, vulnerability_id, body)
