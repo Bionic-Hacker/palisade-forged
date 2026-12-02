@@ -3,6 +3,7 @@
 #
 #   make greenbone          start it, create the read-only `palisade` observer, print the login
 #   make greenbone-login    print what to type into Palisade Forged again
+#   make greenbone-wait     wait until the feed has loaded (a first start: 30 to 90 minutes)
 #   make greenbone-scan     scan Palisade's tools network (waits for the feed on a first start)
 #   make greenbone-status   what is running, and the scan's progress
 #   make greenbone-down     stop it (data kept)
@@ -189,10 +190,24 @@ ensure_observer() {
       --password="$PALISADE_GREENBONE_PASSWORD" --role=Observer >/dev/null
   fi
   # The observer may read only what it is named an observer of, and change nothing.
-  local check
-  check=$(gmp_admin "<get_users filter=\"name=$PALISADE_USER\"/>")
-  [[ "$(xml_get './/user/role/name' <<<"$check")" == "Observer" ]] ||
-    fail "the $PALISADE_USER user exists but is not an Observer: remove it in Greenbone, then make greenbone"
+  # On a first start gvmd answers before it has finished setting itself up (the admin login,
+  # the built-in roles), so the check is retried for a few minutes before it gives up.
+  local check="" role="" answer=""
+  for _ in $(seq 36); do
+    check=$(gmp_admin "<get_users filter=\"name=$PALISADE_USER\"/>" 2>/dev/null) || check=""
+    role=$(xml_get './/user/role/name' <<<"$check" 2>/dev/null) || role=""
+    [[ "$role" == "Observer" ]] && break
+    sleep 5
+  done
+  if [[ "$role" != "Observer" ]]; then
+    answer=$(gmp_ok <<<"$check" 2>&1 >/dev/null) || true
+    if [[ -n "$answer" ]]; then
+      fail "could not read the $PALISADE_USER user's role as admin; Greenbone answered: $answer"
+    elif [[ -z "$role" ]]; then
+      fail "Greenbone lists no role for the $PALISADE_USER user (answer: ${check:0:400})"
+    fi
+    fail "the $PALISADE_USER user has the role '$role', not Observer: remove it in Greenbone, then make greenbone"
+  fi
   say "  the $PALISADE_USER user is an Observer: it reads the scans it is named on, nothing else"
 }
 
@@ -200,6 +215,33 @@ feed_ready() {
   local out
   out=$(gmp_admin "<get_configs config_id=\"$SCAN_CONFIG\"/><get_port_lists port_list_id=\"$PORT_LIST\"/>") || return 1
   gmp_ok <<<"$out" 2>/dev/null
+}
+
+fixture_test() { # the oid of a real Greenbone test for the fixture's CVE, or nothing yet
+  find_id "<get_info type=\"nvt\" filter=\"cves~$FIXTURE_CVE rows=1\"/>" './/info' 2>/dev/null
+}
+
+feed_state() {
+  if feed_ready && [[ -n "$(fixture_test)" ]]; then
+    say "Feed: loaded (scan configuration, port lists and Greenbone's tests): make greenbone-scan and make smoke-greenbone can run"
+  else
+    say "Feed: still loading (a first start takes 30 to 90 minutes): make greenbone-wait waits for it"
+  fi
+}
+
+wait_for_tests() {
+  local waited=0
+  wait_for_feed
+  until [[ -n "$(fixture_test)" ]]; do
+    if ((waited == 0)); then
+      say "Greenbone is still loading its tests (first start: up to an hour more). Waiting; Ctrl-C is safe."
+    fi
+    sleep 30
+    waited=$((waited + 30))
+    ((waited % 300 == 0)) && say "  still loading after $((waited / 60)) minutes..."
+    ((waited < 7200)) || fail "the tests did not load in 2 hours: docker logs palisade-greenbone-gvmd-1"
+  done
+  say "Greenbone's feed is loaded."
 }
 
 wait_for_feed() {
@@ -281,8 +323,8 @@ fixture() {
   case "$action" in
     load | rescan)
       # A real Greenbone test that names the CVE, from this lab's own feed.
-      oid=$(find_id "<get_info type=\"nvt\" filter=\"cves~$FIXTURE_CVE rows=1\"/>" './/info')
-      [[ -n "$oid" ]] || fail "no test for $FIXTURE_CVE in the feed yet: wait for it to load (make greenbone-scan waits)"
+      oid=$(fixture_test)
+      [[ -n "$oid" ]] || fail "Greenbone's feed is still loading (no test for $FIXTURE_CVE yet): make greenbone-wait, then run this again"
       if [[ -z "$task" ]]; then
         out=$(gmp_admin "<create_task><name>$task_name</name><target id=\"0\"/><observers>$PALISADE_USER</observers><comment>Smoke test fixture: imported, never scanned</comment></create_task>")
         gmp_ok <<<"$out" || fail "could not create the fixture's container task"
@@ -349,6 +391,10 @@ case "${1:-up}" in
     [[ -f "$STATE/gmp.crt" ]] || fail "Greenbone has not been set up here yet: make greenbone"
     fingerprint
     ;;
+  wait)
+    [[ -f "$STATE/greenbone.env" ]] || fail "Greenbone has not been set up here yet: make greenbone"
+    wait_for_tests
+    ;;
   scan)
     [[ -f "$STATE/greenbone.env" ]] || fail "Greenbone has not been set up here yet: make greenbone"
     scan
@@ -361,6 +407,7 @@ case "${1:-up}" in
   status)
     [[ -f "$STATE/greenbone.env" ]] || { say "Greenbone is not set up here (make greenbone)."; exit 0; }
     compose ps --format 'table {{.Service}}\t{{.Status}}'
+    feed_state
     progress
     ;;
   down)
@@ -380,7 +427,7 @@ case "${1:-up}" in
     say "Greenbone removed."
     ;;
   *)
-    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac

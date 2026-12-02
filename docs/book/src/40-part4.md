@@ -452,11 +452,13 @@ To scan the lab's hosts from the network (Chapter 20, `docs/runbooks/greenbone-l
 
 2. **Connect**: Integrations > Register a tool > Greenbone OpenVAS, Live, `https://greenbone-gmp:9390`, user `palisade` and the printed password. Read the certificate, pin it only if the SHA-256 matches, then Check health. *Expected:* `signed in as palisade: GMP 22.7, N scan tasks visible`.
 
-3. **Scan**: `make greenbone-scan`. A first start waits for the feed (30 to 90 minutes), then scans the tools network (20 to 60 minutes). `make greenbone-status` shows progress. When it is Done, **Sync scan results**.
+3. **Wait for the feed**: `make greenbone-wait`. A first start loads Greenbone's feed for 30 to 90 minutes; `make greenbone-status` shows `Feed: loaded` when it is done. The smoke test and the scan need it.
 
-4. **Prove the lifecycle**: `make smoke-greenbone`. *Expected:* `All Greenbone connector checks passed`.
+4. **Scan**: `make greenbone-scan`. A first start waits for the feed (30 to 90 minutes), then scans the tools network (20 to 60 minutes). `make greenbone-status` shows progress. When it is Done, **Sync scan results**.
 
-5. **Stop**: `make greenbone-down` (data and feed kept). `make greenbone-destroy` deletes everything, including the certificate: remove the integration in Palisade first.
+5. **Prove the lifecycle**: `make smoke-greenbone`. *Expected:* `All Greenbone connector checks passed`.
+
+6. **Stop**: `make greenbone-down` (data and feed kept). `make greenbone-destroy` deletes everything, including the certificate: remove the integration in Palisade first.
 
 | What you see | Meaning | Do |
 |---|---|---|

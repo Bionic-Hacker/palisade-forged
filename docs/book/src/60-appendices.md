@@ -35,6 +35,7 @@ All commands run from the repository root. `make help` prints the current list.
 | `make upgrade-db` | Move the database from PostgreSQL 17 to 18: backup, restore, verify |
 | `make greenbone` | Start the Greenbone (OpenVAS) lab beside the stack; checks memory first |
 | `make greenbone-login` | Print the GMP address, the Observer's login and the certificate fingerprint |
+| `make greenbone-wait` | Wait until Greenbone's feed has loaded (first start: 30 to 90 minutes) |
 | `make greenbone-scan` | Scan Palisade's tools network (waits for the feed on a first start) |
 | `make greenbone-status` · `make greenbone-down` | Show progress · stop the Greenbone lab (data kept) |
 | `make greenbone-destroy` | Delete Greenbone's data, feed, certificate and lab passwords |

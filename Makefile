@@ -6,7 +6,7 @@ GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79
 .PHONY: help env env-check dev down logs clean migrate smoke verify-hardening create-tenant create-admin \
         verify-audit refresh-intel rotate-keys new-key backup restore upgrade-db db-guard image-freshness permissions-matrix install test \
         wazuh wazuh-login wazuh-status wazuh-down wazuh-destroy smoke-wazuh book \
-        greenbone greenbone-login greenbone-scan greenbone-status greenbone-down \
+        greenbone greenbone-login greenbone-wait greenbone-scan greenbone-status greenbone-down \
         greenbone-destroy smoke-greenbone \
         test-backend test-frontend lint typecheck security secrets-scan lock-backend precommit check
 
@@ -114,6 +114,9 @@ greenbone: ## Start Greenbone (OpenVAS) beside the stack (~4 GB RAM, ~20 GB disk
 
 greenbone-login: ## Print the Greenbone address, login and certificate fingerprint to enter in Palisade Forged
 	./scripts/greenbone.sh login
+
+greenbone-wait: ## Wait until Greenbone's feed has loaded (a first start takes 30 to 90 minutes)
+	./scripts/greenbone.sh wait
 
 greenbone-scan: ## Scan Palisade's tools network with Greenbone (waits for the feed on a first start)
 	./scripts/greenbone.sh scan

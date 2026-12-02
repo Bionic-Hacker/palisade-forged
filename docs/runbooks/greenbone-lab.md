@@ -48,6 +48,17 @@ in `lab/greenbone/state/`, which is git-ignored and readable only by you.
 Before the certificate is pinned, the health check says `TLS verification failed: ... pin it`
 and no login is sent. That is the protection working, not a fault.
 
+## Wait for the feed
+
+```bash
+make greenbone-wait
+```
+
+A first start copies Greenbone's feed and loads it into its database: 30 to 90 minutes. Until
+it has loaded there is nothing to scan with, and the smoke test cannot find the real Greenbone
+test it imports its fixture under. `make greenbone-status` says `Feed: loaded` or
+`Feed: still loading`.
+
 ## Scan
 
 ```bash
@@ -103,4 +114,6 @@ imports a clean rescan of that host (the finding resolves), and deletes the fixt
 | Health: `Greenbone refused the login` | Wrong password | `make greenbone-login`, then update the integration's credential |
 | Sync: `incomplete read, nothing resolved: ... is running` | A scan is still running | Sync again when `make greenbone-status` shows Done |
 | `N without a CVE not imported` | Results Greenbone found that name no CVE | Expected; they arrive in a later slice |
-| `the palisade user exists but is not an Observer` | Someone changed its role in Greenbone | Delete the user in Greenbone's web interface, then `make greenbone` |
+| `the palisade user has the role '...', not Observer` | Someone changed its role in Greenbone | Delete the user in Greenbone's web interface, then `make greenbone` |
+| `could not read the palisade user's role as admin; Greenbone answered: ...` | The admin login or the query was refused (the message says which) | `make greenbone-status`; `docker logs palisade-greenbone-gvmd-1` |
+| `Greenbone's feed is still loading (no test for CVE-2021-44228 yet)` | The smoke test ran before the feed loaded | `make greenbone-wait`, then `make smoke-greenbone` |
