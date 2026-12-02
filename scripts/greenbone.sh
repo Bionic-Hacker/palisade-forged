@@ -44,6 +44,28 @@ compose() {
     --env-file "$STATE/greenbone.env" "$@"
 }
 
+NETWORK="palisade-greenbone_default"
+
+clear_stale_network() {
+  # With none of Greenbone's containers left, its network should be empty. A container that was
+  # removed while its endpoint was being set up (a full disk, a killed daemon) can leave one
+  # behind, and then nothing can join under that name again. Clear it before starting.
+  docker network inspect "$NETWORK" >/dev/null 2>&1 || return 0
+  [[ -z "$(compose ps -aq 2>/dev/null)" ]] || return 0
+  local ep
+  for ep in $(docker network inspect "$NETWORK" --format '{{range .Containers}}{{.Name}} {{end}}'); do
+    say "Clearing a stale endpoint left on Greenbone's network: $ep"
+    docker network disconnect -f "$NETWORK" "$ep" >/dev/null 2>&1 || true
+  done
+  docker network rm "$NETWORK" >/dev/null 2>&1 || true
+}
+
+gvmd_running() { [[ -n "$(compose ps -q --status running gvmd 2>/dev/null)" ]]; }
+
+need_gvmd() {
+  gvmd_running || fail "Greenbone's manager is not running (make greenbone did not finish): make greenbone-status, then make greenbone"
+}
+
 memory_check() {
   [[ -r /proc/meminfo ]] || return 0
   local available wazuh=""
@@ -176,6 +198,9 @@ gmp_ok() {
 import sys
 import xml.etree.ElementTree as ET
 root = ET.fromstring(sys.stdin.read())
+if len(root) == 0:
+    print("Greenbone gave no answer (is its manager running? make greenbone-status)", file=sys.stderr)
+    sys.exit(1)
 bad = [(c.tag, c.get("status"), c.get("status_text")) for c in root if not (c.get("status") or "").startswith("2")]
 if bad:
     print("; ".join(f"{t} {s}: {x}" for t, s, x in bad), file=sys.stderr)
@@ -265,6 +290,7 @@ wait_for_tests() {
   local waited=0
   wait_for_feed
   until [[ -n "$(fixture_test)" ]]; do
+    need_gvmd
     disk_guard
     if ((waited == 0)); then
       say "Greenbone is still loading its tests (first start: up to an hour more). Waiting; Ctrl-C is safe."
@@ -280,6 +306,7 @@ wait_for_tests() {
 wait_for_feed() {
   local waited=0
   until feed_ready; do
+    need_gvmd
     disk_guard
     if ((waited == 0)); then
       say "Greenbone is still loading its feed (first start: 30 to 90 minutes). Waiting; Ctrl-C is safe."
@@ -411,6 +438,7 @@ case "${1:-up}" in
     fetch_upstream
     write_state
     say "Starting Greenbone (manager, scanner, feed, web interface, and the GMP relay)..."
+    clear_stale_network
     compose up -d --quiet-pull
     wait_for_gvmd
     say "Creating the read-only observer..."
@@ -449,6 +477,7 @@ case "${1:-up}" in
   down)
     [[ -f "$STATE/greenbone.env" ]] || exit 0
     compose down
+    clear_stale_network
     say "Greenbone stopped; its data and feed are kept. make greenbone starts it again."
     ;;
   destroy)
