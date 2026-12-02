@@ -189,6 +189,58 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  greenbone:
+    name: Greenbone end to end (stand-in gvmd over GMP; register, pin, sign in, sync, resolve)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the stack exactly as `make dev` does
+        run: |
+          make env
+          docker compose up --build -d
+          for _ in $(seq 60); do
+            curl -fsS -o /dev/null http://localhost:8080/api/v1/ready && exit 0
+            sleep 3
+          done
+          docker compose ps; docker compose logs --tail 80
+          exit 1
+      - name: A stand-in gvmd as greenbone-gmp on palisade-tools (Greenbone's feed is too slow for CI)
+        # backend/tests/fake_gmp.py speaks GMP over TLS with its own certificate, as the lab's
+        # relay does; it runs from the API's own image, which has its dependencies. Its control
+        # port (this machine only) lets the smoke test arrange a scan and a rescan.
+        run: |
+          docker run -d --name greenbone-standin -p 127.0.0.1:9391:9391 \
+            -v "$PWD/backend/tests/fake_gmp.py:/standin/fake_gmp.py:ro" \
+            --entrypoint python palisade-api /standin/fake_gmp.py \
+            --listen 0.0.0.0:9390 --control 0.0.0.0:9391 \
+            --user palisade:ci-observer-secret --common-name greenbone-gmp
+          docker network connect --alias greenbone-gmp palisade-tools greenbone-standin
+          for _ in $(seq 30); do
+            curl -fsS http://127.0.0.1:9391/ && exit 0
+            sleep 1
+          done
+          docker logs greenbone-standin
+          exit 1
+      - name: Greenbone smoke test
+        env:
+          PALISADE_GREENBONE_CONTROL: http://127.0.0.1:9391
+          PALISADE_GREENBONE_PASSWORD: ci-observer-secret
+        run: make smoke-greenbone
+      - name: Logs on failure
+        if: failure()
+        run: |
+          docker logs greenbone-standin --tail 100 || true
+          docker compose logs --tail 200
+      - name: Stop the stack
+        if: always()
+        run: |
+          docker rm -f greenbone-standin || true
+          docker compose down -v
+
   db-upgrade:
     name: Database upgrade (PostgreSQL 17 data into 18, as an owner would)
     runs-on: ubuntu-24.04

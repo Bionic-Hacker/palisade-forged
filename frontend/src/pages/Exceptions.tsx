@@ -149,7 +149,9 @@ function Row({
             {e.cve}
           </Link>
           <span className="text-xs text-ink-muted">
-            {e.package_name} on {e.host_name ?? "an unknown host"}
+            {e.package_name ??
+              (e.port ? `port ${e.port}` : "a network service")}{" "}
+            on {e.host_name ?? "an unknown host"}
           </span>
           {e.remediation_tier && (
             <span className="text-xs text-ink-faint">

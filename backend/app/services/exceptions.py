@@ -34,7 +34,13 @@ from app.core.errors import ApiError
 from app.core.remediation import Tier
 from app.models.approval import ApprovalRequest
 from app.models.audit import AuditResult
-from app.models.finding import Finding, FindingKind, FindingStatus, FindingVulnerability
+from app.models.finding import (
+    VULNERABILITY_KINDS,
+    Finding,
+    FindingNetwork,
+    FindingStatus,
+    FindingVulnerability,
+)
 from app.models.intel import CveIntel
 from app.models.risk_exception import ExceptionStatus, RiskException
 from app.models.user import User
@@ -87,7 +93,7 @@ class ExceptionService:
             .outerjoin(CveIntel, CveIntel.cve == FindingVulnerability.cve)
             .where(
                 Finding.id == finding_id,
-                Finding.kind == FindingKind.PACKAGE_VULNERABILITY,
+                Finding.kind.in_(VULNERABILITY_KINDS),  # package or network (ADR-0017)
             )
         )
         if lock:
@@ -235,18 +241,22 @@ class ExceptionService:
 
     def _query(self) -> Any:
         return (
-            select(RiskException, Finding, FindingVulnerability)
+            select(RiskException, Finding, FindingVulnerability, FindingNetwork.port_label)
             .join(Finding, Finding.id == RiskException.finding_id)
             .join(FindingVulnerability, FindingVulnerability.finding_id == Finding.id)
+            .outerjoin(FindingNetwork, FindingNetwork.finding_id == Finding.id)
         )
 
     @staticmethod
-    def _out(e: RiskException, f: Finding, v: FindingVulnerability, now: datetime) -> ExceptionOut:
+    def _out(
+        e: RiskException, f: Finding, v: FindingVulnerability, port: str | None, now: datetime
+    ) -> ExceptionOut:
         return ExceptionOut(
             **summary(e, now).model_dump(),
             finding_id=f.id,
             cve=v.cve,
             package_name=v.package_name,
+            port=port,
             host_name=f.host_name,
             finding_status=f.status,
             remediation_tier=Tier(f.remediation_tier) if f.remediation_tier else None,
@@ -269,7 +279,7 @@ class ExceptionService:
             return self.db.scalar(query) or 0
 
         return ExceptionList(
-            items=[self._out(e, f, v, now) for e, f, v in rows],
+            items=[self._out(e, f, v, port, now) for e, f, v, port in rows],
             counts=ExceptionCounts(
                 active=count(active_condition(now)),
                 expiring_within_7_days=count(
@@ -284,8 +294,8 @@ class ExceptionService:
         row = self.db.execute(self._query().where(RiskException.id == exception_id)).first()
         if row is None:
             raise ApiError(404, "not_found", "Risk exception not found")
-        exception, finding, vulnerability = row
-        return self._out(exception, finding, vulnerability, utcnow())
+        exception, finding, vulnerability, port = row
+        return self._out(exception, finding, vulnerability, port, utcnow())
 
 
 def active_by_finding(db: Session, finding_ids: list[uuid.UUID]) -> dict[uuid.UUID, RiskException]:

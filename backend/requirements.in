@@ -16,3 +16,6 @@ boto3
 # The integration health probe (ADR-0006): pinned-IP HTTPS with no redirects. Already pulled in
 # by boto3; named here because Palisade Forged imports it directly.
 urllib3
+# Greenbone's management protocol is XML from a scanner (ADR-0017): parsed with entity expansion,
+# DTDs and external references refused (XXE, billion laughs; CWE-611, CWE-776).
+defusedxml

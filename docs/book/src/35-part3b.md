@@ -1,0 +1,49 @@
+<div class="part" markdown="1">
+<p class="part-num">Part IV</p>
+# Phase 3 · Network scanning with Greenbone {#part-phase-3}
+<p class="part-lede">An agent sees what is installed; a scanner sees what a host exposes. Greenbone's findings join Wazuh's in one table, with the same deadlines, and resolve only on proof.</p>
+</div>
+
+# 20 · Slice 1: reading Greenbone's scans {#ch-20}
+
+<p class="lede">Greenbone's finished scan reports, read as a read-only Observer over its own protocol, become network findings with BOD 26-04 deadlines (ADR-0017).</p>
+
+## A second kind of evidence
+
+Wazuh's agents report the packages installed on each host. That misses what a host exposes on the network: a service listening that no package explains, a device that cannot run an agent, a server that answers with a weak protocol. Greenbone Community Edition, the open-source OpenVAS scanner, finds those from the outside. The owner gave it a phase of its own at the Phase 2 gate, and kept the first slice deliberately narrow: read what Greenbone has already found; start no scans; import only results that name a CVE.
+
+## A protocol that is not HTTP
+
+Greenbone's manager, gvmd, speaks the Greenbone Management Protocol: XML commands and responses over TLS, and in Greenbone's own containers only on a Unix socket. Palisade could have used python-gvm, Greenbone's library, but it is GPL-licensed and Palisade needs four commands, so `app/integrations/gmp.py` is a small client of its own. It keeps every protection the HTTP connections have: the address is resolved once and vetted, a credential goes only to a server whose certificate is verified or pinned, and the pin is compared, in constant time, before a single byte is written. A scanner's report carries text from the hosts it scanned, so the XML is parsed with defusedxml, which refuses DTDs, entity expansion and external references. The parser is fed as the answer arrives and stops when the response's root element closes, so an answer that never ends, or grows too large, fails on its caps.
+
+In the lab, gvmd's socket is reached through `gmp-tls`, a small relay built from gvmd's own image, so there is no new image to trust. It presents a certificate that `make greenbone` generates, on Palisade's internal tools network as `greenbone-gmp:9390`, and runs unprivileged on a read-only filesystem with every capability dropped. Palisade signs in as `palisade`, a user with Greenbone's built-in Observer role, which reads only the tasks it is named an observer of and can change nothing.
+
+## One finding per host, port, test and CVE
+
+A network finding is a vulnerability finding of a second kind, in the same table. Its CVE lives where every vulnerability's CVE lives, so the BOD 26-04 deadlines of Chapter 16, the risk exceptions of Chapter 17 and the report of Chapter 18 apply to it without change. Where it was found lives beside it: the address, the port, the Greenbone test that found it, how confident the scanner is, and the fix it names. A result that names two CVEs is two findings, each with its own deadline. The same problem reported by two scan tasks is one finding. A finding finds its asset by address, so the exposure an engineer recorded for the host decides its deadline.
+
+The database enforces the shape. A package finding must name its package and a network finding must not. Network details exist only for a network finding. The app role can change neither the package nor the host, port or test once they are written, and can delete neither.
+
+| | Package finding (Wazuh) | Network finding (Greenbone) |
+|---|---|---|
+| Identified by | Agent, package, version, CVE | Address, port, test, CVE |
+| Found by | The agent's package inventory | A scan from the network |
+| Resolves when | A complete read no longer has it | Its host is scanned again in a finished report, and it is not reported |
+| A host no longer covered | Its agent is removed | Its findings stay open, with the date last seen |
+{: .caption="Table 20.1 · Two kinds of vulnerability finding, and what proves each fixed"}
+
+## Resolved only on proof
+
+Wazuh's inventory covers every host it has an agent on, so a package finding missing from a complete read has been fixed. A scan covers only the hosts its task targets, so missing from a report proves nothing about a host the scan did not reach. A network finding resolves only when the read was complete, its host appears in one of the finished reports read, and the finding is not among that host's results. A scan that is still running or was interrupted, or a report that arrives with fewer results than it says it holds, makes the read incomplete, and an incomplete read resolves nothing.
+
+## What it leaves for later
+
+Results without a CVE (weak ciphers, default logins, exposed management pages) are counted on every sync, "N without a CVE not imported", and wait for a slice that gives them a deadline policy of their own: BOD 26-04 is built around CVEs. Palisade does not start scans yet. A scan is active traffic against hosts, so starting one belongs behind an approved scan scope and four eyes, in a later slice.
+
+## Proving it
+
+Greenbone's feed takes 30 to 90 minutes to load, too slow for every pull request, so CI runs the smoke test against a stand-in gvmd that speaks GMP over TLS with its own certificate. It is the same stand-in the unit and integration tests use. On the owner's machine, `make smoke-greenbone` runs against the real Greenbone. It imports a report into a container task: Log4Shell, found by a real Greenbone test looked up in the lab's own feed, on 192.0.2.10, an address reserved for documentation. A sync opens it with a three-day, forensic-triage deadline. A clean rescan of the same address resolves it.
+
+## What testing found
+
+The first run of the smoke test expected a login-free reachability check before the certificate was pinned. With TLS verification on, which is the default, the handshake failed at the CA check instead, before anything was sent. That is exactly what the Wazuh connector does, so the test was corrected, not the code. The browser walk-through confirmed the scanner's text, including a test name carrying a script tag, renders as text under the production content security policy. It also showed that the "By package" button now groups Greenbone tests too, so it became "By remediation".

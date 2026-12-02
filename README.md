@@ -11,7 +11,16 @@ the same interface, so the blueprint scales by configuration rather than rewrite
 It is the successor to [SentinelEdge](https://github.com/Bionic-Hacker/Sentinel-Edge), seeded from
 its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 
-> **Status: Phase 2 complete; Phase 3 (network scanning with OpenVAS) next.** The evidence that
+> **Status: Phase 2 complete; Phase 3, network scanning with Greenbone, in progress.**
+> Phase 3, Slice 1 reads Greenbone (OpenVAS) scans as a read-only Observer over its own protocol,
+> GMP, with the certificate pinned and the XML parsed safely: each CVE a scan finds on a host and
+> port becomes a network finding with the same BOD 26-04 deadline, exceptions and report as any
+> other, and resolves only when its host is scanned again without it
+> ([ADR-0017](docs/adr/0017-greenbone-network-scanning.md), [runbook](docs/runbooks/greenbone-lab.md)).
+> The database runs PostgreSQL 18, with a tested `make upgrade-db`
+> ([ADR-0016](docs/adr/0016-postgresql-18.md)).
+>
+> The evidence that
 > every control works, the commit history and the known gaps are in the
 > [Phase 1 exit review](docs/phase-1-exit-review.md) (v0.1.0) and the
 > [Phase 2 exit review](docs/phase-2-exit-review.md). Phase 2, Slice 1 closes three of those gaps:

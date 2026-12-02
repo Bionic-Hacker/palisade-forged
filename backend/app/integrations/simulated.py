@@ -4,6 +4,9 @@ A simulated Wazuh indexer produces plausible alerts against the simulated Wazuh'
 Detections page can be shown without a lab (ADR-0010), and a small set of vulnerabilities on
 those hosts for the Vulnerabilities page (ADR-0012).
 
+A simulated Greenbone reports a few network vulnerabilities on the same hosts' addresses, the
+way a scan of them would (ADR-0017).
+
 A simulated Wazuh lets a demo or a training session show the Assets page working without a lab.
 Everything it produces is labelled SIMULATED, so it can never pass for a real tool and never
 counts towards posture.
@@ -13,6 +16,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from app.integrations.gmp import NetworkSnapshot, NetworkVulnerability, severity_for_score
 from app.integrations.wazuh import WazuhAgent
 from app.integrations.wazuh_indexer import (
     Cursor,
@@ -319,3 +323,52 @@ def simulated_wazuh_vulnerabilities(now: datetime) -> VulnerabilitySnapshot:
             )
         )
     return VulnerabilitySnapshot(findings, frozenset(f.finding_id for f in findings), complete=True)
+
+
+# (host index, port, test name, CVE, score, fix). The test identifiers below are made up for the
+# simulation and say so; a real scan reports Greenbone's own.
+_NETWORK = (
+    (3, "22/tcp", "OpenSSH 'regreSSHion' signal handler race", "CVE-2024-6387", 8.1,
+     "Update OpenSSH to 9.8p1 or later."),
+    (3, "22/tcp", "SSH 'Terrapin' prefix truncation", "CVE-2023-48795", 5.9,
+     "Update the SSH server and disable ChaCha20-Poly1305 and Encrypt-then-MAC ciphers."),
+    (3, "443/tcp", "HTTP/2 'Rapid Reset' denial of service", "CVE-2023-44487", 7.5,
+     "Update the web server to a release that limits stream resets."),
+    (1, "445/tcp", "Netlogon 'Zerologon' privilege escalation", "CVE-2020-1472", 10.0,
+     "Install the August 2020 security update and enforce secure RPC."),
+)  # fmt: skip
+
+
+def simulated_greenbone_snapshot(now: datetime) -> NetworkSnapshot:
+    """A complete scan of the simulated hosts that have an address, with a few CVE findings."""
+    snapshot = NetworkSnapshot(tasks=1, reports=1)
+    snapshot.scanned_hosts = {h[2] for h in _HOSTS if h[2] is not None and h[0] != "000"}
+    for index, (host, port_label, name, cve, score, fix) in enumerate(_NETWORK):
+        ip, hostname = _HOSTS[host][2], _HOSTS[host][1]
+        if ip is None:  # pragma: no cover - the table above uses hosts that have one
+            continue
+        port, _, protocol = port_label.partition("/")
+        oid = f"1.3.6.1.4.1.25623.1.0.999{index:03d}"  # simulated
+        snapshot.findings.append(
+            NetworkVulnerability(
+                finding_id=f"{ip}|{port_label}|{oid}|{cve}",
+                host_ip=ip,
+                host_name=hostname,
+                port=int(port),
+                protocol=protocol,
+                port_label=port_label,
+                nvt_oid=oid,
+                nvt_name=name,
+                cve=cve,
+                severity=severity_for_score(score),
+                score=score,
+                qod=80,
+                solution_type="VendorFix",
+                solution=fix,
+                detected_at=now.replace(minute=0, second=0, microsecond=0),
+                task_id="00000000-0000-4000-8000-00000000517a",
+                report_id="00000000-0000-4000-8000-0000000051e9",
+            )
+        )
+    snapshot.results = len(snapshot.findings)
+    return snapshot

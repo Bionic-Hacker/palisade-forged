@@ -1,0 +1,386 @@
+#!/usr/bin/env bash
+# Greenbone Community Edition (OpenVAS) beside Palisade Forged (docs/runbooks/greenbone-lab.md).
+#
+#   make greenbone          start it, create the read-only `palisade` observer, print the login
+#   make greenbone-login    print what to type into Palisade Forged again
+#   make greenbone-scan     scan Palisade's tools network (waits for the feed on a first start)
+#   make greenbone-status   what is running, and the scan's progress
+#   make greenbone-down     stop it (data kept)
+#   make greenbone-destroy  stop it and delete its data, feed, certificate and lab passwords
+#   scripts/greenbone.sh fixture load|rescan|delete <name>
+#                           the smoke test's imported report (a reserved test address only)
+#
+# It runs Greenbone's own compose file from a pinned commit, checked by SHA-256, with Palisade
+# Forged's changes merged over it (lab/greenbone/compose.palisade.yml). The first start copies the
+# vulnerability feed and loads it into Greenbone's database: 30 to 90 minutes, and about 20 GB of
+# disk. Greenbone needs about 4 GB of memory while it runs (8 GB recommended); with the Wazuh lab
+# beside it, about 8 GB. It checks before starting, rather than letting the machine swap.
+set -euo pipefail
+cd "$(dirname "$0")/.." || exit 2
+
+# Greenbone's docs repository, the commit and the file's SHA-256: a changed file is refused.
+DOCS_COMMIT="6a18bf1b6fab80c2ee252dd726678647cc8fb0b6"
+COMPOSE_SHA256="5b5117a7c200491de13bc7b79c97dc858c016c51017982d8f1de7ca077c1a868"
+COMPOSE_URL="https://raw.githubusercontent.com/greenbone/docs/$DOCS_COMMIT/src/_static/compose.yaml"
+LAB="$PWD/lab/greenbone"
+UPSTREAM="$LAB/upstream"
+STATE="$LAB/state"
+PALISADE_USER="palisade"
+SCAN_CONFIG="daba56c8-73ec-11df-a475-002264764cea" # Full and fast (Greenbone's feed)
+PORT_LIST="33d0cd82-57c6-11e1-8ed1-406186ea4fc5"   # All IANA assigned TCP (Greenbone's feed)
+SCANNER="08b69003-5fc2-4037-a479-93b440211c73"     # OpenVAS Default (built in)
+TOOLS_SUBNET="172.30.90.0/24"                       # palisade-tools (docker-compose.yml)
+TEST_HOST="192.0.2.10" # RFC 5737 TEST-NET-1: documentation only, never a real host
+FIXTURE_CVE="CVE-2021-44228"
+
+say() { printf '%s\n' "$*"; }
+fail() { printf 'make greenbone: %s\n' "$*" >&2; exit 2; }
+need() { command -v "$1" >/dev/null || fail "$1 is required${2:+: $2}"; }
+
+compose() {
+  docker compose -p palisade-greenbone --project-directory "$UPSTREAM" \
+    -f "$UPSTREAM/compose.yaml" -f "$LAB/compose.palisade.yml" \
+    --env-file "$STATE/greenbone.env" "$@"
+}
+
+memory_check() {
+  [[ -r /proc/meminfo ]] || return 0
+  local available wazuh=""
+  available=$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
+  if [[ -n "$(docker compose -p palisade-wazuh ps -q 2>/dev/null)" ]]; then wazuh=" (the Wazuh lab is running)"; fi
+  if ((available < 4000)); then
+    say "About ${available} MB of memory is free${wazuh}; Greenbone needs about 4000 MB (8000 recommended)."
+    [[ -n "$wazuh" ]] && say "  Stop Wazuh first to run them one at a time:  make wazuh-down"
+    say "  Or close other programs and run make greenbone again."
+    say "  To start anyway (it may swap or fail): GREENBONE_SKIP_MEMORY_CHECK=1 make greenbone"
+    [[ "${GREENBONE_SKIP_MEMORY_CHECK:-}" == "1" ]] || exit 2
+  elif ((available < 8000)); then
+    say "Note: about ${available} MB free${wazuh}. Greenbone runs in 4000 MB; scans are faster with 8000."
+  fi
+}
+
+disk_check() {
+  local root free
+  root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null) || return 0
+  free=$(df -Pm "$root" 2>/dev/null | awk 'NR == 2 {print $4}') || return 0
+  [[ -n "$free" ]] || return 0
+  if [[ ! -d "$STATE" ]] && ((free < 20000)); then
+    say "About $((free / 1024)) GB free under $root; Greenbone's feed needs about 20 GB on a first start."
+    [[ "${GREENBONE_SKIP_DISK_CHECK:-}" == "1" ]] || exit 2
+  fi
+}
+
+preflight() {
+  need docker
+  need curl
+  need openssl
+  need python3
+  local version
+  version=$(docker compose version --short 2>/dev/null | sed 's/^v//') || fail "Docker Compose v2 is required"
+  python3 -c "import sys; v=tuple(int(x) for x in sys.argv[1].split('-')[0].split('.')[:3]); sys.exit(v < (2,24,4))" "$version" ||
+    fail "Docker Compose 2.24.4 or later is required (found $version)"
+  docker network inspect palisade-tools >/dev/null 2>&1 ||
+    fail "start Palisade Forged first (make dev): Greenbone joins its palisade-tools network"
+  memory_check
+  disk_check
+}
+
+fetch_upstream() {
+  mkdir -p "$UPSTREAM"
+  if [[ ! -f "$UPSTREAM/compose.yaml" ]]; then
+    say "Fetching Greenbone's official compose file (docs commit ${DOCS_COMMIT:0:12})..."
+    curl -fsSL --proto '=https' --max-time 60 -o "$UPSTREAM/compose.yaml.part" "$COMPOSE_URL"
+    mv "$UPSTREAM/compose.yaml.part" "$UPSTREAM/compose.yaml"
+  fi
+  local actual
+  actual=$(sha256sum "$UPSTREAM/compose.yaml" | cut -d' ' -f1)
+  [[ "$actual" == "$COMPOSE_SHA256" ]] ||
+    fail "lab/greenbone/upstream/compose.yaml is not the pinned file (SHA-256 $actual). Run make greenbone-destroy, then make greenbone."
+}
+
+password() { python3 -c "import secrets; print(secrets.token_urlsafe(24))"; }
+
+write_state() {
+  umask 077
+  mkdir -p "$STATE"
+  chmod 700 "$STATE"
+  if [[ ! -f "$STATE/greenbone.env" ]]; then
+    {
+      echo "# Generated by make greenbone. Lab secrets: keep this file private (it is git-ignored)."
+      echo "GREENBONE_STATE=$STATE"
+      echo "GREENBONE_WEB_PORT=9392"
+      echo "GREENBONE_GMP_PORT=9390"
+      echo "GREENBONE_ADMIN_PASSWORD=$(password)"
+      echo "PALISADE_GREENBONE_PASSWORD=$(password)"
+    } >"$STATE/greenbone.env"
+  fi
+  if [[ ! -f "$STATE/gmp.pem" ]]; then
+    say "Making the GMP relay's certificate (Palisade Forged pins it)..."
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 825 \
+      -subj "/CN=greenbone-gmp" -addext "subjectAltName=DNS:greenbone-gmp,DNS:localhost" \
+      -keyout "$STATE/gmp.key" -out "$STATE/gmp.crt" 2>/dev/null
+    cat "$STATE/gmp.crt" "$STATE/gmp.key" >"$STATE/gmp.pem"
+    rm -f "$STATE/gmp.key"
+    # Readable by the relay's unprivileged user inside its container. The directory above is
+    # this user's only (700), so nobody else on the machine can reach the key.
+    chmod 644 "$STATE/gmp.pem"
+  fi
+  # shellcheck disable=SC1091  # generated just above
+  source "$STATE/greenbone.env"
+}
+
+fingerprint() { openssl x509 -in "$STATE/gmp.crt" -noout -fingerprint -sha256 | cut -d= -f2; }
+
+# One GMP session as admin over gvmd's own socket, inside its container: authenticate, then the
+# given commands. Prints the responses wrapped in <r>...</r> so they parse as one document.
+gmp_admin() {
+  local xml=$1
+  # shellcheck disable=SC1091
+  source "$STATE/greenbone.env"
+  local auth="<authenticate><credentials><username>admin</username><password>$GREENBONE_ADMIN_PASSWORD</password></credentials></authenticate>"
+  printf '<r>'
+  printf '%s%s' "$auth" "$xml" | compose exec -T gvmd socat -t 120 - UNIX-CONNECT:/run/gvmd/gvmd.sock
+  printf '</r>'
+}
+
+# Read one value out of gmp_admin's output: the XPath-like path is ElementTree syntax.
+xml_get() {
+  python3 -c '
+import sys
+import xml.etree.ElementTree as ET  # the local gvmd this script started, not a remote input
+root = ET.fromstring(sys.stdin.read())
+node = root.find(sys.argv[1])
+value = None if node is None else (node.get(sys.argv[2]) if len(sys.argv) > 2 else node.text)
+print(value or "")
+' "$@"
+}
+
+gmp_ok() {
+  python3 -c '
+import sys
+import xml.etree.ElementTree as ET
+root = ET.fromstring(sys.stdin.read())
+bad = [(c.tag, c.get("status"), c.get("status_text")) for c in root if not (c.get("status") or "").startswith("2")]
+if bad:
+    print("; ".join(f"{t} {s}: {x}" for t, s, x in bad), file=sys.stderr)
+    sys.exit(1)
+'
+}
+
+wait_for_gvmd() {
+  say "Waiting for Greenbone's manager (a first start runs database migrations: a few minutes)..."
+  for _ in $(seq 180); do
+    if printf '<get_version/>' | compose exec -T gvmd socat -t 5 - UNIX-CONNECT:/run/gvmd/gvmd.sock 2>/dev/null |
+      grep -q 'status="200"'; then
+      return 0
+    fi
+    sleep 5
+  done
+  fail "Greenbone's manager did not answer in 15 minutes: make greenbone-status, and docker logs palisade-greenbone-gvmd-1"
+}
+
+ensure_observer() {
+  # shellcheck disable=SC1091
+  source "$STATE/greenbone.env"
+  if compose exec -T -u gvmd gvmd gvmd --get-users 2>/dev/null | grep -qx "$PALISADE_USER"; then
+    compose exec -T -u gvmd gvmd gvmd --user="$PALISADE_USER" --new-password="$PALISADE_GREENBONE_PASSWORD" >/dev/null
+  else
+    compose exec -T -u gvmd gvmd gvmd --create-user="$PALISADE_USER" \
+      --password="$PALISADE_GREENBONE_PASSWORD" --role=Observer >/dev/null
+  fi
+  # The observer may read only what it is named an observer of, and change nothing.
+  local check
+  check=$(gmp_admin "<get_users filter=\"name=$PALISADE_USER\"/>")
+  [[ "$(xml_get './/user/role/name' <<<"$check")" == "Observer" ]] ||
+    fail "the $PALISADE_USER user exists but is not an Observer: remove it in Greenbone, then make greenbone"
+  say "  the $PALISADE_USER user is an Observer: it reads the scans it is named on, nothing else"
+}
+
+feed_ready() {
+  local out
+  out=$(gmp_admin "<get_configs config_id=\"$SCAN_CONFIG\"/><get_port_lists port_list_id=\"$PORT_LIST\"/>") || return 1
+  gmp_ok <<<"$out" 2>/dev/null
+}
+
+wait_for_feed() {
+  local waited=0
+  until feed_ready; do
+    if ((waited == 0)); then
+      say "Greenbone is still loading its feed (first start: 30 to 90 minutes). Waiting; Ctrl-C is safe."
+    fi
+    sleep 30
+    waited=$((waited + 30))
+    ((waited % 300 == 0)) && say "  still loading after $((waited / 60)) minutes..."
+    ((waited < 7200)) || fail "the feed did not load in 2 hours: docker logs palisade-greenbone-gvmd-1"
+  done
+}
+
+find_id() { # find_id <get command> <path> : the id of the first match, or nothing
+  gmp_admin "$1" | xml_get "$2" id
+}
+
+scan() {
+  wait_for_feed
+  local target task out
+  target=$(find_id '<get_targets filter="name=&quot;Palisade tools network&quot;"/>' './/target')
+  if [[ -z "$target" ]]; then
+    out=$(gmp_admin "<create_target><name>Palisade tools network</name><hosts>$TOOLS_SUBNET</hosts><port_list id=\"$PORT_LIST\"/><comment>Palisade Forged lab: what its tools network holds</comment></create_target>")
+    gmp_ok <<<"$out" || fail "could not create the scan target"
+    target=$(xml_get './/create_target_response' id <<<"$out")
+  fi
+  task=$(find_id '<get_tasks filter="name=&quot;Palisade lab scan&quot;"/>' './/task')
+  if [[ -z "$task" ]]; then
+    out=$(gmp_admin "<create_task><name>Palisade lab scan</name><config id=\"$SCAN_CONFIG\"/><target id=\"$target\"/><scanner id=\"$SCANNER\"/><observers>$PALISADE_USER</observers></create_task>")
+    gmp_ok <<<"$out" || fail "could not create the scan task"
+    task=$(xml_get './/create_task_response' id <<<"$out")
+  fi
+  out=$(gmp_admin "<start_task task_id=\"$task\"/>")
+  gmp_ok <<<"$out" || fail "could not start the scan (is it already running? make greenbone-status)"
+  say "Scanning $TOOLS_SUBNET (Full and fast). It takes 20 to 60 minutes; make greenbone-status shows progress."
+  say "When it is done, Sync scan results on Palisade's Integrations page (the worker also syncs on its own)."
+}
+
+progress() {
+  local out
+  out=$(gmp_admin '<get_tasks filter="rows=-1"/>' 2>/dev/null) || { say "Greenbone's manager is not answering."; return; }
+  python3 -c '
+import sys
+import xml.etree.ElementTree as ET
+root = ET.fromstring(sys.stdin.read())
+tasks = root.findall(".//task")
+if not tasks:
+    print("No scan tasks yet: make greenbone-scan")
+for t in tasks:
+    name = t.findtext("name")
+    status = t.findtext("status")
+    pct = t.findtext("progress")
+    last = t.find("last_report/report")
+    when = last.findtext("scan_end") if last is not None else None
+    print(f"  {name}: {status}" + (f" ({pct}%)" if status == "Running" else "") + (f", last finished {when}" if when else ""))
+' <<<"$out"
+}
+
+# --- the smoke test's fixture: a report imported into a container task -----------------------
+
+fixture_report() { # fixture_report <with the finding: yes|no> <nvt oid>
+  local with=$1 oid=$2 now result=""
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  if [[ "$with" == "yes" ]]; then
+    result="<result><name>Palisade fixture</name><host>$TEST_HOST<hostname>smoke-fixture</hostname></host><port>8080/tcp</port><nvt oid=\"$oid\"/><severity>10.0</severity><threat>High</threat><qod><value>80</value><type>remote_banner</type></qod><description>Imported by the smoke test: not a real finding.</description></result>"
+  fi
+  # The shape get_reports returns in Greenbone's XML report format, which create_report imports.
+  printf '<report format_id="a994b278-1f62-11e1-96ac-406186ea4fc5"><report id="%s"><scan_run_status>Done</scan_run_status><scan_start>%s</scan_start><scan_end>%s</scan_end><host><ip>%s</ip><start>%s</start><end>%s</end></host><results>%s</results></report></report>' \
+    "$(python3 -c 'import uuid; print(uuid.uuid4())')" "$now" "$now" "$TEST_HOST" "$now" "$now" "$result"
+}
+
+fixture() {
+  local action=${1:-} name=${2:-} out task oid
+  [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || fail "fixture names are lower-case letters, digits and dashes"
+  local task_name="palisade-fixture-$name"
+  task=$(find_id "<get_tasks filter=\"name=&quot;$task_name&quot;\"/>" './/task')
+  case "$action" in
+    load | rescan)
+      # A real Greenbone test that names the CVE, from this lab's own feed.
+      oid=$(find_id "<get_info type=\"nvt\" filter=\"cves~$FIXTURE_CVE rows=1\"/>" './/info')
+      [[ -n "$oid" ]] || fail "no test for $FIXTURE_CVE in the feed yet: wait for it to load (make greenbone-scan waits)"
+      if [[ -z "$task" ]]; then
+        out=$(gmp_admin "<create_task><name>$task_name</name><target id=\"0\"/><observers>$PALISADE_USER</observers><comment>Smoke test fixture: imported, never scanned</comment></create_task>")
+        gmp_ok <<<"$out" || fail "could not create the fixture's container task"
+        task=$(xml_get './/create_task_response' id <<<"$out")
+      fi
+      local with=yes
+      [[ "$action" == "rescan" ]] && with=no
+      out=$(gmp_admin "<create_report><task id=\"$task\"/>$(fixture_report "$with" "$oid")</create_report>")
+      gmp_ok <<<"$out" || fail "Greenbone refused the fixture report"
+      say "$task_name: $([[ $with == yes ]] && echo "$FIXTURE_CVE on $TEST_HOST, 8080/tcp (test $oid)" || echo "$TEST_HOST scanned again, nothing found")"
+      ;;
+    delete)
+      [[ -z "$task" ]] && { say "$task_name: nothing to delete"; return; }
+      out=$(gmp_admin "<delete_task task_id=\"$task\" ultimate=\"1\"/>")
+      gmp_ok <<<"$out" || fail "could not delete $task_name"
+      say "$task_name: deleted"
+      ;;
+    *) fail "fixture load|rescan|delete <name>" ;;
+  esac
+}
+
+login() {
+  # shellcheck disable=SC1091
+  source "$STATE/greenbone.env"
+  cat <<EOF
+
+Greenbone Community Edition is running.
+
+  Web interface (this machine only)  https://localhost:$GREENBONE_WEB_PORT
+                                     user admin, password $GREENBONE_ADMIN_PASSWORD
+
+In Palisade Forged: Integrations > Register a tool
+  Tool            Greenbone OpenVAS
+  Mode            Live
+  Server address  https://greenbone-gmp:9390
+  Username        $PALISADE_USER        (Greenbone's built-in Observer role)
+  Password        $PALISADE_GREENBONE_PASSWORD
+
+Then on the new integration: Certificate > Read the server's certificate.
+Trust it only if its SHA-256 is exactly:
+  $(fingerprint)
+Then Check health. To have something to import, run a scan: make greenbone-scan
+(a first start loads the feed for 30 to 90 minutes before the scan can begin).
+EOF
+}
+
+case "${1:-up}" in
+  up)
+    preflight
+    fetch_upstream
+    write_state
+    say "Starting Greenbone (manager, scanner, feed, web interface, and the GMP relay)..."
+    compose up -d --quiet-pull
+    wait_for_gvmd
+    say "Creating the read-only observer..."
+    ensure_observer
+    login
+    ;;
+  login)
+    [[ -f "$STATE/greenbone.env" ]] || fail "Greenbone has not been set up here yet: make greenbone"
+    login
+    ;;
+  fingerprint)
+    [[ -f "$STATE/gmp.crt" ]] || fail "Greenbone has not been set up here yet: make greenbone"
+    fingerprint
+    ;;
+  scan)
+    [[ -f "$STATE/greenbone.env" ]] || fail "Greenbone has not been set up here yet: make greenbone"
+    scan
+    ;;
+  fixture)
+    [[ -f "$STATE/greenbone.env" ]] || fail "Greenbone has not been set up here yet: make greenbone"
+    shift
+    fixture "$@"
+    ;;
+  status)
+    [[ -f "$STATE/greenbone.env" ]] || { say "Greenbone is not set up here (make greenbone)."; exit 0; }
+    compose ps --format 'table {{.Service}}\t{{.Status}}'
+    progress
+    ;;
+  down)
+    [[ -f "$STATE/greenbone.env" ]] || exit 0
+    compose down
+    say "Greenbone stopped; its data and feed are kept. make greenbone starts it again."
+    ;;
+  destroy)
+    if [[ -f "$STATE/greenbone.env" ]]; then
+      if [[ "${GREENBONE_DESTROY_CONFIRM:-}" != "yes" ]]; then
+        read -r -p "Delete Greenbone's data, feed, certificate and lab passwords? Type 'destroy': " answer
+        [[ "$answer" == "destroy" ]] || { say "Cancelled."; exit 1; }
+      fi
+      compose down -v --remove-orphans
+    fi
+    rm -rf "$STATE" "$UPSTREAM"
+    say "Greenbone removed."
+    ;;
+  *)
+    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+    exit 2
+    ;;
+esac

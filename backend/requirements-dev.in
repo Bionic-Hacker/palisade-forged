@@ -4,5 +4,6 @@ pytest-cov
 httpx2
 ruff
 mypy
+types-defusedxml
 bandit[toml]
 pip-audit

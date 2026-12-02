@@ -225,6 +225,8 @@ export interface Connector {
   syncs_alerts: boolean;
   /** Reads the vulnerabilities its agents report, with each alerts sync. */
   syncs_vulnerabilities?: boolean;
+  /** Reads its scans' finished reports into network findings (Greenbone, ADR-0017). */
+  syncs_scan_results?: boolean;
 }
 const isConnector = (b: unknown): b is Connector =>
   obj(b) &&
@@ -357,7 +359,7 @@ export interface VulnerabilitySync {
 }
 
 export interface SyncResult {
-  kind: "assets" | "alerts";
+  kind: "assets" | "alerts" | "scan";
   provenance: Provenance;
   total: number;
   created: number;
@@ -550,8 +552,29 @@ export const isDetectionPage: Validator<DetectionPage> = (
 
 export type FindingStatus = "open" | "resolved";
 
+export type FindingKind = "package_vulnerability" | "network_vulnerability";
+
+/** Where a network scan found it (ADR-0017). */
+export interface NetworkLocation {
+  host_ip: string;
+  /** null for a host-level result. */
+  port: number | null;
+  protocol: string | null;
+  /** As the scanner printed it: 443/tcp, general/tcp. */
+  port_label: string;
+  /** The Greenbone test. */
+  nvt_oid: string;
+  nvt_name: string;
+  /** Quality of detection, percent. */
+  qod: number | null;
+  solution_type: string | null;
+  solution: string | null;
+}
+
 export interface Vulnerability {
   id: string;
+  /** A CVE in a package (Wazuh), or one a network scan found (Greenbone). */
+  kind: FindingKind;
   cve: string;
   /** null while the tool has not scored it. */
   severity: Severity | null;
@@ -559,7 +582,8 @@ export interface Vulnerability {
   score_version: string | null;
   under_evaluation: boolean;
   category: string | null;
-  package_name: string;
+  /** A package vulnerability's; null for a network one. */
+  package_name: string | null;
   package_version: string | null;
   package_arch: string | null;
   package_path: string | null;
@@ -596,6 +620,8 @@ export interface Vulnerability {
   epss_percentile: number | null;
   /** A risk exception in force (ADR-0014): the deadline stands but is not counted as missed. */
   exception: ExceptionSummary | null;
+  /** For a network vulnerability. */
+  network?: NetworkLocation | null;
 }
 export type ExceptionStatus = "active" | "expired" | "revoked";
 export interface ExceptionSummary {
@@ -631,7 +657,9 @@ const isExceptionSummary = (v: unknown): v is ExceptionSummary =>
 export interface RiskException extends ExceptionSummary {
   finding_id: string;
   cve: string;
-  package_name: string;
+  package_name: string | null;
+  /** A network vulnerability's port, e.g. 443/tcp. */
+  port?: string | null;
   host_name: string | null;
   finding_status: "open" | "resolved";
   remediation_tier: Tier | null;
@@ -652,7 +680,7 @@ const isRiskException = (v: unknown): v is RiskException =>
   has(v, {
     finding_id: str,
     cve: str,
-    package_name: str,
+    package_name: strOrNull,
     host_name: strOrNull,
     finding_status: str,
     due_at: strOrNull,
@@ -691,7 +719,7 @@ const isVulnerability = (b: unknown): b is Vulnerability =>
     cve: str,
     severity: isSeverityOrNull,
     under_evaluation: bool,
-    package_name: str,
+    package_name: strOrNull,
     package_version: strOrNull,
     condition: strOrNull,
     fixed_version: strOrNull,
@@ -776,9 +804,14 @@ export const isVulnerabilityDetail: Validator<VulnerabilityDetail> = (
   );
 
 export interface PackageGroup {
+  /** A package and its condition, or, for network findings, a Greenbone test and its fix. */
+  kind?: FindingKind;
+  /** The package; for a network remediation, the test's name. */
   package_name: string;
+  nvt_oid?: string | null;
   condition: string | null;
   fixed_version: string | null;
+  /** Installed versions; for a network remediation, the ports. */
   versions: string[];
   cves: string[];
   cve_count: number;

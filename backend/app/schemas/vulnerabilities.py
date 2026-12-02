@@ -10,19 +10,34 @@ from pydantic import BaseModel
 from app.core.provenance import Provenance
 from app.core.remediation import Tier
 from app.models.detection import Severity
-from app.models.finding import FindingEventKind, FindingStatus
+from app.models.finding import FindingEventKind, FindingKind, FindingStatus
 from app.schemas.exceptions import ExceptionSummary
+
+
+class NetworkOut(BaseModel):
+    """Where a network scan found it (ADR-0017)."""
+
+    host_ip: str
+    port: int | None  # None for a host-level result
+    protocol: str | None
+    port_label: str  # as the scanner printed it: 443/tcp, general/tcp
+    nvt_oid: str  # the Greenbone test
+    nvt_name: str
+    qod: int | None  # quality of detection, percent
+    solution_type: str | None
+    solution: str | None
 
 
 class VulnerabilityOut(BaseModel):
     id: uuid.UUID  # the finding
+    kind: FindingKind  # a CVE in a package (Wazuh), or found by a network scan (Greenbone)
     cve: str
     severity: Severity | None  # None while the tool has not scored it
     score: float | None
     score_version: str | None
     under_evaluation: bool
     category: str | None
-    package_name: str
+    package_name: str | None  # a package vulnerability's; None for a network one
     package_version: str | None
     package_arch: str | None
     package_path: str | None
@@ -58,6 +73,7 @@ class VulnerabilityOut(BaseModel):
     epss_percentile: float | None
     # A risk exception in force (ADR-0014): the deadline stands, but is not counted as missed.
     exception: ExceptionSummary | None
+    network: NetworkOut | None = None  # for a network vulnerability
 
 
 class VulnerabilityEventOut(BaseModel):
@@ -100,12 +116,15 @@ class AssetVulnerabilityCounts(BaseModel):
 
 
 class PackageGroup(BaseModel):
-    """One remediation: a package and the tool's condition, across every affected host."""
+    """One remediation, across every affected host: a package and the tool's condition, or, for
+    a network vulnerability, a Greenbone test and its fix (ADR-0017)."""
 
-    package_name: str
+    kind: FindingKind = FindingKind.PACKAGE_VULNERABILITY
+    package_name: str  # the package; for a network remediation, the test's name
+    nvt_oid: str | None = None  # the test, for a network remediation
     condition: str | None
     fixed_version: str | None
-    versions: list[str]
+    versions: list[str]  # installed versions; for a network remediation, the ports
     cves: list[str]  # the worst first, at most 20
     cve_count: int
     hosts: list[str]  # at most 20

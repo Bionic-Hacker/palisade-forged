@@ -33,6 +33,8 @@ from sqlalchemy import (
     Float,
     ForeignKeyConstraint,
     Index,
+    Integer,
+    SmallInteger,
     String,
     UniqueConstraint,
     Uuid,
@@ -47,7 +49,12 @@ from app.models.tenant import tenant_fk
 
 
 class FindingKind(StrEnum):
-    PACKAGE_VULNERABILITY = "package_vulnerability"
+    PACKAGE_VULNERABILITY = "package_vulnerability"  # a CVE in an installed package (Wazuh)
+    NETWORK_VULNERABILITY = "network_vulnerability"  # a CVE a network scan found (Greenbone)
+
+
+# The kinds that carry a CVE in finding_vulnerability, and so a BOD 26-04 deadline.
+VULNERABILITY_KINDS = (FindingKind.PACKAGE_VULNERABILITY, FindingKind.NETWORK_VULNERABILITY)
 
 
 class FindingStatus(StrEnum):
@@ -81,7 +88,9 @@ class Finding(ProvenanceMixin, Base):
         # The target of the details' and the history's tenant-composite foreign keys.
         UniqueConstraint("tenant_id", "id", name="uq_findings_tenant_id"),
         CheckConstraint("source_ref IS NOT NULL", name="source_ref_required"),
-        CheckConstraint("kind IN ('package_vulnerability')", name="kind_known"),
+        CheckConstraint(
+            "kind IN ('package_vulnerability', 'network_vulnerability')", name="kind_known"
+        ),
         CheckConstraint(
             "severity IS NULL OR severity IN ('critical', 'high', 'medium', 'low')",
             name="severity_known",
@@ -138,7 +147,12 @@ class Finding(ProvenanceMixin, Base):
 
 
 class FindingVulnerability(Base):
-    """The details of a package vulnerability finding (1:1 with its finding)."""
+    """The CVE of a vulnerability finding, and a package vulnerability's package (1:1).
+
+    Every finding that names a CVE has one, so deadlines, exceptions and reports read the CVE
+    in one place whichever tool found it. The package is required for a package vulnerability
+    and absent for a network one; a trigger holds the database to that (migration 0012).
+    """
 
     __tablename__ = "finding_vulnerability"
     __table_args__ = (
@@ -155,7 +169,7 @@ class FindingVulnerability(Base):
     finding_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
     tenant_id: Mapped[uuid.UUID] = tenant_fk()
     cve: Mapped[str] = mapped_column(String(32), nullable=False)
-    package_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    package_name: Mapped[str | None] = mapped_column(String(255))
     package_version: Mapped[str | None] = mapped_column(String(128))
     package_arch: Mapped[str | None] = mapped_column(String(32))
     package_path: Mapped[str | None] = mapped_column(String(500))
@@ -168,6 +182,48 @@ class FindingVulnerability(Base):
     fixed_version: Mapped[str | None] = mapped_column(String(128))
     reference: Mapped[str | None] = mapped_column(String(1000))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FindingNetwork(Base):
+    """Where a network scan found a vulnerability (1:1 with its finding, ADR-0017).
+
+    One finding per host, port, Greenbone test (NVT) and CVE. The host, the port and the test
+    are fixed at insert; what the scanner says about it (name, quality of detection, the fix,
+    the report it was last seen in) is refreshed on every sync.
+    """
+
+    __tablename__ = "finding_network"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "finding_id"],
+            [f"{SCHEMA}.findings.tenant_id", f"{SCHEMA}.findings.id"],
+            name="fk_finding_network_finding",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("port IS NULL OR (port >= 1 AND port <= 65535)", name="port_range"),
+        CheckConstraint(
+            "(port IS NULL) = (protocol IS NULL) AND "
+            "(protocol IS NULL OR protocol IN ('tcp', 'udp'))",
+            name="port_with_protocol",
+        ),
+        CheckConstraint("qod IS NULL OR (qod >= 0 AND qod <= 100)", name="qod_range"),
+        Index("ix_finding_network_host", "tenant_id", "host_ip"),
+        Index("ix_finding_network_nvt", "tenant_id", "nvt_oid"),
+    )
+
+    finding_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    tenant_id: Mapped[uuid.UUID] = tenant_fk()
+    host_ip: Mapped[str] = mapped_column(String(45), nullable=False)
+    port: Mapped[int | None] = mapped_column(Integer)  # None: a host-level result
+    protocol: Mapped[str | None] = mapped_column(String(8))
+    port_label: Mapped[str] = mapped_column(String(32), nullable=False)  # "443/tcp"
+    nvt_oid: Mapped[str] = mapped_column(String(64), nullable=False)
+    nvt_name: Mapped[str] = mapped_column(String(500), nullable=False)
+    qod: Mapped[int | None] = mapped_column(SmallInteger)  # quality of detection, percent
+    solution_type: Mapped[str | None] = mapped_column(String(32))  # VendorFix, Mitigation...
+    solution: Mapped[str | None] = mapped_column(String(2000))
+    task_id: Mapped[str | None] = mapped_column(String(36))  # the scan task, and the report
+    report_id: Mapped[str | None] = mapped_column(String(36))  # it was last seen in
 
 
 class FindingEvent(Base):

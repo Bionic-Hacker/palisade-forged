@@ -48,6 +48,34 @@ COOKIE = "__Host-palisade_refresh"
 failures = 0
 
 
+class _Tee:
+    """Everything printed goes to the terminal and to a log file."""
+
+    def __init__(self, stream: Any, path: str) -> None:
+        self._stream = stream
+        self._file = open(path, "a", encoding="utf-8")  # noqa: SIM115 - open for the whole run
+
+    def write(self, text: str) -> int:
+        self._file.write(text)
+        self._file.flush()
+        return int(self._stream.write(text))
+
+    def flush(self) -> None:
+        self._stream.flush()
+        self._file.flush()
+
+
+def log_to(name: str) -> str:
+    """Keep this run's output in logs/<name>-<UTC time>.log (git-ignored), so a check that fails
+    once and passes on a rerun can still be looked at afterwards."""
+    folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logs")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f"{name}-{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}.log")
+    sys.stdout = _Tee(sys.stdout, path)
+    print(f"(this run is also written to {os.path.relpath(path)})")
+    return path
+
+
 def check(description: str, ok: bool, detail: str = "") -> None:
     global failures
     print(
@@ -230,7 +258,9 @@ def main() -> int:
         {"email": analyst_email, "display_name": "Smoke Analyst", "role": "SECURITY_ANALYST"},
         lab_token,
     )
-    check("home: administrator creates a user with a temporary password", status == 201, str(status))
+    check(
+        "home: administrator creates a user with a temporary password", status == 201, str(status)
+    )
 
     status, lab_users = lab_client.call("GET", "/api/v1/users", token=lab_token)
     status, other_users = other_client.call("GET", "/api/v1/users", token=other_token)

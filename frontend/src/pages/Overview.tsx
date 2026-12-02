@@ -50,7 +50,7 @@ export function Overview({ profile }: { profile: Profile }) {
       <PageHeader
         crumb="01 OVERVIEW / COMMAND OVERVIEW"
         title={`Good to see you, ${profile.display_name.split(" ")[0] ?? profile.display_name}`}
-        description="Phase 1 puts the secured foundation in place: identity, tenancy, permissions, approvals, provenance and the integration registry. Security data arrives with the connectors in Phase 2."
+        description="The secured foundation (identity, tenancy, permissions, approvals, provenance) with live data from your tools: Wazuh's agents, alerts and package vulnerabilities, and Greenbone's network scans, each with a CISA BOD 26-04 deadline."
       />
       <Section title="Platform" aside="Live checks">
         <div aria-label="Service checks" role="region">

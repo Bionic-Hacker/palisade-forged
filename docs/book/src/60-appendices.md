@@ -32,6 +32,13 @@ All commands run from the repository root. `make help` prints the current list.
 | `make wazuh-status` · `make wazuh-down` | Show · stop the Wazuh lab (data kept) |
 | `make wazuh-destroy` | Delete Wazuh's data, certificates and lab passwords |
 | `make smoke-wazuh` | End to end against the Wazuh lab |
+| `make upgrade-db` | Move the database from PostgreSQL 17 to 18: backup, restore, verify |
+| `make greenbone` | Start the Greenbone (OpenVAS) lab beside the stack; checks memory first |
+| `make greenbone-login` | Print the GMP address, the Observer's login and the certificate fingerprint |
+| `make greenbone-scan` | Scan Palisade's tools network (waits for the feed on a first start) |
+| `make greenbone-status` · `make greenbone-down` | Show progress · stop the Greenbone lab (data kept) |
+| `make greenbone-destroy` | Delete Greenbone's data, feed, certificate and lab passwords |
+| `make smoke-greenbone` | End to end against Greenbone: pin, sign in, sync, resolve |
 | `make check` | Everything CI runs locally: lint, types, tests, security scans |
 | `make test` · `make lint` · `make typecheck` · `make security` | The parts of `make check` |
 {: .caption="Table A.1 · Make targets"}
@@ -138,6 +145,7 @@ Installed by `make wazuh` from `lab/wazuh/palisade/palisade_rules.xml`. Rules 10
 | 0014 | Risk exceptions | 17 |
 | 0015 | The vulnerability management report | 18 |
 | 0016 | PostgreSQL 18, and a tested path between major versions | 19 |
+| 0017 | Network vulnerability findings from Greenbone (OpenVAS) | 20 |
 {: .caption="Table E.1 · Decision records in docs/adr/"}
 
 # F · Glossary {#app-f}
@@ -149,9 +157,13 @@ Installed by `make wazuh` from `lab/wazuh/palisade/palisade_rules.xml`. Rules 10
 <p class="gloss"><strong>Forensic triage</strong> — Checking whether a host is already compromised, not only whether it is patched; required for exploited CVEs giving total control.</p>
 <p class="gloss"><strong>Four eyes</strong> — A rule that a second, different person approves an action before it runs.</p>
 <p class="gloss"><strong>KEV</strong> — CISA's Known Exploited Vulnerabilities catalog: CVEs with confirmed exploitation in the wild.</p>
+<p class="gloss"><strong>GMP</strong> — The Greenbone Management Protocol: XML commands and responses over TLS, which Greenbone's manager (gvmd) speaks instead of HTTP.</p>
 <p class="gloss"><strong>Integration</strong> — One connection to one tool endpoint: address, write-only credential, pinned certificate, mode and health.</p>
+<p class="gloss"><strong>NVT</strong> — A Greenbone network vulnerability test, identified by an OID; one test can name several CVEs.</p>
+<p class="gloss"><strong>Observer</strong> — Greenbone's built-in read-only role: it reads only the scan tasks it is named on, and changes nothing.</p>
 <p class="gloss"><strong>On-time rate</strong> — Deadlines met divided by deadlines met plus missed in a period; deadlines carried by a risk exception are reported beside it, not in it.</p>
 <p class="gloss"><strong>Pin</strong> — The SHA-256 of a server's certificate, verified by an engineer, that replaces the public-CA check for that server only.</p>
+<p class="gloss"><strong>QoD</strong> — Quality of detection: how confident Greenbone is in a result, as a percentage. Palisade imports results at 70% or above, Greenbone's own default.</p>
 <p class="gloss"><strong>Provenance</strong> — The label saying where a record came from (<code>LIVE</code>, <code>IMPORTED</code>, <code>MANUAL</code>, <code>SIMULATED</code>, <code>DEMO</code>).</p>
 <p class="gloss"><strong>Risk exception</strong> — An approved, expiring record that one finding's deadline will not be met; it never changes the finding and never renews.</p>
 <p class="gloss"><strong>Row-level security (RLS)</strong> — PostgreSQL policies that filter every query by the bound tenant, enforced by the database rather than the application.</p>

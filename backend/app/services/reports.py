@@ -38,7 +38,13 @@ from app.core.clock import utcnow
 from app.core.errors import ApiError
 from app.core.provenance import Provenance
 from app.core.remediation import Tier
-from app.models.finding import Finding, FindingKind, FindingStatus, FindingVulnerability
+from app.models.finding import (
+    VULNERABILITY_KINDS,
+    Finding,
+    FindingNetwork,
+    FindingStatus,
+    FindingVulnerability,
+)
 from app.models.intel import CveIntel
 from app.models.risk_exception import RiskException
 from app.schemas.reports import (
@@ -65,7 +71,8 @@ BASIS = (
 class Row:
     finding: Finding
     cve: str
-    package: str
+    package: str | None  # a package vulnerability's package
+    port: str | None  # where a network scan found it, e.g. 443/tcp (ADR-0017)
     kev: bool
 
 
@@ -92,17 +99,24 @@ class ReportService:
     def _rows(self) -> list[Row]:
         query = (
             select(
-                Finding, FindingVulnerability.cve, FindingVulnerability.package_name, CveIntel.kev
+                Finding,
+                FindingVulnerability.cve,
+                FindingVulnerability.package_name,
+                FindingNetwork.port_label,
+                CveIntel.kev,
             )
             .join(FindingVulnerability, FindingVulnerability.finding_id == Finding.id)
+            .outerjoin(FindingNetwork, FindingNetwork.finding_id == Finding.id)
             .outerjoin(CveIntel, CveIntel.cve == FindingVulnerability.cve)
             .where(
-                Finding.kind == FindingKind.PACKAGE_VULNERABILITY,
+                Finding.kind.in_(VULNERABILITY_KINDS),
                 Finding.provenance.in_(COUNTED),
             )
             .limit(MAX_ROWS + 1)
         )
-        rows = [Row(f, cve, pkg, bool(kev)) for f, cve, pkg, kev in self.db.execute(query)]
+        rows = [
+            Row(f, cve, pkg, port, bool(kev)) for f, cve, pkg, port, kev in self.db.execute(query)
+        ]
         if len(rows) > MAX_ROWS:
             raise ApiError(
                 422, "report_too_large", f"More than {MAX_ROWS} findings: narrow the report."
@@ -290,7 +304,7 @@ class ReportService:
         writer = csv.writer(out, lineterminator="\n")
         writer.writerow(
             [
-                "cve", "package", "host", "tier", "in_kev", "opened_at", "due_at",
+                "cve", "package", "port", "host", "tier", "in_kev", "opened_at", "due_at",
                 "resolved_at", "outcome", "exception_approved_by", "exception_expires_at",
                 "deadline_basis",
             ]
@@ -315,7 +329,8 @@ class ReportService:
                     safe_cell(v)
                     for v in (
                         r.cve,
-                        r.package,
+                        r.package or "",
+                        r.port or "",
                         f.host_name or "",
                         f.remediation_tier or "",
                         "yes" if r.kev else "no",

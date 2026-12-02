@@ -32,6 +32,8 @@ class ConnectorOut(BaseModel):
     # Can pull its alerts into Detections with "Sync alerts".
     syncs_alerts: bool
     syncs_vulnerabilities: bool
+    # Reads its scans' finished reports into network findings with "Sync scan results".
+    syncs_scan_results: bool
 
 
 class ConnectorList(BaseModel):
@@ -150,7 +152,7 @@ class VulnerabilitySyncOut(BaseModel):
 
 
 class SyncOut(BaseModel):
-    kind: Literal["assets", "alerts"]
+    kind: Literal["assets", "alerts", "scan"]
     provenance: Provenance
     total: int
     created: int

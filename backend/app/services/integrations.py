@@ -41,6 +41,7 @@ from app.integrations.catalog import (
     HealthCheck,
     Ingestion,
 )
+from app.integrations.gmp import GmpClient, GmpConnection, GmpError, NetworkSnapshot, describe
 from app.integrations.probe import (
     ProbeOutcome,
     ProbeResult,
@@ -59,6 +60,7 @@ from app.integrations.safe_http import (
     normalise_pin,
 )
 from app.integrations.simulated import (
+    simulated_greenbone_snapshot,
     simulated_wazuh_agents,
     simulated_wazuh_alerts,
     simulated_wazuh_vulnerabilities,
@@ -101,6 +103,7 @@ from app.services import audit, deadlines
 from app.services.approvals import ApprovalAction, ApprovalService, Executor
 from app.services.audit import AuditAction, RequestContext
 from app.services.findings import apply_snapshot
+from app.services.network_findings import apply_network_snapshot, assets_by_ip
 
 Prober = Callable[..., ProbeResult]
 # Who did it: a signed-in user, or the scheduler (app/worker.py) by name.
@@ -129,6 +132,7 @@ def connector_out(c: Connector) -> ConnectorOut:
         syncs_assets=c.syncs_assets,
         syncs_alerts=c.syncs_alerts,
         syncs_vulnerabilities=c.syncs_vulnerabilities,
+        syncs_scan_results=c.syncs_scan_results,
     )
 
 
@@ -595,7 +599,16 @@ class IntegrationService:
             # Read what we need, then let go of the row: talking to the tool can take seconds.
             self.db.commit()
             try:
-                if login is not None:
+                if connector.syncs_scan_results:
+                    result = self._gmp_check(target, tls, login)
+                    if login is None and result.outcome is ProbeOutcome.HEALTHY:
+                        result = ProbeResult(
+                            result.outcome,
+                            f"{result.detail} (reachable only: {self._why_unsigned(integration)})",
+                            result.status_code,
+                            result.latency_ms,
+                        )
+                elif login is not None:
                     result = self._signed_in_check(connector, target, tls, login, tenant)
                 else:
                     result = self.prober(
@@ -724,6 +737,34 @@ class IntegrationService:
         latency = int((utcnow() - started).total_seconds() * 1000)
         return ProbeResult(ProbeOutcome.HEALTHY, detail[:200], 200, latency)
 
+    def _gmp_check(self, target: Target, tls: Tls, login: str | None) -> ProbeResult:
+        """Greenbone speaks GMP, not HTTP. Without a usable login, a reachability check that
+        sends none (get_version); with one, the observer signs in and counts its scan tasks."""
+        started = utcnow()
+        try:
+            with GmpConnection(
+                target,
+                tls=tls,
+                require_trust=login is not None,
+                **self._net(signed_in=login is not None),  # type: ignore[arg-type]
+            ) as connection:
+                client = GmpClient(connection, login)
+                version = client.version()
+                if login is None:
+                    detail = f"Greenbone answers GMP {version}"
+                else:
+                    tasks = client.tasks()
+                    finished = sum(1 for t in tasks if t.last_report_id is not None)
+                    detail = (
+                        f"signed in as {client.username}: GMP {version}, {len(tasks)} scan "
+                        f"tasks visible, {finished} with a finished report"
+                    )
+        except TransportError as exc:
+            outcome = ProbeOutcome.DEGRADED if isinstance(exc, GmpError) else ProbeOutcome.DOWN
+            return ProbeResult(outcome, str(exc))
+        latency = int((utcnow() - started).total_seconds() * 1000)
+        return ProbeResult(ProbeOutcome.HEALTHY, detail[:200], None, latency)
+
     # --- certificates ---------------------------------------------------------------------
 
     def _https_target(self, integration: Integration) -> Target:
@@ -833,13 +874,22 @@ class IntegrationService:
         """
         integration = self._get(integration_id)
         connector = CONNECTORS[integration.connector]
-        if not (connector.syncs_assets or connector.syncs_alerts):
+        if not (connector.syncs_assets or connector.syncs_alerts or connector.syncs_scan_results):
             raise ApiError(409, "sync_not_supported", f"{connector.name} has nothing to sync.")
         if integration.status is not IntegrationStatus.ACTIVE:
             raise ApiError(409, "not_active", "Only an active integration can be synced.")
 
         if integration.mode is IntegrationMode.SIMULATED:
             provenance, source = Provenance.SIMULATED, None
+            if connector.syncs_scan_results:
+                return self._apply_scan(
+                    actor,
+                    integration_id,
+                    simulated_greenbone_snapshot(utcnow()),
+                    provenance,
+                    source,
+                    scheduled,
+                )
             if connector.syncs_alerts:
                 alerts, cursor = simulated_wazuh_alerts(
                     utcnow(), Cursor.decode(integration.alert_cursor)
@@ -877,6 +927,9 @@ class IntegrationService:
                 f"Cannot sign in to {integration.name}: {self._why_unsigned(integration)}.",
             )
         target = self._target(integration.base_url or "", connector)
+        if connector.syncs_scan_results:
+            self.db.commit()  # no lock held while the scanner answers
+            return self._sync_scan(actor, integration_id, target, tls, login, scheduled)
         snapshot: VulnerabilitySnapshot | None = None
         cursor = Cursor.decode(integration.alert_cursor)
         tenant = self._tenant_slug(integration)
@@ -917,6 +970,93 @@ class IntegrationService:
                 )
             return out
         return self._apply_sync(actor, integration_id, agents, provenance, source, scheduled)
+
+    def _sync_scan(
+        self,
+        actor: Actor,
+        integration_id: uuid.UUID,
+        target: Target,
+        tls: Tls,
+        login: str,
+        scheduled: bool,
+    ) -> SyncOut:
+        try:
+            with GmpConnection(target, tls=tls, **self._net(signed_in=True)) as connection:  # type: ignore[arg-type]
+                scan = GmpClient(connection, login).snapshot(
+                    limit=self.settings.vulnerability_sync_max
+                )
+        except UnsafeTargetError as exc:
+            self._blocked(actor, integration_id, exc)
+            raise ApiError(422, "invalid_address", f"Address refused: {exc}") from None
+        except TransportError as exc:
+            self._sync_failed(actor, integration_id, str(exc), scheduled=scheduled)
+            raise ApiError(502, "sync_failed", f"The sync failed: {exc}.") from None
+        provenance, source = Provenance.LIVE, integration_id
+        check_label(provenance, source)
+        return self._apply_scan(actor, integration_id, scan, provenance, source, scheduled)
+
+    def _apply_scan(
+        self,
+        actor: Actor,
+        integration_id: uuid.UUID,
+        scan: NetworkSnapshot,
+        provenance: Provenance,
+        source: uuid.UUID | None,
+        scheduled: bool = False,
+    ) -> SyncOut:
+        """A scan's findings in, with deadlines for the new ones; audited when anything changed
+        (or every time a person asked for it)."""
+        integration = self._get(integration_id, lock=True)
+        tally = apply_network_snapshot(
+            self.db, integration, scan, provenance, source, assets_by_ip(self.db)
+        )
+        if tally.opened or tally.reopened:
+            deadlines.recompute(self.db)
+        now = utcnow()
+        detail = f"{describe(scan)}; {tally.detail()}"
+        integration.last_synced_at = now
+        integration.sync_detail = detail[:500]
+        if not scheduled or tally.changed:
+            self._audit(
+                AuditAction.INTEGRATION_SYNCED,
+                actor,
+                integration,
+                kind="scan",
+                provenance=provenance.value,
+                tasks=scan.tasks,
+                reports=scan.reports,
+                hosts_scanned=len(scan.scanned_hosts),
+                without_cve=scan.without_cve,
+                total=tally.total,
+                opened=tally.opened,
+                reopened=tally.reopened,
+                resolved=tally.resolved,
+                open_now=tally.open_now,
+                complete=tally.complete,
+                opened_by_severity=dict(sorted(tally.opened_by_severity.items())),
+            )
+        self.db.commit()
+        return SyncOut(
+            kind="scan",
+            provenance=provenance,
+            total=tally.total,
+            created=tally.opened,
+            updated=0,
+            unchanged=tally.total - tally.opened - tally.reopened,
+            removed=tally.resolved,
+            restored=tally.reopened,
+            synced_at=now,
+            detail=detail,
+            vulnerabilities=VulnerabilitySyncOut(
+                total=tally.total,
+                opened=tally.opened,
+                reopened=tally.reopened,
+                resolved=tally.resolved,
+                open_now=tally.open_now,
+                complete=tally.complete,
+                detail=tally.detail(),
+            ),
+        )
 
     def _sync_failed(
         self, actor: Actor, integration_id: uuid.UUID, reason: str, *, scheduled: bool = False

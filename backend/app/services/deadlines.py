@@ -16,7 +16,12 @@ from sqlalchemy.orm import Session
 
 from app.core.remediation import Exposure, Facts, decide
 from app.models.asset import Asset
-from app.models.finding import Finding, FindingKind, FindingStatus, FindingVulnerability
+from app.models.finding import (
+    VULNERABILITY_KINDS,
+    Finding,
+    FindingStatus,
+    FindingVulnerability,
+)
 from app.models.intel import CveIntel
 
 
@@ -48,7 +53,7 @@ def recompute(
         .outerjoin(Asset, Asset.id == Finding.asset_id)
         .outerjoin(CveIntel, CveIntel.cve == FindingVulnerability.cve)
         .where(
-            Finding.kind == FindingKind.PACKAGE_VULNERABILITY,
+            Finding.kind.in_(VULNERABILITY_KINDS),  # package and network alike (ADR-0017)
             Finding.status == FindingStatus.OPEN,
         )
     )

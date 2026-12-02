@@ -1,5 +1,5 @@
 <div class="part" markdown="1">
-<p class="part-num">Part IV</p>
+<p class="part-num">Part V</p>
 # Runbook {#part-4}
 <p class="part-lede">Procedures to build, verify, operate and repair the lab. Each uses the same layout: When, Before you start, Steps, Expected result, If it fails.</p>
 </div>
@@ -441,3 +441,29 @@ Once, after pulling the PostgreSQL 18 change (Chapter 19, `docs/runbooks/databas
 | `the restore did not complete` or `data is missing` | PostgreSQL 18 did not take the data whole | Go back (step 3), then report it |
 | `the PostgreSQL 18 volume already exists` | It finished before, or an earlier attempt stopped part way | Follow the message |
 {: .caption="Table R13.1 · Upgrading the database"}
+
+# R14 · Run and connect the Greenbone lab {#r-14}
+
+To scan the lab's hosts from the network (Chapter 20, `docs/runbooks/greenbone-lab.md`).
+
+**Before you start:** `make dev` is running; about 4 GB of memory free (8 GB recommended, about 8 GB with the Wazuh lab too); about 20 GB of disk for the feed on a first start.
+
+1. **Start it**: `make greenbone`. *Expected:* `the palisade user is an Observer`, then the login and the certificate fingerprint to enter in Palisade Forged. If memory is short it stops and says so; `make wazuh-down` frees the Wazuh lab's share.
+
+2. **Connect**: Integrations > Register a tool > Greenbone OpenVAS, Live, `https://greenbone-gmp:9390`, user `palisade` and the printed password. Read the certificate, pin it only if the SHA-256 matches, then Check health. *Expected:* `signed in as palisade: GMP 22.7, N scan tasks visible`.
+
+3. **Scan**: `make greenbone-scan`. A first start waits for the feed (30 to 90 minutes), then scans the tools network (20 to 60 minutes). `make greenbone-status` shows progress. When it is Done, **Sync scan results**.
+
+4. **Prove the lifecycle**: `make smoke-greenbone`. *Expected:* `All Greenbone connector checks passed`.
+
+5. **Stop**: `make greenbone-down` (data and feed kept). `make greenbone-destroy` deletes everything, including the certificate: remove the integration in Palisade first.
+
+| What you see | Meaning | Do |
+|---|---|---|
+| `Greenbone needs about 4000 MB` | Not enough free memory | `make wazuh-down`, or close other programs |
+| `Greenbone is still loading its feed` | First start | Wait; it reports every 5 minutes |
+| Health: `TLS verification failed: ... pin it` | Not pinned yet | Read the certificate and pin it |
+| Health: `Greenbone refused the login` | Wrong password | `make greenbone-login`; update the credential |
+| Sync: `incomplete read, nothing resolved` | A scan is still running, or a report was cut short | Sync again when the scan is Done |
+| `N without a CVE not imported` | Results that name no CVE | Expected in this slice |
+{: .caption="Table R14.1 · The Greenbone lab"}

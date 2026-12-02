@@ -1,0 +1,106 @@
+# Runbook: the Greenbone (OpenVAS) lab
+
+Greenbone Community Edition scans hosts from the network. Palisade Forged reads its finished scan
+reports as a read-only Observer and turns each CVE it found into a network finding with a BOD
+26-04 deadline (ADR-0017).
+
+## Before you start
+
+- Palisade Forged is running (`make dev`): Greenbone joins its `palisade-tools` network.
+- **Memory:** about 4 GB free for Greenbone (8 GB recommended). With the Wazuh lab running too,
+  about 8 GB. `make greenbone` checks and stops if there is not enough; stop Wazuh first with
+  `make wazuh-down` to run them one at a time.
+- **Disk:** about 20 GB free for the vulnerability feed on a first start.
+
+## Start it
+
+```bash
+make greenbone
+```
+
+*Expected:* the containers start, then `Waiting for Greenbone's manager`, then
+`the palisade user is an Observer`, then the login to enter in Palisade Forged:
+
+```
+In Palisade Forged: Integrations > Register a tool
+  Tool            Greenbone OpenVAS
+  Mode            Live
+  Server address  https://greenbone-gmp:9390
+  Username        palisade
+  Password        <generated>
+...
+Trust it only if its SHA-256 is exactly:
+  AB:CD:...
+```
+
+Print it again any time with `make greenbone-login`. The admin password for Greenbone's own web
+interface (https://localhost:9392) is printed there too. The lab's passwords and certificate are
+in `lab/greenbone/state/`, which is git-ignored and readable only by you.
+
+## Connect Palisade Forged
+
+1. **Integrations > Register a tool**: Greenbone OpenVAS, Live, the address, `palisade` and the
+   password from `make greenbone-login`.
+2. **Certificate > Read the server's certificate.** Pin it only if the SHA-256 matches the one
+   `make greenbone-login` printed.
+3. **Check health.** *Expected:* `signed in as palisade: GMP 22.7, N scan tasks visible`.
+
+Before the certificate is pinned, the health check says `TLS verification failed: ... pin it`
+and no login is sent. That is the protection working, not a fault.
+
+## Scan
+
+```bash
+make greenbone-scan
+```
+
+On a first start this waits while Greenbone loads its feed (30 to 90 minutes; Ctrl-C is safe and
+you can run it again later). Then it creates the target **Palisade tools network**
+(172.30.90.0/24, all IANA-assigned TCP ports) and the task **Palisade lab scan** (Full and fast),
+names `palisade` as its observer, and starts it. A scan takes 20 to 60 minutes:
+
+```bash
+make greenbone-status
+```
+
+When it shows `Done`, use **Sync scan results** on the integration (the worker also syncs every
+few minutes). *Expected:* `1 tasks, 1 reports, N hosts scanned, N results (QoD 70%+); ...`.
+
+The lab's hosts are patched images, so a scan may find few or no CVEs, and the results it does
+find without a CVE are counted, not imported (`N without a CVE not imported`). To see the full
+lifecycle with a known CVE, run the smoke test.
+
+## Smoke test
+
+```bash
+make smoke-greenbone
+```
+
+It registers Greenbone in a throwaway tenant, checks the certificate against the one `make
+greenbone` made, refuses a wrong pin, signs in as the Observer, then imports a report into a
+container task: Log4Shell, found by a real Greenbone test from your feed, on 192.0.2.10 (a
+documentation address, never a real host). It syncs (a LIVE network finding with a deadline),
+imports a clean rescan of that host (the finding resolves), and deletes the fixture. *Expected:*
+`All Greenbone connector checks passed`.
+
+## Stop, and remove
+
+- `make greenbone-down` stops it; its data and feed are kept, and `make greenbone` starts it again
+  in a few minutes.
+- `make greenbone-destroy` deletes its data, feed, certificate and lab passwords (it asks you to
+  type `destroy`). Remove the Greenbone integration in Palisade first: a new certificate will not
+  match the old pin.
+
+## Troubleshooting
+
+| What you see | Meaning | Do |
+|---|---|---|
+| `About N MB of memory is free... Greenbone needs about 4000 MB` | Not enough memory | `make wazuh-down`, or close other programs |
+| `start Palisade Forged first (make dev)` | The tools network does not exist yet | `make dev`, then `make greenbone` |
+| `Greenbone is still loading its feed` | First start | Wait; it reports every 5 minutes |
+| Health: `TLS verification failed: ... pin it` | The certificate is not pinned yet | Read it and pin it (above) |
+| Health: `does not match the pinned one` | The relay's certificate changed (after `make greenbone-destroy`) | Unpin, read, compare with `make greenbone-login`, pin again |
+| Health: `Greenbone refused the login` | Wrong password | `make greenbone-login`, then update the integration's credential |
+| Sync: `incomplete read, nothing resolved: ... is running` | A scan is still running | Sync again when `make greenbone-status` shows Done |
+| `N without a CVE not imported` | Results Greenbone found that name no CVE | Expected; they arrive in a later slice |
+| `the palisade user exists but is not an Observer` | Someone changed its role in Greenbone | Delete the user in Greenbone's web interface, then `make greenbone` |
