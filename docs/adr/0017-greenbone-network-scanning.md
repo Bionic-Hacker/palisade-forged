@@ -80,7 +80,7 @@ changes merged over it (`lab/greenbone/compose.palisade.yml`):
 
 `make greenbone` checks free memory first (about 4 GB, 8 GB recommended) and refuses to start
 when the machine cannot hold it, naming the Wazuh lab when it is the reason; a first start also
-needs about 20 GB of disk for the feed.
+needs about 50 GB of disk with its images and feed (measured on a first start).
 
 ## Decision: proving it without a feed in CI
 Greenbone's feed takes 30 to 90 minutes to load, too slow for every pull request. CI runs

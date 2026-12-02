@@ -13,8 +13,8 @@
 #
 # It runs Greenbone's own compose file from a pinned commit, checked by SHA-256, with Palisade
 # Forged's changes merged over it (lab/greenbone/compose.palisade.yml). The first start copies the
-# vulnerability feed and loads it into Greenbone's database: 30 to 90 minutes, and about 20 GB of
-# disk (it checks for 30 GB free). Greenbone needs about 4 GB of memory while it runs (8 GB
+# vulnerability feed and loads it into Greenbone's database: 30 to 90 minutes, and about 50 GB of
+# disk with its images (it checks first). Greenbone needs about 4 GB of memory while it runs (8 GB
 # recommended); with the Wazuh lab beside it, about 8 GB. It checks before starting, rather than letting the machine swap.
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 2
@@ -67,13 +67,13 @@ disk_free_mb() { # free space where Docker keeps its data, in MB (nothing if unk
 }
 
 disk_check() {
-  # Greenbone's images and its feed, copied and then loaded into its database, take about
-  # 25 GB on a first start; the rest of the disk must keep room for Palisade's own database.
+  # Measured on a first start: about 13 GB of images, 12 GB of copied SCAP data, and a database
+  # past 20 GB while it loads, so about 50 GB in all; the disk must keep room for Palisade too.
   local free
   free=$(disk_free_mb)
   [[ -n "$free" ]] || return 0
-  if [[ ! -d "$STATE" ]] && ((free < 30000)); then
-    say "About $((free / 1024)) GB free where Docker keeps its data; Greenbone needs about 30 GB free on a first start."
+  if [[ ! -d "$STATE" ]] && ((free < 50000)); then
+    say "About $((free / 1024)) GB free where Docker keeps its data; Greenbone needs about 50 GB free on a first start (13 GB of images, the rest its feed)."
     [[ "${GREENBONE_SKIP_DISK_CHECK:-}" == "1" ]] || exit 2
   fi
 }
@@ -82,7 +82,7 @@ disk_guard() { # stop waiting, rather than let the disk fill
   local free
   free=$(disk_free_mb)
   [[ -n "$free" ]] || return 0
-  ((free >= 3000)) ||
+  ((free >= 5000)) ||
     fail "only about $free MB of disk is left where Docker keeps its data: make greenbone-down now, then free space (docs/runbooks/greenbone-lab.md, Troubleshooting)"
 }
 

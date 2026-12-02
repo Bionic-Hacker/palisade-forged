@@ -10,7 +10,7 @@ reports as a read-only Observer and turns each CVE it found into a network findi
 - **Memory:** about 4 GB free for Greenbone (8 GB recommended). With the Wazuh lab running too,
   about 8 GB. `make greenbone` checks and stops if there is not enough; stop Wazuh first with
   `make wazuh-down` to run them one at a time.
-- **Disk:** about 25 GB free for the vulnerability feed on a first start.
+- **Disk:** about 50 GB free for the vulnerability feed on a first start.
 
 ## Start it
 
@@ -116,5 +116,5 @@ imports a clean rescan of that host (the finding resolves), and deletes the fixt
 | `N without a CVE not imported` | Results Greenbone found that name no CVE | Expected; they arrive in a later slice |
 | `the palisade user has the role '...', not Observer` | Someone changed its role in Greenbone | Delete the user in Greenbone's web interface, then `make greenbone` |
 | `the palisade user could not sign in to Greenbone; it answered: ...` | Its password was refused | `make greenbone` again (it resets the password); `docker logs palisade-greenbone-gvmd-1` |
-| `only about N MB of disk is left where Docker keeps its data` | The disk is nearly full (the feed stops loading: `0 tests so far`) | `make greenbone-down` at once; `docker builder prune -f` and `docker image prune -f` (never `docker volume prune`); if still under 30 GB free, move Docker's data to a larger disk |
+| `only about N MB of disk is left where Docker keeps its data` | The disk is nearly full (the feed stops loading: `0 tests so far`) | `make greenbone-down` at once; `docker builder prune -f` and `docker image prune -f` (never `docker volume prune`); if still under 50 GB free, move Docker's data to a larger disk |
 | `Greenbone's feed is still loading (no test for CVE-2021-44228 yet)` | The smoke test ran before the feed loaded | `make greenbone-wait`, then `make smoke-greenbone` |
