@@ -115,5 +115,5 @@ imports a clean rescan of that host (the finding resolves), and deletes the fixt
 | Sync: `incomplete read, nothing resolved: ... is running` | A scan is still running | Sync again when `make greenbone-status` shows Done |
 | `N without a CVE not imported` | Results Greenbone found that name no CVE | Expected; they arrive in a later slice |
 | `the palisade user has the role '...', not Observer` | Someone changed its role in Greenbone | Delete the user in Greenbone's web interface, then `make greenbone` |
-| `could not read the palisade user's role as admin; Greenbone answered: ...` | The admin login or the query was refused (the message says which) | `make greenbone-status`; `docker logs palisade-greenbone-gvmd-1` |
+| `the palisade user could not sign in to Greenbone; it answered: ...` | Its password was refused | `make greenbone` again (it resets the password); `docker logs palisade-greenbone-gvmd-1` |
 | `Greenbone's feed is still loading (no test for CVE-2021-44228 yet)` | The smoke test ran before the feed loaded | `make greenbone-wait`, then `make smoke-greenbone` |

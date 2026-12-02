@@ -189,23 +189,22 @@ ensure_observer() {
     compose exec -T -u gvmd gvmd gvmd --create-user="$PALISADE_USER" \
       --password="$PALISADE_GREENBONE_PASSWORD" --role=Observer >/dev/null
   fi
-  # The observer may read only what it is named an observer of, and change nothing.
-  # On a first start gvmd answers before it has finished setting itself up (the admin login,
-  # the built-in roles), so the check is retried for a few minutes before it gives up.
+  # The observer may read only what it is named an observer of, and change nothing. Greenbone's
+  # reply to a sign-in names the user's role, so the check signs in as the observer itself: that
+  # proves the password too. On a first start gvmd answers before its setup has finished, so the
+  # check is retried for a few minutes before it gives up.
   local check="" role="" answer=""
+  local auth="<authenticate><credentials><username>$PALISADE_USER</username><password>$PALISADE_GREENBONE_PASSWORD</password></credentials></authenticate>"
   for _ in $(seq 36); do
-    check=$(gmp_admin "<get_users filter=\"name=$PALISADE_USER\"/>" 2>/dev/null) || check=""
-    role=$(xml_get './/user/role/name' <<<"$check" 2>/dev/null) || role=""
+    check=$({ printf '<r>'; printf '%s' "$auth" | compose exec -T gvmd socat -t 30 - UNIX-CONNECT:/run/gvmd/gvmd.sock; printf '</r>'; } 2>/dev/null) || check=""
+    role=$(xml_get './authenticate_response/role' <<<"$check" 2>/dev/null) || role=""
     [[ "$role" == "Observer" ]] && break
     sleep 5
   done
   if [[ "$role" != "Observer" ]]; then
     answer=$(gmp_ok <<<"$check" 2>&1 >/dev/null) || true
-    if [[ -n "$answer" ]]; then
-      fail "could not read the $PALISADE_USER user's role as admin; Greenbone answered: $answer"
-    elif [[ -z "$role" ]]; then
-      fail "Greenbone lists no role for the $PALISADE_USER user (answer: ${check:0:400})"
-    fi
+    [[ -n "$answer" ]] && fail "the $PALISADE_USER user could not sign in to Greenbone; it answered: $answer"
+    [[ -z "$role" ]] && fail "Greenbone did not answer the $PALISADE_USER user's sign-in: make greenbone-status, docker logs palisade-greenbone-gvmd-1"
     fail "the $PALISADE_USER user has the role '$role', not Observer: remove it in Greenbone, then make greenbone"
   fi
   say "  the $PALISADE_USER user is an Observer: it reads the scans it is named on, nothing else"
