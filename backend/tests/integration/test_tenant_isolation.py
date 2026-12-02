@@ -231,12 +231,21 @@ def test_a_refresh_token_with_an_edited_tenant_prefix_is_refused(
     assert original.startswith(f"{LAB_TENANT_ID}.")
     _, _, secret = original.partition(".")
 
-    db_client.cookies.set(REFRESH_COOKIE, f"{other_tenant}.{secret}", path="/")
+    # Replace the cookie, never add beside it: the test client files the login's cookie under its
+    # own domain, so a second set() would send both and the server would read the genuine one.
+    # (After an httpx2 update this test passed the edited token alongside the real one; the server
+    # was refusing edited tokens throughout.)
+    def only(value: str) -> None:
+        db_client.cookies.clear()
+        db_client.cookies.set(REFRESH_COOKIE, value, path="/")
+        assert [c.name for c in db_client.cookies.jar] == [REFRESH_COOKIE]
+
+    only(f"{other_tenant}.{secret}")
     assert db_client.post("/api/v1/auth/refresh").status_code == 401
 
     # Control: the same secret with its real tenant still refreshes, so the refusal above came
     # from the edited prefix, not from cookie handling.
-    db_client.cookies.set(REFRESH_COOKIE, original, path="/")
+    only(original)
     assert db_client.post("/api/v1/auth/refresh").status_code == 200
 
 

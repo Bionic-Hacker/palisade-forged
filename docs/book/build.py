@@ -17,7 +17,7 @@ ROOT = Path(__file__).parent
 SRC = ROOT / "src"
 OUT = ROOT / "out"
 EDITION = "Volume 1 · Phase 0 to Phase 2 (complete), PostgreSQL 18"
-DATE = "November 30, 2026"
+DATE = "December 2, 2026"
 
 LOGO = """<svg viewBox="0 0 120 140" xmlns="http://www.w3.org/2000/svg" class="logo">
 <path d="M10 8 H110 V78 L60 132 L10 78 Z" fill="none" stroke="{c}" stroke-width="5" stroke-linejoin="miter"/>
@@ -92,7 +92,7 @@ def main() -> None:
 </section>
 <section class="colophon">
   <p><strong>Building Palisade Forged</strong><br>{EDITION}<br>{DATE}</p>
-  <p>Covers Phase 0 (architecture), Phase 1, Slices 1 to 6 (tagged v0.1.0), and Phase 2, Slices 1 to 8 (complete; see the Phase 2 exit review), and the move to PostgreSQL 18 (in review at the time of writing).</p>
+  <p>Covers Phase 0 (architecture), Phase 1, Slices 1 to 6 (tagged v0.1.0), and Phase 2, Slices 1 to 8 (complete; see the Phase 2 exit review), the move to PostgreSQL 18, and the dependency upkeep before Phase 3.</p>
   <p>Repository: github.com/Bionic-Hacker/palisade-forged. Every technical claim in this book is drawn from the repository's code, tests, architecture decision records, runbooks and CI history. Runbook procedures contain only commands that have been run successfully.</p>
   <p>Compliance content is mapping and gap analysis only. Palisade Forged does not claim FedRAMP, FISMA, CMMC or ISO certification.</p>
   <p>Wazuh, OpenVAS, Velociraptor, osquery, Fleet, MeshCentral, Suricata, Zeek, Nuclei, Nessus and other product names belong to their owners and are used only to identify the tools integrated.</p>
