@@ -14,8 +14,8 @@
 # It runs Greenbone's own compose file from a pinned commit, checked by SHA-256, with Palisade
 # Forged's changes merged over it (lab/greenbone/compose.palisade.yml). The first start copies the
 # vulnerability feed and loads it into Greenbone's database: 30 to 90 minutes, and about 20 GB of
-# disk. Greenbone needs about 4 GB of memory while it runs (8 GB recommended); with the Wazuh lab
-# beside it, about 8 GB. It checks before starting, rather than letting the machine swap.
+# disk (it checks for 30 GB free). Greenbone needs about 4 GB of memory while it runs (8 GB
+# recommended); with the Wazuh lab beside it, about 8 GB. It checks before starting, rather than letting the machine swap.
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 2
 
@@ -60,15 +60,30 @@ memory_check() {
   fi
 }
 
-disk_check() {
-  local root free
+disk_free_mb() { # free space where Docker keeps its data, in MB (nothing if unknown)
+  local root
   root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null) || return 0
-  free=$(df -Pm "$root" 2>/dev/null | awk 'NR == 2 {print $4}') || return 0
+  df -Pm "$root" 2>/dev/null | awk 'NR == 2 {print $4}'
+}
+
+disk_check() {
+  # Greenbone's images and its feed, copied and then loaded into its database, take about
+  # 25 GB on a first start; the rest of the disk must keep room for Palisade's own database.
+  local free
+  free=$(disk_free_mb)
   [[ -n "$free" ]] || return 0
-  if [[ ! -d "$STATE" ]] && ((free < 20000)); then
-    say "About $((free / 1024)) GB free under $root; Greenbone's feed needs about 20 GB on a first start."
+  if [[ ! -d "$STATE" ]] && ((free < 30000)); then
+    say "About $((free / 1024)) GB free where Docker keeps its data; Greenbone needs about 30 GB free on a first start."
     [[ "${GREENBONE_SKIP_DISK_CHECK:-}" == "1" ]] || exit 2
   fi
+}
+
+disk_guard() { # stop waiting, rather than let the disk fill
+  local free
+  free=$(disk_free_mb)
+  [[ -n "$free" ]] || return 0
+  ((free >= 3000)) ||
+    fail "only about $free MB of disk is left where Docker keeps its data: make greenbone-down now, then free space (docs/runbooks/greenbone-lab.md, Troubleshooting)"
 }
 
 preflight() {
@@ -250,6 +265,7 @@ wait_for_tests() {
   local waited=0
   wait_for_feed
   until [[ -n "$(fixture_test)" ]]; do
+    disk_guard
     if ((waited == 0)); then
       say "Greenbone is still loading its tests (first start: up to an hour more). Waiting; Ctrl-C is safe."
     fi
@@ -264,6 +280,7 @@ wait_for_tests() {
 wait_for_feed() {
   local waited=0
   until feed_ready; do
+    disk_guard
     if ((waited == 0)); then
       say "Greenbone is still loading its feed (first start: 30 to 90 minutes). Waiting; Ctrl-C is safe."
     fi
@@ -425,6 +442,8 @@ case "${1:-up}" in
     [[ -f "$STATE/greenbone.env" ]] || { say "Greenbone is not set up here (make greenbone)."; exit 0; }
     compose ps --format 'table {{.Service}}\t{{.Status}}'
     feed_state
+    free=$(disk_free_mb)
+    [[ -n "$free" ]] && say "Disk: about $((free / 1024)) GB free where Docker keeps its data"
     progress
     ;;
   down)

@@ -446,7 +446,7 @@ Once, after pulling the PostgreSQL 18 change (Chapter 19, `docs/runbooks/databas
 
 To scan the lab's hosts from the network (Chapter 20, `docs/runbooks/greenbone-lab.md`).
 
-**Before you start:** `make dev` is running; about 4 GB of memory free (8 GB recommended, about 8 GB with the Wazuh lab too); about 20 GB of disk for the feed on a first start.
+**Before you start:** `make dev` is running; about 4 GB of memory free (8 GB recommended, about 8 GB with the Wazuh lab too); about 30 GB of disk free on a first start.
 
 1. **Start it**: `make greenbone`. *Expected:* `the palisade user is an Observer`, then the login and the certificate fingerprint to enter in Palisade Forged. If memory is short it stops and says so; `make wazuh-down` frees the Wazuh lab's share.
 
