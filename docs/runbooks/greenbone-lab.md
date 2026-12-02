@@ -56,8 +56,8 @@ make greenbone-wait
 
 A first start copies Greenbone's feed and loads it into its database: 30 to 90 minutes. Until
 it has loaded there is nothing to scan with, and the smoke test cannot find the real Greenbone
-test it imports its fixture under. `make greenbone-status` says `Feed: loaded` or
-`Feed: still loading`.
+test it imports its fixture under. `make greenbone-status` says `Feed: loaded`, or
+`Feed: still loading` with how many tests have loaded so far (about 200,000 when complete).
 
 ## Scan
 

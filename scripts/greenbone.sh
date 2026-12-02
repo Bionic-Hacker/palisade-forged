@@ -217,14 +217,32 @@ feed_ready() {
 }
 
 fixture_test() { # the oid of a real Greenbone test for the fixture's CVE, or nothing yet
-  find_id "<get_info type=\"nvt\" filter=\"cves~$FIXTURE_CVE rows=1\"/>" './/info' 2>/dev/null
+  # Greenbone's filter column for an NVT's CVEs is "cve"; older releases also took "cves".
+  local column oid
+  for column in cve cves; do
+    oid=$(find_id "<get_info type=\"nvt\" filter=\"$column~$FIXTURE_CVE rows=1\"/>" './/info' 2>/dev/null)
+    [[ -n "$oid" ]] && { printf '%s\n' "$oid"; return; }
+  done
+}
+
+tests_loaded() { # how many of Greenbone's tests are in its database so far
+  gmp_admin '<get_nvt_families/>' 2>/dev/null | python3 -c '
+import sys
+import xml.etree.ElementTree as ET
+try:
+    root = ET.fromstring(sys.stdin.read())
+except ET.ParseError:
+    print(0)
+    sys.exit()
+print(sum(int(f.findtext("max_nvt_count") or 0) for f in root.iter("family")))
+'
 }
 
 feed_state() {
   if feed_ready && [[ -n "$(fixture_test)" ]]; then
     say "Feed: loaded (scan configuration, port lists and Greenbone's tests): make greenbone-scan and make smoke-greenbone can run"
   else
-    say "Feed: still loading (a first start takes 30 to 90 minutes): make greenbone-wait waits for it"
+    say "Feed: still loading, $(tests_loaded) tests so far (a first start takes 30 to 90 minutes): make greenbone-wait waits for it"
   fi
 }
 
@@ -237,8 +255,8 @@ wait_for_tests() {
     fi
     sleep 30
     waited=$((waited + 30))
-    ((waited % 300 == 0)) && say "  still loading after $((waited / 60)) minutes..."
-    ((waited < 7200)) || fail "the tests did not load in 2 hours: docker logs palisade-greenbone-gvmd-1"
+    ((waited % 300 == 0)) && say "  still loading after $((waited / 60)) minutes: $(tests_loaded) tests so far..."
+    ((waited < 7200)) || fail "no test for $FIXTURE_CVE after 2 hours ($(tests_loaded) tests loaded): docker logs palisade-greenbone-gvmd-1"
   done
   say "Greenbone's feed is loaded."
 }
