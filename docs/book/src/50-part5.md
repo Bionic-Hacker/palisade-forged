@@ -14,6 +14,12 @@ Greenbone runs as its own lab beside Wazuh, and `make greenbone` checks the mach
 
 Phase 0's priority and SLA model (P1 to P5, 7 to 180 days) was replaced in Slice 6 by CISA BOD 26-04's deadlines (Chapter 16).
 
+## Dependency upkeep before Phase 3
+
+Before Phase 3 began, the Dependabot backlog, some of it from Phase 1, was cleared in one change, re-resolved against current releases rather than replayed from stale pull requests: 26 runtime and 25 development Python packages (FastAPI 0.165, cryptography 51, SQLAlchemy 2.1.9), React 19.3.1 and the frontend build and test tooling, and two GitHub Actions. ESLint 10 and TypeScript 7 stay held back, as Dependabot's configuration records, until the lint plugins support them. Dependabot now leaves PostgreSQL's major version alone, because that version follows Amazon RDS and moves with `make upgrade-db` (Chapter 19).
+
+The update broke one test, and the break was worth more than the fix. The tenant-isolation test that edits a refresh token's tenant prefix began to get 200 instead of 401. Tried directly, the server refused the edited token and accepted the genuine one: Palisade was right. The new test client files a sign-in's cookie under its own domain, so the test's `cookies.set()` added the edited token beside the genuine one rather than replacing it, and the server read the genuine one. The test now clears the cookie jar, sets the one token, and asserts that only one refresh cookie is present, so a future change in the test client cannot quietly turn this check into one that passes for the wrong reason.
+
 ## Open gaps
 
 | Gap | Why it matters | Planned answer |

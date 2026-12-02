@@ -28,6 +28,11 @@ updates:
   - package-ecosystem: docker
     directories: [/backend, /frontend, /db]
     schedule: { interval: weekly }
+    ignore:
+      # The database's major version follows what Amazon RDS supports (ADR-0016), and moving
+      # between majors needs make upgrade-db, not a tag change. Minor and digest updates still come.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker-compose
     directory: /
