@@ -258,42 +258,58 @@ feed_ready() {
   gmp_ok <<<"$out" 2>/dev/null
 }
 
-fixture_candidates() { # the tests Greenbone's own CVE record says address the fixture's CVE
-  gmp_admin "<get_info type=\"cve\" info_id=\"$FIXTURE_CVE\" details=\"1\"/>" 2>/dev/null | python3 -c '
-import sys
-import xml.etree.ElementTree as ET  # the local gvmd this script started, not a remote input
-try:
-    root = ET.fromstring(sys.stdin.read())
-except ET.ParseError:
-    sys.exit(0)
-seen = []
-for nvt in root.iter("nvt"):
-    oid = nvt.get("oid")
-    if oid and oid not in seen:
-        seen.append(oid)
-print("\n".join(seen[:40]))
-'
-}
+# Real Greenbone tests for the fixture's CVE (Log4Shell), as Greenbone's own CVE record listed
+# them on this lab. The record itself is not read at run time: on gvmd 26.43,
+# <get_info type="cve" details="1"> aborts the request (measured), so each test is read directly.
+FIXTURE_TESTS=(
+  1.3.6.1.4.1.25623.1.0.148697 # Apache Archiva < 2.2.6 Log4j (Log4Shell) - Active Check
+  1.3.6.1.4.1.25623.1.0.147378 # Apache Archiva < 2.2.6 Log4j (Log4Shell) - Version Check
+  1.3.6.1.4.1.25623.1.0.147359 # Apache JSPWiki 2.11.0 Log4j RCE (Log4Shell) - Active Check
+  1.3.6.1.4.1.25623.1.0.113858 # Apache Log4j 2.0.x (HTTP Web Dirs, Log4Shell) - Active Check
+  1.3.6.1.4.1.25623.1.0.117823 # Apache Log4j 2.0.x (HTTP Web Root, Log4Shell) - Active Check
+  1.3.6.1.4.1.25623.1.0.117822 # Apache Log4j 2.0.x (Linux/Unix, Log4Shell) - Version Check
+)
+FIXTURE_OID=""   # after fixture_test: a test gvmd sends with the CVE, or nothing
+FIXTURE_STATE="" # after fixture_test: ok, stale (tests sent without CVEs), missing, or no-answer
 
-fixture_test() { # the oid of a test whose own references, as gvmd sends them, list the CVE
-  # gvmd sends a test's references from an in-memory cache. On a first start that cache can
-  # still describe the empty feed after the tests have loaded (measured on gvmd 26.43): the CVE
-  # record then lists the tests, but each test is sent without its CVE references. So the check
-  # reads each candidate as Palisade will, and uses only one that really carries the CVE.
-  local oid
-  for oid in $(fixture_candidates); do
-    gmp_admin "<get_info type=\"nvt\" info_id=\"$oid\" details=\"1\"/>" 2>/dev/null | python3 -c '
+test_carries_cve() { # test_carries_cve <oid> : 0 if gvmd sends it with the CVE, 1 if without, 2 no answer
+  gmp_admin "<get_info type=\"nvt\" info_id=\"$1\" details=\"1\"/>" 2>/dev/null | python3 -c '
 import sys
 import xml.etree.ElementTree as ET  # the local gvmd this script started, not a remote input
 want = sys.argv[1].upper()
 try:
     root = ET.fromstring(sys.stdin.read())
 except ET.ParseError:
-    sys.exit(1)
+    sys.exit(2)
+answer = root.find("get_info_response")
+if answer is None or not (answer.get("status") or "").startswith("2"):
+    sys.exit(2 if answer is None else 3)
+if root.find(".//info/nvt") is None:
+    sys.exit(3)
 ok = any((r.get("type") or "").lower() == "cve" and (r.get("id") or "").upper() == want for r in root.iter("ref"))
 sys.exit(0 if ok else 1)
-' "$FIXTURE_CVE" && { printf '%s\n' "$oid"; return 0; }
+' "$FIXTURE_CVE"
+}
+
+fixture_test() { # sets FIXTURE_OID to a test gvmd sends with the fixture's CVE, and FIXTURE_STATE
+  # gvmd sends a test's references from an in-memory cache. On a first start that cache can
+  # still describe the empty feed after the tests have loaded (measured on gvmd 26.43): each test
+  # then comes without its CVE references. So the check reads each test as Palisade will.
+  local oid rc stale=0 answered=0
+  FIXTURE_OID=""
+  for oid in "${FIXTURE_TESTS[@]}"; do
+    test_carries_cve "$oid"
+    rc=$?
+    case $rc in
+      0) FIXTURE_STATE=ok; FIXTURE_OID=$oid; return 0 ;;
+      1) stale=1; answered=1 ;;
+      3) answered=1 ;; # this test is not in the feed (yet)
+    esac
   done
+  if ((stale)); then FIXTURE_STATE=stale
+  elif ((answered)); then FIXTURE_STATE=missing
+  else FIXTURE_STATE=no-answer
+  fi
   return 0
 }
 
@@ -317,7 +333,8 @@ print(sum(int(f.findtext("max_nvt_count") or 0) for f in root.iter("family")))
 }
 
 feed_state() {
-  if feed_ready && [[ -n "$(fixture_test)" ]]; then
+  fixture_test
+  if feed_ready && [[ -n "$FIXTURE_OID" ]]; then
     say "Feed: loaded (scan configuration, port lists and Greenbone's tests): make greenbone-scan and make smoke-greenbone can run"
   else
     say "Feed: still loading, $(tests_loaded) tests so far (a first start takes 30 minutes to several hours): make greenbone-wait waits for it"
@@ -328,10 +345,14 @@ wait_for_tests() {
   local waited=0
   wait_for_feed
   local refreshed=0
-  until [[ -n "$(fixture_test)" ]]; do
+  while true; do
+    fixture_test
+    [[ -n "$FIXTURE_OID" ]] && break
     need_gvmd
     disk_guard
-    if ((refreshed == 0)) && [[ -n "$(fixture_candidates)" ]]; then
+    [[ "$FIXTURE_STATE" == "no-answer" ]] &&
+      fail "Greenbone's manager gave no answer when asked for a test (did it abort? docker logs palisade-greenbone-gvmd-1)"
+    if ((refreshed == 0)) && [[ "$FIXTURE_STATE" == "stale" ]]; then
       refresh_gvmd
       refreshed=1
       continue
@@ -509,11 +530,14 @@ fixture() {
   case "$action" in
     load | rescan)
       # A real Greenbone test that names the CVE, from this lab's own feed.
-      oid=$(fixture_test)
+      fixture_test
+      oid=$FIXTURE_OID
       if [[ -z "$oid" ]]; then
-        [[ -n "$(fixture_candidates)" ]] &&
-          fail "Greenbone sends its tests without their CVE references (a stale cache after a first load): make greenbone-wait refreshes it, then run this again"
-        fail "Greenbone's feed is still loading (no test for $FIXTURE_CVE yet): make greenbone-wait, then run this again"
+        case "$FIXTURE_STATE" in
+          stale) fail "Greenbone sends its tests without their CVE references (a stale cache after a first load): make greenbone-wait refreshes it, then run this again" ;;
+          no-answer) fail "Greenbone's manager gave no answer when asked for a test (did it abort? docker logs palisade-greenbone-gvmd-1)" ;;
+          *) fail "Greenbone's feed is still loading (no test for $FIXTURE_CVE yet): make greenbone-wait, then run this again" ;;
+        esac
       fi
       if [[ -z "$task" ]]; then
         out=$(gmp_admin "<create_task><name>$task_name</name><target id=\"0\"/><comment>Smoke test fixture: imported, never scanned</comment></create_task>")
