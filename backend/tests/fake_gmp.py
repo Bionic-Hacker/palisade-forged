@@ -258,9 +258,14 @@ def answer(state: FakeGmp, xml: bytes, session: dict[str, Any]) -> bytes:
             return _ok(command, status="404", text="Failed to find report")
         chosen = [r for r in report.results if _matches(r, query)]
         results = "".join(_result_xml(r, i) for i, r in enumerate(chosen))
+        # Like gvmd: unless the filter says result_hosts_only=0, a report lists only the hosts
+        # with a result that matched the filter, so a host scanned clean is left out.
+        listed = report.hosts
+        if "result_hosts_only=0" not in query.split():
+            with_results = {r.host for r in chosen}
+            listed = [h for h in report.hosts if h in with_results]
         hosts = "".join(
-            f"<host><ip>{escape(h)}</ip><start>2026-12-01T09:00:00Z</start></host>"
-            for h in report.hosts
+            f"<host><ip>{escape(h)}</ip><start>2026-12-01T09:00:00Z</start></host>" for h in listed
         )
         claimed = len(chosen) + report.short_by
         inner = (

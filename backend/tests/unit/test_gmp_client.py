@@ -217,6 +217,25 @@ def test_a_snapshot_reads_every_finished_report_completely(gvmd: FakeGmp) -> Non
     assert not gvmd.sent_password() or gvmd.commands[0] == "authenticate"
 
 
+def test_a_host_scanned_clean_still_counts_as_scanned(gvmd: FakeGmp) -> None:
+    # gvmd lists only hosts with a matching result unless asked for result_hosts_only=0; without
+    # it a host scanned clean would vanish from the report and its fixed findings never resolve.
+    gvmd.add_task(
+        "clean rescan",
+        ["10.0.0.5", "10.0.0.6"],
+        [
+            result("10.0.0.5", [LOG4SHELL]),
+            result("10.0.0.6", ["CVE-2020-0002"], severity=0.0),  # a log entry: filtered out
+        ],
+    )
+    conn, client = _client(gvmd)
+    with conn:
+        snap = client.snapshot(limit=1000)
+    assert snap.complete
+    assert snap.scanned_hosts == {"10.0.0.5", "10.0.0.6"}
+    assert "result_hosts_only=0" in b"".join(gvmd.received).decode()
+
+
 def test_a_report_that_is_still_running_is_not_complete(gvmd: FakeGmp) -> None:
     gvmd.add_task("busy", ["10.0.0.5"], [result("10.0.0.5", [LOG4SHELL])], status="Running")
     conn, client = _client(gvmd)

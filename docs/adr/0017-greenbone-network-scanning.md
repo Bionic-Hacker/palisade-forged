@@ -59,6 +59,11 @@ its findings open with the date they were last seen. A report that is still runn
 or arrives with fewer results than it says it holds makes the read incomplete, and an incomplete
 read resolves nothing.
 
+Which hosts a report scanned is read from the report itself, asked for with
+`result_hosts_only=0`. gvmd's default lists only hosts that have a result matching the filter, so
+a host scanned clean would be missing and its fixed findings would never resolve. The first run
+against a real Greenbone (gvmd 26.43) found this; the stand-in now behaves the same way.
+
 ## Decision: results without a CVE wait
 Weak TLS settings, default logins and other results without a CVE are counted on every sync
 ("N without a CVE not imported") but not imported in this slice. BOD 26-04's deadlines are built

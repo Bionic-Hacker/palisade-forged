@@ -504,7 +504,12 @@ class GmpClient:
             return
         # Every result at or above the QoD floor with a severity above zero (log entries are
         # not vulnerabilities), without overrides, all of them: the counts below prove it.
-        query = f"apply_overrides=0 min_qod={MIN_QOD} severity>0 rows=-1 first=1"
+        # result_hosts_only=0 lists every scanned host, not only hosts with a matching result:
+        # gvmd's default (1) leaves out a host scanned clean, and a fixed finding there could
+        # then never resolve (measured on gvmd 26.43; see ADR-0017).
+        query = (
+            f"apply_overrides=0 result_hosts_only=0 min_qod={MIN_QOD} severity>0 rows=-1 first=1"
+        )
         root = self._run(
             "get_reports",
             f'<get_reports report_id="{report_id}" filter="{query}" details="1" '
