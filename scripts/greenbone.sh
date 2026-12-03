@@ -409,6 +409,21 @@ fixture_report() { # fixture_report <with the finding: yes|no> <nvt oid>
     "$(python3 -c 'import uuid; print(uuid.uuid4())')" "$now" "$now" "$TEST_HOST" "$now" "$now" "$result"
 }
 
+wait_for_import() { # wait_for_import <task id> <report id> : until gvmd has finished importing
+  # gvmd imports a report in the background: until it finishes, the task is Running and the
+  # report is its current one, not its last finished one (measured on 26.43). Palisade reads
+  # only finished reports, so the fixture is not ready until the import is done.
+  local task=$1 report=$2 out last status
+  for _ in $(seq 60); do
+    out=$(gmp_admin "<get_tasks task_id=\"$task\"/>" 2>/dev/null) || out=""
+    last=$(xml_get './/task/last_report/report' id <<<"$out" 2>/dev/null) || last=""
+    status=$(xml_get './/task/status' <<<"$out" 2>/dev/null) || status=""
+    [[ "$last" == "$report" && "$status" == "Done" ]] && return 0
+    sleep 3
+  done
+  fail "Greenbone had not finished importing report $report after 3 minutes (task status: ${status:-unknown})"
+}
+
 fixture() {
   local action=${1:-} name=${2:-} out task oid
   [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || fail "fixture names are lower-case letters, digits and dashes"
@@ -429,6 +444,7 @@ fixture() {
       [[ "$action" == "rescan" ]] && with=no
       out=$(gmp_admin "<create_report><task id=\"$task\"/>$(fixture_report "$with" "$oid")</create_report>")
       gmp_ok <<<"$out" || fail "Greenbone refused the fixture report"
+      wait_for_import "$task" "$(xml_get './/create_report_response' id <<<"$out")"
       say "$task_name: $([[ $with == yes ]] && echo "$FIXTURE_CVE on $TEST_HOST, 8080/tcp (test $oid)" || echo "$TEST_HOST scanned again, nothing found")"
       ;;
     delete)
