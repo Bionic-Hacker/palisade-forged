@@ -258,28 +258,30 @@ feed_ready() {
   gmp_ok <<<"$out" 2>/dev/null
 }
 
-fixture_test() { # the oid of a real Greenbone test whose references name the fixture's CVE
-  # Greenbone's NVT filter is loose: "cve~CVE-2021-44228" returned unrelated tests with no CVE
-  # at all (measured on 26.43). So candidates are gathered first, from the CVE's own record (the
-  # tests that address it) and from the NVT filters, and each is then read on its own: a test is
-  # used only if its own references list the CVE. Palisade imports only results with a CVE.
-  local candidates oid
-  candidates=$(
-    {
-      gmp_admin "<get_info type=\"cve\" info_id=\"$FIXTURE_CVE\" details=\"1\"/>"
-      gmp_admin "<get_info type=\"nvt\" filter=\"cve~$FIXTURE_CVE rows=100\"/>"
-      gmp_admin "<get_info type=\"nvt\" filter=\"$FIXTURE_CVE rows=100\"/>"
-    } 2>/dev/null | python3 -c '
-import re
+fixture_candidates() { # the tests Greenbone's own CVE record says address the fixture's CVE
+  gmp_admin "<get_info type=\"cve\" info_id=\"$FIXTURE_CVE\" details=\"1\"/>" 2>/dev/null | python3 -c '
 import sys
+import xml.etree.ElementTree as ET  # the local gvmd this script started, not a remote input
+try:
+    root = ET.fromstring(sys.stdin.read())
+except ET.ParseError:
+    sys.exit(0)
 seen = []
-for oid in re.findall(r"1\.3\.6\.1\.4\.1\.25623\.1\.[0-9.]+", sys.stdin.read()):
-    if oid not in seen:
+for nvt in root.iter("nvt"):
+    oid = nvt.get("oid")
+    if oid and oid not in seen:
         seen.append(oid)
-print("\n".join(seen[:60]))
+print("\n".join(seen[:40]))
 '
-  ) || return 0
-  for oid in $candidates; do
+}
+
+fixture_test() { # the oid of a test whose own references, as gvmd sends them, list the CVE
+  # gvmd sends a test's references from an in-memory cache. On a first start that cache can
+  # still describe the empty feed after the tests have loaded (measured on gvmd 26.43): the CVE
+  # record then lists the tests, but each test is sent without its CVE references. So the check
+  # reads each candidate as Palisade will, and uses only one that really carries the CVE.
+  local oid
+  for oid in $(fixture_candidates); do
     gmp_admin "<get_info type=\"nvt\" info_id=\"$oid\" details=\"1\"/>" 2>/dev/null | python3 -c '
 import sys
 import xml.etree.ElementTree as ET  # the local gvmd this script started, not a remote input
@@ -293,6 +295,12 @@ sys.exit(0 if ok else 1)
 ' "$FIXTURE_CVE" && { printf '%s\n' "$oid"; return 0; }
   done
   return 0
+}
+
+refresh_gvmd() { # restart gvmd, which rebuilds its cache of tests from the database
+  say "Greenbone has loaded its tests, but its manager is still sending them without their CVE references (a stale cache after a first load). Restarting the manager once to rebuild it..."
+  compose restart gvmd >/dev/null
+  wait_for_gvmd
 }
 
 tests_loaded() { # how many of Greenbone's tests are in its database so far
@@ -319,9 +327,15 @@ feed_state() {
 wait_for_tests() {
   local waited=0
   wait_for_feed
+  local refreshed=0
   until [[ -n "$(fixture_test)" ]]; do
     need_gvmd
     disk_guard
+    if ((refreshed == 0)) && [[ -n "$(fixture_candidates)" ]]; then
+      refresh_gvmd
+      refreshed=1
+      continue
+    fi
     if ((waited == 0)); then
       say "Greenbone is still loading its tests (after the CVE data, usually under an hour). Waiting; Ctrl-C is safe."
     fi
@@ -496,7 +510,11 @@ fixture() {
     load | rescan)
       # A real Greenbone test that names the CVE, from this lab's own feed.
       oid=$(fixture_test)
-      [[ -n "$oid" ]] || fail "Greenbone's feed is still loading (no test for $FIXTURE_CVE yet): make greenbone-wait, then run this again"
+      if [[ -z "$oid" ]]; then
+        [[ -n "$(fixture_candidates)" ]] &&
+          fail "Greenbone sends its tests without their CVE references (a stale cache after a first load): make greenbone-wait refreshes it, then run this again"
+        fail "Greenbone's feed is still loading (no test for $FIXTURE_CVE yet): make greenbone-wait, then run this again"
+      fi
       if [[ -z "$task" ]]; then
         out=$(gmp_admin "<create_task><name>$task_name</name><target id=\"0\"/><comment>Smoke test fixture: imported, never scanned</comment></create_task>")
         gmp_ok <<<"$out" || fail "could not create the fixture's container task"
