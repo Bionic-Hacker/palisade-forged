@@ -525,7 +525,7 @@ login() {
 
 Greenbone Community Edition is running.
 
-  Web interface (this machine only)  https://localhost:$GREENBONE_WEB_PORT
+  Web interface (this machine only)  http://localhost:$GREENBONE_WEB_PORT
                                      user admin, password $GREENBONE_ADMIN_PASSWORD
 
 In Palisade Forged: Integrations > Register a tool
