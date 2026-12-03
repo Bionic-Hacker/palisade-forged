@@ -34,7 +34,7 @@ Trust it only if its SHA-256 is exactly:
 ```
 
 Print it again any time with `make greenbone-login`. The admin password for Greenbone's own web
-interface (http://localhost:9392) is printed there too. The lab's passwords and certificate are
+interface (https://localhost:9443) is printed there too. The lab's passwords and certificate are
 in `lab/greenbone/state/`, which is git-ignored and readable only by you.
 
 ## Connect Palisade Forged

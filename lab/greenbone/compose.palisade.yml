@@ -5,8 +5,9 @@
 #
 # What changes, and why:
 #   * the admin account gets a generated password instead of the published admin/admin;
-#   * the web interface listens on this machine only, on one port (9392); upstream's port 443 is
-#     dropped so the lab never competes for the machine's HTTPS port;
+#   * the web interface (HTTPS) listens on this machine only, on port 9443 instead of 443, so the
+#     lab never competes for the machine's HTTPS port; upstream's port 9392 only redirects to 443,
+#     so it is dropped;
 #   * gvmd's management protocol (GMP) is reached through a small TLS relay, gmp-tls, on
 #     Palisade's internal palisade-tools network as https://greenbone-gmp:9390. gvmd itself only
 #     listens on a Unix socket; the relay presents a certificate made by make greenbone, which
@@ -22,7 +23,7 @@ services:
 
   nginx:
     ports: !override
-      - "127.0.0.1:${GREENBONE_WEB_PORT:-9392}:9392"
+      - "127.0.0.1:${GREENBONE_WEB_PORT:-9443}:443"
 
   ospd-openvas:
     networks: [default, palisade-tools]
