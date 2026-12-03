@@ -320,6 +320,36 @@ wait_for_feed() {
   done
 }
 
+gmp_observer() { # gmp_observer <xml> : the same as gmp_admin, signed in as the Observer
+  local xml=$1
+  # shellcheck disable=SC1091
+  source "$STATE/greenbone.env"
+  local auth="<authenticate><credentials><username>$PALISADE_USER</username><password>$PALISADE_GREENBONE_PASSWORD</password></credentials></authenticate>"
+  printf '<r>'
+  printf '%s%s' "$auth" "$xml" | compose exec -T gvmd socat -t 120 - UNIX-CONNECT:/run/gvmd/gvmd.sock
+  printf '</r>'
+}
+
+observer_sees() { # observer_sees <task id> : true if the Observer can read the task
+  gmp_observer "<get_tasks task_id=\"$1\"/>" 2>/dev/null | gmp_ok 2>/dev/null
+}
+
+share_with_observer() { # share_with_observer <task id> : let the Observer read this task and its reports
+  # gvmd ignores <observers> inside create_task (measured on 26.43), so it is set afterwards, and
+  # the result is checked by signing in as the Observer rather than trusted.
+  local task=$1 out user
+  observer_sees "$task" && return 0
+  out=$(gmp_admin "<modify_task task_id=\"$task\"><observers>$PALISADE_USER</observers></modify_task>")
+  gmp_ok <<<"$out" || fail "could not name $PALISADE_USER as an observer of task $task"
+  observer_sees "$task" && return 0
+  # Naming an observer is a read permission on the task; grant it directly if the name did not take.
+  user=$(find_id "<get_users filter=\"name=$PALISADE_USER\"/>" './/user')
+  [[ -n "$user" ]] || fail "Greenbone has no $PALISADE_USER user: make greenbone"
+  out=$(gmp_admin "<create_permission><name>get_tasks</name><subject id=\"$user\"><type>user</type></subject><resource id=\"$task\"><type>task</type></resource><comment>Palisade Forged: the Observer reads this task</comment></create_permission>")
+  gmp_ok <<<"$out" || fail "could not let $PALISADE_USER read task $task"
+  observer_sees "$task" || fail "$PALISADE_USER still cannot see task $task after it was shared: docker logs palisade-greenbone-gvmd-1"
+}
+
 find_id() { # find_id <get command> <path> : the id of the first match, or nothing
   gmp_admin "$1" | xml_get "$2" id
 }
@@ -335,10 +365,11 @@ scan() {
   fi
   task=$(find_id '<get_tasks filter="name=&quot;Palisade lab scan&quot;"/>' './/task')
   if [[ -z "$task" ]]; then
-    out=$(gmp_admin "<create_task><name>Palisade lab scan</name><config id=\"$SCAN_CONFIG\"/><target id=\"$target\"/><scanner id=\"$SCANNER\"/><observers>$PALISADE_USER</observers></create_task>")
+    out=$(gmp_admin "<create_task><name>Palisade lab scan</name><config id=\"$SCAN_CONFIG\"/><target id=\"$target\"/><scanner id=\"$SCANNER\"/></create_task>")
     gmp_ok <<<"$out" || fail "could not create the scan task"
     task=$(xml_get './/create_task_response' id <<<"$out")
   fi
+  share_with_observer "$task"
   out=$(gmp_admin "<start_task task_id=\"$task\"/>")
   gmp_ok <<<"$out" || fail "could not start the scan (is it already running? make greenbone-status)"
   say "Scanning $TOOLS_SUBNET (Full and fast). It takes 20 to 60 minutes; make greenbone-status shows progress."
@@ -389,10 +420,11 @@ fixture() {
       oid=$(fixture_test)
       [[ -n "$oid" ]] || fail "Greenbone's feed is still loading (no test for $FIXTURE_CVE yet): make greenbone-wait, then run this again"
       if [[ -z "$task" ]]; then
-        out=$(gmp_admin "<create_task><name>$task_name</name><target id=\"0\"/><observers>$PALISADE_USER</observers><comment>Smoke test fixture: imported, never scanned</comment></create_task>")
+        out=$(gmp_admin "<create_task><name>$task_name</name><target id=\"0\"/><comment>Smoke test fixture: imported, never scanned</comment></create_task>")
         gmp_ok <<<"$out" || fail "could not create the fixture's container task"
         task=$(xml_get './/create_task_response' id <<<"$out")
       fi
+      share_with_observer "$task"
       local with=yes
       [[ "$action" == "rescan" ]] && with=no
       out=$(gmp_admin "<create_report><task id=\"$task\"/>$(fixture_report "$with" "$oid")</create_report>")
