@@ -295,7 +295,7 @@ wait_for_tests() {
     need_gvmd
     disk_guard
     if ((waited == 0)); then
-      say "Greenbone is still loading its tests (first start: up to an hour more). Waiting; Ctrl-C is safe."
+      say "Greenbone is still loading its tests (after the CVE data, usually under an hour). Waiting; Ctrl-C is safe."
     fi
     sleep 30
     waited=$((waited + 30))
