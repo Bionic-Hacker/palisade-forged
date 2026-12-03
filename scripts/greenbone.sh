@@ -8,7 +8,7 @@
 #   make greenbone-status   what is running, and the scan's progress
 #   make greenbone-down     stop it (data kept)
 #   make greenbone-destroy  stop it and delete its data, feed, certificate and lab passwords
-#   scripts/greenbone.sh fixture load|rescan|delete <name>
+#   scripts/greenbone.sh fixture load|rescan|delete <name>   (or: fixture purge)
 #                           the smoke test's imported report (a reserved test address only)
 #
 # It runs Greenbone's own compose file from a pinned commit, checked by SHA-256, with Palisade
@@ -258,13 +258,32 @@ feed_ready() {
   gmp_ok <<<"$out" 2>/dev/null
 }
 
-fixture_test() { # the oid of a real Greenbone test for the fixture's CVE, or nothing yet
-  # Greenbone's filter column for an NVT's CVEs is "cve"; older releases also took "cves".
-  local column oid
-  for column in cve cves; do
-    oid=$(find_id "<get_info type=\"nvt\" filter=\"$column~$FIXTURE_CVE rows=1\"/>" './/info' 2>/dev/null)
-    [[ -n "$oid" ]] && { printf '%s\n' "$oid"; return; }
+fixture_test() { # the oid of a real Greenbone test whose references name the fixture's CVE
+  # Greenbone's NVT filter is loose: "cve~CVE-2021-44228" also returned unrelated tests with no
+  # CVE at all (measured on 26.43). So each candidate's own references are checked, and only a
+  # test that lists the CVE itself is used; Palisade imports only results that carry a CVE.
+  local query
+  for query in "cve~$FIXTURE_CVE" "cves~$FIXTURE_CVE" "$FIXTURE_CVE"; do
+    gmp_admin "<get_info type=\"nvt\" filter=\"$query rows=200\" details=\"1\"/>" 2>/dev/null |
+      python3 -c '
+import sys
+import xml.etree.ElementTree as ET  # the local gvmd this script started, not a remote input
+want = sys.argv[1].upper()
+try:
+    root = ET.fromstring(sys.stdin.read())
+except ET.ParseError:
+    sys.exit(1)
+for info in root.iter("info"):
+    nvt = info.find("nvt")
+    if nvt is None:
+        continue
+    if any((r.get("type") or "").lower() == "cve" and (r.get("id") or "").upper() == want for r in nvt.iter("ref")):
+        print(nvt.get("oid") or info.get("id"))
+        sys.exit(0)
+sys.exit(1)
+' "$FIXTURE_CVE" && return 0
   done
+  return 0
 }
 
 tests_loaded() { # how many of Greenbone's tests are in its database so far
@@ -424,6 +443,41 @@ wait_for_import() { # wait_for_import <task id> <report id> : until gvmd has fin
   fail "Greenbone had not finished importing report $report after 3 minutes (task status: ${status:-unknown})"
 }
 
+delete_fixture_task() { # delete_fixture_task <task id> <name> : delete it, and check it is gone
+  # gvmd will not delete a task while a report import is still running, though it may answer OK,
+  # so wait for the task to settle, delete it, and look again.
+  local task=$1 name=$2 out status
+  for _ in $(seq 60); do
+    status=$(gmp_admin "<get_tasks task_id=\"$task\"/>" 2>/dev/null | xml_get './/task/status' 2>/dev/null) || status=""
+    [[ "$status" == "Running" || "$status" == "Requested" || "$status" == "Queued" ]] || break
+    sleep 3
+  done
+  out=$(gmp_admin "<delete_task task_id=\"$task\" ultimate=\"1\"/>")
+  gmp_ok <<<"$out" || fail "could not delete $name"
+  for _ in $(seq 20); do
+    [[ -z "$(find_id "<get_tasks task_id=\"$task\"/>" './/task' 2>/dev/null)" ]] && { say "$name: deleted"; return 0; }
+    sleep 3
+  done
+  fail "$name is still there after it was deleted: delete it in Greenbone's web interface (Scans > Tasks)"
+}
+
+purge_fixtures() { # delete every smoke-test fixture task, e.g. ones a failed run left behind
+  local ids id
+  ids=$(gmp_admin '<get_tasks filter="name~palisade-fixture- rows=-1"/>' | python3 -c '
+import sys
+import xml.etree.ElementTree as ET
+root = ET.fromstring(sys.stdin.read())
+for t in root.iter("task"):
+    name = t.findtext("name") or ""
+    if t.get("id") and name.startswith("palisade-fixture-"):
+        print(t.get("id"), name)
+')
+  [[ -n "$ids" ]] || { say "No fixture tasks left over."; return 0; }
+  while read -r id name; do
+    delete_fixture_task "$id" "$name"
+  done <<<"$ids"
+}
+
 fixture() {
   local action=${1:-} name=${2:-} out task oid
   [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || fail "fixture names are lower-case letters, digits and dashes"
@@ -449,9 +503,7 @@ fixture() {
       ;;
     delete)
       [[ -z "$task" ]] && { say "$task_name: nothing to delete"; return; }
-      out=$(gmp_admin "<delete_task task_id=\"$task\" ultimate=\"1\"/>")
-      gmp_ok <<<"$out" || fail "could not delete $task_name"
-      say "$task_name: deleted"
+      delete_fixture_task "$task" "$task_name"
       ;;
     *) fail "fixture load|rescan|delete <name>" ;;
   esac
@@ -514,6 +566,7 @@ case "${1:-up}" in
   fixture)
     [[ -f "$STATE/greenbone.env" ]] || fail "Greenbone has not been set up here yet: make greenbone"
     shift
+    [[ "${1:-}" == "purge" ]] && { purge_fixtures; exit 0; }
     fixture "$@"
     ;;
   status)
