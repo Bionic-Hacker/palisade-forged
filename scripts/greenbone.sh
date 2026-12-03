@@ -259,13 +259,28 @@ feed_ready() {
 }
 
 fixture_test() { # the oid of a real Greenbone test whose references name the fixture's CVE
-  # Greenbone's NVT filter is loose: "cve~CVE-2021-44228" also returned unrelated tests with no
-  # CVE at all (measured on 26.43). So each candidate's own references are checked, and only a
-  # test that lists the CVE itself is used; Palisade imports only results that carry a CVE.
-  local query
-  for query in "cve~$FIXTURE_CVE" "cves~$FIXTURE_CVE" "$FIXTURE_CVE"; do
-    gmp_admin "<get_info type=\"nvt\" filter=\"$query rows=200\" details=\"1\"/>" 2>/dev/null |
-      python3 -c '
+  # Greenbone's NVT filter is loose: "cve~CVE-2021-44228" returned unrelated tests with no CVE
+  # at all (measured on 26.43). So candidates are gathered first, from the CVE's own record (the
+  # tests that address it) and from the NVT filters, and each is then read on its own: a test is
+  # used only if its own references list the CVE. Palisade imports only results with a CVE.
+  local candidates oid
+  candidates=$(
+    {
+      gmp_admin "<get_info type=\"cve\" info_id=\"$FIXTURE_CVE\" details=\"1\"/>"
+      gmp_admin "<get_info type=\"nvt\" filter=\"cve~$FIXTURE_CVE rows=100\"/>"
+      gmp_admin "<get_info type=\"nvt\" filter=\"$FIXTURE_CVE rows=100\"/>"
+    } 2>/dev/null | python3 -c '
+import re
+import sys
+seen = []
+for oid in re.findall(r"1\.3\.6\.1\.4\.1\.25623\.1\.[0-9.]+", sys.stdin.read()):
+    if oid not in seen:
+        seen.append(oid)
+print("\n".join(seen[:60]))
+'
+  ) || return 0
+  for oid in $candidates; do
+    gmp_admin "<get_info type=\"nvt\" info_id=\"$oid\" details=\"1\"/>" 2>/dev/null | python3 -c '
 import sys
 import xml.etree.ElementTree as ET  # the local gvmd this script started, not a remote input
 want = sys.argv[1].upper()
@@ -273,15 +288,9 @@ try:
     root = ET.fromstring(sys.stdin.read())
 except ET.ParseError:
     sys.exit(1)
-for info in root.iter("info"):
-    nvt = info.find("nvt")
-    if nvt is None:
-        continue
-    if any((r.get("type") or "").lower() == "cve" and (r.get("id") or "").upper() == want for r in nvt.iter("ref")):
-        print(nvt.get("oid") or info.get("id"))
-        sys.exit(0)
-sys.exit(1)
-' "$FIXTURE_CVE" && return 0
+ok = any((r.get("type") or "").lower() == "cve" and (r.get("id") or "").upper() == want for r in root.iter("ref"))
+sys.exit(0 if ok else 1)
+' "$FIXTURE_CVE" && { printf '%s\n' "$oid"; return 0; }
   done
   return 0
 }
