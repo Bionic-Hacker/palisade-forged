@@ -313,7 +313,7 @@ wait_for_feed() {
     fi
     sleep 30
     waited=$((waited + 30))
-    ((waited % 300 == 0)) && say "  still loading after $((waited / 60)) minutes..."
+    ((waited % 300 == 0)) && say "  still loading after $((waited / 60)) minutes: $(tests_loaded) tests so far..."
     ((waited < 7200)) || fail "the feed did not load in 2 hours: docker logs palisade-greenbone-gvmd-1"
   done
 }
