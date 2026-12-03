@@ -54,7 +54,7 @@ and no login is sent. That is the protection working, not a fault.
 make greenbone-wait
 ```
 
-A first start copies Greenbone's feed and loads it into its database: 30 to 90 minutes. Until
+A first start copies Greenbone's feed and loads it into its database: 30 minutes to several hours, depending on the disk. Until
 it has loaded there is nothing to scan with, and the smoke test cannot find the real Greenbone
 test it imports its fixture under. `make greenbone-status` says `Feed: loaded`, or
 `Feed: still loading` with how many tests have loaded so far (about 200,000 when complete).
@@ -65,7 +65,7 @@ test it imports its fixture under. `make greenbone-status` says `Feed: loaded`, 
 make greenbone-scan
 ```
 
-On a first start this waits while Greenbone loads its feed (30 to 90 minutes; Ctrl-C is safe and
+On a first start this waits while Greenbone loads its feed (30 minutes to several hours, depending on the disk; Ctrl-C is safe and
 you can run it again later). Then it creates the target **Palisade tools network**
 (172.30.90.0/24, all IANA-assigned TCP ports) and the task **Palisade lab scan** (Full and fast),
 names `palisade` as its observer, and starts it. A scan takes 20 to 60 minutes:

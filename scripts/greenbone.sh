@@ -3,7 +3,7 @@
 #
 #   make greenbone          start it, create the read-only `palisade` observer, print the login
 #   make greenbone-login    print what to type into Palisade Forged again
-#   make greenbone-wait     wait until the feed has loaded (a first start: 30 to 90 minutes)
+#   make greenbone-wait     wait until the feed has loaded (a first start: 30 minutes to hours)
 #   make greenbone-scan     scan Palisade's tools network (waits for the feed on a first start)
 #   make greenbone-status   what is running, and the scan's progress
 #   make greenbone-down     stop it (data kept)
@@ -13,7 +13,7 @@
 #
 # It runs Greenbone's own compose file from a pinned commit, checked by SHA-256, with Palisade
 # Forged's changes merged over it (lab/greenbone/compose.palisade.yml). The first start copies the
-# vulnerability feed and loads it into Greenbone's database: 30 to 90 minutes, and about 50 GB of
+# vulnerability feed and loads it into Greenbone's database: 30 minutes to several hours, and about 50 GB of
 # disk with its images (it checks first). Greenbone needs about 4 GB of memory while it runs (8 GB
 # recommended); with the Wazuh lab beside it, about 8 GB. It checks before starting, rather than letting the machine swap.
 set -euo pipefail
@@ -33,6 +33,8 @@ SCANNER="08b69003-5fc2-4037-a479-93b440211c73"     # OpenVAS Default (built in)
 TOOLS_SUBNET="172.30.90.0/24"                       # palisade-tools (docker-compose.yml)
 TEST_HOST="192.0.2.10" # RFC 5737 TEST-NET-1: documentation only, never a real host
 FIXTURE_CVE="CVE-2021-44228"
+# A first feed load measured over six hours on a laptop disk (btrfs); GREENBONE_WAIT_HOURS overrides.
+WAIT_LIMIT=$((${GREENBONE_WAIT_HOURS:-12} * 3600))
 
 say() { printf '%s\n' "$*"; }
 fail() { printf 'make greenbone: %s\n' "$*" >&2; exit 2; }
@@ -282,7 +284,7 @@ feed_state() {
   if feed_ready && [[ -n "$(fixture_test)" ]]; then
     say "Feed: loaded (scan configuration, port lists and Greenbone's tests): make greenbone-scan and make smoke-greenbone can run"
   else
-    say "Feed: still loading, $(tests_loaded) tests so far (a first start takes 30 to 90 minutes): make greenbone-wait waits for it"
+    say "Feed: still loading, $(tests_loaded) tests so far (a first start takes 30 minutes to several hours): make greenbone-wait waits for it"
   fi
 }
 
@@ -298,7 +300,7 @@ wait_for_tests() {
     sleep 30
     waited=$((waited + 30))
     ((waited % 300 == 0)) && say "  still loading after $((waited / 60)) minutes: $(tests_loaded) tests so far..."
-    ((waited < 7200)) || fail "no test for $FIXTURE_CVE after 2 hours ($(tests_loaded) tests loaded): docker logs palisade-greenbone-gvmd-1"
+    ((waited < WAIT_LIMIT)) || fail "no test for $FIXTURE_CVE after $((WAIT_LIMIT / 3600)) hours ($(tests_loaded) tests loaded): docker logs palisade-greenbone-gvmd-1"
   done
   say "Greenbone's feed is loaded."
 }
@@ -309,12 +311,12 @@ wait_for_feed() {
     need_gvmd
     disk_guard
     if ((waited == 0)); then
-      say "Greenbone is still loading its feed (first start: 30 to 90 minutes). Waiting; Ctrl-C is safe."
+      say "Greenbone is still loading its feed (a first start takes 30 minutes to several hours, depending on the disk). Waiting; Ctrl-C is safe."
     fi
     sleep 30
     waited=$((waited + 30))
     ((waited % 300 == 0)) && say "  still loading after $((waited / 60)) minutes: $(tests_loaded) tests so far..."
-    ((waited < 7200)) || fail "the feed did not load in 2 hours: docker logs palisade-greenbone-gvmd-1"
+    ((waited < WAIT_LIMIT)) || fail "the feed did not load in $((WAIT_LIMIT / 3600)) hours: docker logs palisade-greenbone-gvmd-1"
   done
 }
 
@@ -428,7 +430,7 @@ Then on the new integration: Certificate > Read the server's certificate.
 Trust it only if its SHA-256 is exactly:
   $(fingerprint)
 Then Check health. To have something to import, run a scan: make greenbone-scan
-(a first start loads the feed for 30 to 90 minutes before the scan can begin).
+(a first start loads the feed for 30 minutes to several hours before the scan can begin).
 EOF
 }
 

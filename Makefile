@@ -115,7 +115,7 @@ greenbone: ## Start Greenbone (OpenVAS) beside the stack (~4 GB RAM, ~20 GB disk
 greenbone-login: ## Print the Greenbone address, login and certificate fingerprint to enter in Palisade Forged
 	./scripts/greenbone.sh login
 
-greenbone-wait: ## Wait until Greenbone's feed has loaded (a first start takes 30 to 90 minutes)
+greenbone-wait: ## Wait until Greenbone's feed has loaded (a first start takes 30 minutes to several hours, depending on the disk)
 	./scripts/greenbone.sh wait
 
 greenbone-scan: ## Scan Palisade's tools network with Greenbone (waits for the feed on a first start)

@@ -42,7 +42,7 @@ Results without a CVE (weak ciphers, default logins, exposed management pages) a
 
 ## Proving it
 
-Greenbone's feed takes 30 to 90 minutes to load, too slow for every pull request, so CI runs the smoke test against a stand-in gvmd that speaks GMP over TLS with its own certificate. It is the same stand-in the unit and integration tests use. On the owner's machine, `make smoke-greenbone` runs against the real Greenbone. It imports a report into a container task: Log4Shell, found by a real Greenbone test looked up in the lab's own feed, on 192.0.2.10, an address reserved for documentation. A sync opens it with a three-day, forensic-triage deadline. A clean rescan of the same address resolves it.
+Greenbone's feed takes 30 minutes to several hours, depending on the disk to load, too slow for every pull request, so CI runs the smoke test against a stand-in gvmd that speaks GMP over TLS with its own certificate. It is the same stand-in the unit and integration tests use. On the owner's machine, `make smoke-greenbone` runs against the real Greenbone. It imports a report into a container task: Log4Shell, found by a real Greenbone test looked up in the lab's own feed, on 192.0.2.10, an address reserved for documentation. A sync opens it with a three-day, forensic-triage deadline. A clean rescan of the same address resolves it.
 
 ## What testing found
 
@@ -55,3 +55,5 @@ The same run then showed the feed stuck at `0 tests so far`, with the desktop wa
 
 
 Restarting after the disk was cleared found two more faults. Greenbone's database container had been removed mid-setup when the disk filled, and Docker kept its network entry, so `make greenbone` could not start it again (`endpoint ... already exists`). And `make greenbone-wait` then waited fifty minutes on `0 tests so far` for a manager that was not running: the shell helper that checks Greenbone's answers accepted an empty answer as success. Now `make greenbone` and `make greenbone-down` clear a stale entry from Greenbone's own network when none of its containers remain, an empty answer is an error, and both waits stop at once if Greenbone's manager is not running.
+
+The reload then ran for more than seven hours. The CVE years before 2024 took a minute or two each, 2024 alone took two hours, and the step after the CVEs ran for hours with no log line while PostgreSQL wrote over 100 GB. The likely reason is the owner's root filesystem, btrfs, which copies data on every rewrite, where a database rewrites the same pages constantly. The two-hour limit on `make greenbone-wait` would have given up on a load that was still working, so it is now twelve hours (`GREENBONE_WAIT_HOURS` overrides it), and the messages no longer promise 90 minutes. Turning copy-on-write off for the database volumes is the next step for this machine (Chapter 21).

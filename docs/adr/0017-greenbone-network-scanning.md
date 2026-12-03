@@ -83,7 +83,7 @@ when the machine cannot hold it, naming the Wazuh lab when it is the reason; a f
 needs about 50 GB of disk with its images and feed (measured on a first start).
 
 ## Decision: proving it without a feed in CI
-Greenbone's feed takes 30 to 90 minutes to load, too slow for every pull request. CI runs
+Greenbone's feed takes 30 minutes to several hours, depending on the disk to load, too slow for every pull request. CI runs
 `make smoke-greenbone` against a stand-in gvmd (`backend/tests/fake_gmp.py`) that speaks GMP over
 TLS with its own certificate. On the owner's machine, the same smoke test runs against the real
 Greenbone: it imports a report into a container task (Log4Shell, found by a real Greenbone test
