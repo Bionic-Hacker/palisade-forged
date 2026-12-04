@@ -17,6 +17,7 @@ from app.core.remediation import Tier
 from app.core.request_context import request_context
 from app.db.session import get_db
 from app.models.detection import Severity
+from app.models.finding import FindingKind
 from app.schemas.approvals import ApprovalOut
 from app.schemas.exceptions import ExceptionRequest
 from app.schemas.vulnerabilities import (
@@ -44,6 +45,8 @@ def filters(
     opened_within_hours: int | None = Query(default=None, ge=1, le=24 * 365),
     cve: str | None = Query(default=None, max_length=32, pattern=r"^[A-Za-z0-9._-]+$"),
     package: str | None = Query(default=None, max_length=255),
+    kind: FindingKind | None = None,
+    nvt: str | None = Query(default=None, max_length=64, pattern=r"^[0-9]+(\.[0-9]+){3,40}$"),
     tier: list[Tier] | None = Query(default=None),  # noqa: B008
     overdue: bool = False,
     kev: bool | None = None,
@@ -58,6 +61,8 @@ def filters(
         opened_within_hours=opened_within_hours,
         cve=cve,
         package=package,
+        kind=kind,
+        nvt=nvt,
         tier=tier,
         overdue=overdue,
         kev=kev,

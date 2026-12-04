@@ -41,7 +41,8 @@ class ExceptionSummary(BaseModel):
 class ExceptionOut(ExceptionSummary):
     finding_id: uuid.UUID
     cve: str
-    package_name: str
+    package_name: str | None  # a package vulnerability's
+    port: str | None = None  # a network vulnerability's, e.g. 443/tcp (ADR-0017)
     host_name: str | None
     finding_status: FindingStatus
     remediation_tier: Tier | None

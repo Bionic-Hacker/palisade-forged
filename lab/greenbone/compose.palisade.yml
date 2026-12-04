@@ -1,0 +1,56 @@
+# Palisade Forged's changes to Greenbone Community Edition's official compose file (pinned by
+# commit and SHA-256 in scripts/greenbone.sh). `make greenbone` merges this file over Greenbone's
+# own compose.yaml, so the upstream file stays untouched and upgrading is a pin bump. See
+# docs/runbooks/greenbone-lab.md and ADR-0017.
+#
+# What changes, and why:
+#   * the admin account gets a generated password instead of the published admin/admin;
+#   * the web interface (HTTPS) listens on this machine only, on port 9443 instead of 443, so the
+#     lab never competes for the machine's HTTPS port; upstream's port 9392 only redirects to 443,
+#     so it is dropped;
+#   * gvmd's management protocol (GMP) is reached through a small TLS relay, gmp-tls, on
+#     Palisade's internal palisade-tools network as https://greenbone-gmp:9390. gvmd itself only
+#     listens on a Unix socket; the relay presents a certificate made by make greenbone, which
+#     Palisade Forged pins, and runs unprivileged on a read-only filesystem;
+#   * the scanner joins palisade-tools, so a scan sees what Palisade's tools network holds (the
+#     Wazuh lab, Palisade's API) and nothing beyond it: that network is internal.
+# Needs Docker Compose 2.24.4 or later (the !override tag).
+
+services:
+  gvmd:
+    environment:
+      PASSWORD: ${GREENBONE_ADMIN_PASSWORD:?run make greenbone}
+
+  nginx:
+    ports: !override
+      - "127.0.0.1:${GREENBONE_WEB_PORT:-9443}:443"
+
+  ospd-openvas:
+    networks: [default, palisade-tools]
+
+  gmp-tls:
+    # gvmd's own image already carries socat (its health check uses it): no new image to trust.
+    image: registry.community.greenbone.net/community/gvmd:stable
+    entrypoint: ["socat"]
+    command:
+      - "OPENSSL-LISTEN:9390,fork,reuseaddr,cert=/certs/gmp.pem,verify=0,openssl-min-proto-version=TLS1.2"
+      - "UNIX-CONNECT:/run/gvmd/gvmd.sock"
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    volumes:
+      - gvmd_socket_vol:/run/gvmd
+      - ${GREENBONE_STATE:?run make greenbone}/gmp.pem:/certs/gmp.pem:ro
+    ports:
+      - "127.0.0.1:${GREENBONE_GMP_PORT:-9390}:9390" # this machine only: the smoke test's check
+    networks:
+      default: {}
+      palisade-tools:
+        aliases: [greenbone-gmp]
+    depends_on: [gvmd]
+
+networks:
+  palisade-tools:
+    external: true

@@ -61,7 +61,9 @@ _INTEL_LOCK_KEY = 7_142_026_503
 INTEL_RETRY_SECONDS = 3600  # after a failed refresh, try again within the hour
 TICK_SECONDS = 30  # how often the audit export runs; syncs run every sync interval
 HEARTBEAT = Path(tempfile.gettempdir()) / "palisade-worker-heartbeat"
-SYNCING = sorted(k for k, c in CONNECTORS.items() if c.syncs_assets or c.syncs_alerts)
+SYNCING = sorted(
+    k for k, c in CONNECTORS.items() if c.syncs_assets or c.syncs_alerts or c.syncs_scan_results
+)
 
 
 @dataclass

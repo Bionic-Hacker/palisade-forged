@@ -87,6 +87,7 @@ def next_totp_step() -> None:
 
 
 def main() -> int:
+    smoke.log_to("smoke-wazuh")
     print(f"Palisade Forged Wazuh smoke test against {smoke.WEB}")
     run = secrets.token_hex(3)
     password = lab_setting("PALISADE_WAZUH_PASSWORD")
@@ -178,6 +179,7 @@ def main() -> int:
     print(f"        {health.get('detail')}")
 
     hosts: dict[str, dict[str, str]] = {}
+    started = time.monotonic()
     for _ in range(12):  # the lab agent can take a minute or two to enroll
         status, sync = engineer.call("POST", f"{base}/sync", token=token)
         if status != 200:
@@ -192,7 +194,7 @@ def main() -> int:
     check(
         "a sync brings Wazuh's agents into Assets",
         status == 200 and len(hosts) >= 2,
-        str(hosts.keys()),
+        f"{list(hosts)} after waiting {time.monotonic() - started:.0f} s",
     )
     check(
         "every synced asset is labelled LIVE and names this integration",
@@ -244,6 +246,7 @@ def main() -> int:
     print(f"        {health.get('detail')}")
 
     detections: list[dict[str, object]] = []
+    started = time.monotonic()
     for _ in range(16):  # a fresh lab writes its first alerts within a few minutes
         status, sync = engineer.call("POST", f"{ibase}/sync", token=token)
         status, page = engineer.call("GET", "/api/v1/detections?provenance=LIVE", token=token)
@@ -251,7 +254,11 @@ def main() -> int:
         if detections:
             break
         time.sleep(15)
-    check("a sync brings Wazuh's alerts into Detections", bool(detections), str(sync))
+    check(
+        "a sync brings Wazuh's alerts into Detections",
+        bool(detections),
+        f"{sync} after waiting {time.monotonic() - started:.0f} s",
+    )
     print(f"        {sync.get('detail') if isinstance(sync, dict) else sync}")
     check(
         "detections are labelled LIVE, with a severity and the agent's host",
@@ -778,6 +785,7 @@ def audit_alerts(
     found: list[dict[str, object]] = []
     relaxed: list[dict[str, object]] = []
     excepted: list[dict[str, object]] = []
+    started = time.monotonic()
     for _ in range(24):  # export (30 s tick) -> agent -> manager -> indexer: a minute or two
         engineer.call("POST", f"{ibase}/sync", token=token)
         single = single or palisade_detections(FAILED_SIGN_IN_RULE)
@@ -787,27 +795,30 @@ def audit_alerts(
         if found and relaxed and excepted:
             break
         time.sleep(15)
+    waited = f"not back after waiting {time.monotonic() - started:.0f} s"
     # Earlier in this run a host was marked internal and a risk exception was granted: both must
     # reach the people watching Wazuh, not only the people who did them.
     check(
         "marking a host internal comes back from Wazuh as rule 100214",
         bool(relaxed),
-        str(relaxed[0]["title"]) if relaxed else "",
+        str(relaxed[0]["title"]) if relaxed else waited,
     )
     check(
         "granting a risk exception comes back from Wazuh as rule 100215, naming the CVE",
         bool(excepted) and "CVE-2099-90002" in str(excepted[0]["title"]),
-        str(excepted[0]["title"]) if excepted else "",
+        str(excepted[0]["title"]) if excepted else waited,
     )
     # Two checks, so a failure says where the chain stopped: nothing from the audit trail reached
     # Wazuh (export, agent, rules), or single events did but the correlation rule did not fire.
     check(
         "a failed sign-in reaches Wazuh and comes back as rule 100201",
         bool(single),
+        waited,
     )
     check(
         "the burst comes back as Palisade's brute-force detection (rule 100202)",
         bool(found),
+        waited,
     )
     if not found:
         return

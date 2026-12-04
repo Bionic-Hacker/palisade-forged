@@ -106,7 +106,7 @@ function PackageRows({
   onPick,
 }: {
   groups: PackageGroup[];
-  onPick: (pkg: string) => void;
+  onPick: (g: PackageGroup) => void;
 }) {
   return (
     <table>
@@ -114,7 +114,7 @@ function PackageRows({
         <tr>
           <th scope="col">Deadline</th>
           <th scope="col">Worst</th>
-          <th scope="col">Package</th>
+          <th scope="col">Package or test</th>
           <th scope="col">Remediation</th>
           <th scope="col">CVEs</th>
           <th scope="col">Hosts</th>
@@ -122,7 +122,9 @@ function PackageRows({
       </thead>
       <tbody>
         {groups.map((g) => (
-          <tr key={`${g.package_name}|${g.condition ?? ""}`}>
+          <tr
+            key={`${g.kind ?? "package_vulnerability"}|${g.nvt_oid ?? g.package_name}|${g.condition ?? ""}`}
+          >
             <td>
               <Deadline
                 tier={g.most_urgent_tier}
@@ -142,14 +144,23 @@ function PackageRows({
               <button
                 type="button"
                 className="text-left hover:text-brass"
-                onClick={() => onPick(g.package_name)}
+                onClick={() => onPick(g)}
                 aria-label={`Show each finding for ${g.package_name}`}
               >
                 {g.package_name}
               </button>
-              <div className="font-mono text-xs text-ink-faint">
-                {g.versions.join(", ") || "version unknown"}
-              </div>
+              {g.kind === "network_vulnerability" ? (
+                <div className="flex flex-wrap items-center gap-1 text-xs text-ink-faint">
+                  <Label tone="muted">NETWORK</Label>
+                  <span className="font-mono">
+                    {g.versions.join(", ") || "host-level"}
+                  </span>
+                </div>
+              ) : (
+                <div className="font-mono text-xs text-ink-faint">
+                  {g.versions.join(", ") || "version unknown"}
+                </div>
+              )}
             </td>
             <td className="text-sm">
               <Remediation condition={g.condition} fixed={g.fixed_version} />
@@ -350,14 +361,28 @@ function HostRow({
           )}
         </td>
         <td>
-          {v.package_name}
-          <div className="font-mono text-xs text-ink-faint">
-            {[v.package_version, v.package_arch].filter(Boolean).join(" · ") ||
-              "version unknown"}
-          </div>
+          {v.network ? (
+            <>
+              <span className="font-mono text-xs">{v.network.port_label}</span>{" "}
+              <Label tone="muted">NETWORK</Label>
+              <div className="text-xs text-ink-faint">{v.network.nvt_name}</div>
+            </>
+          ) : (
+            <>
+              {v.package_name}
+              <div className="font-mono text-xs text-ink-faint">
+                {[v.package_version, v.package_arch]
+                  .filter(Boolean)
+                  .join(" · ") || "version unknown"}
+              </div>
+            </>
+          )}
         </td>
         <td className="text-sm">
-          <Remediation condition={v.condition} fixed={v.fixed_version} />
+          <Remediation
+            condition={v.network ? v.network.solution : v.condition}
+            fixed={v.fixed_version}
+          />
         </td>
         <td>
           {v.host_name ?? "Unknown"}
@@ -421,8 +446,39 @@ function HostRow({
               <dd className="whitespace-pre-wrap">{v.title ?? "None"}</dd>
               <dt className="text-ink-faint">Reference</dt>
               <dd>{nvd(v.cve)}</dd>
-              <dt className="text-ink-faint">Tool says</dt>
-              <dd>{v.condition ?? "No condition given"}</dd>
+              {v.network ? (
+                <>
+                  {/* Text from the scanner: rendered as text, never as markup. */}
+                  <dt className="text-ink-faint">Found at</dt>
+                  <dd className="font-mono text-xs">
+                    {v.network.host_ip} · {v.network.port_label}
+                  </dd>
+                  <dt className="text-ink-faint">Greenbone test</dt>
+                  <dd>
+                    {v.network.nvt_name}{" "}
+                    <span className="font-mono text-xs text-ink-faint">
+                      {v.network.nvt_oid}
+                    </span>
+                  </dd>
+                  <dt className="text-ink-faint">Confidence</dt>
+                  <dd>
+                    {v.network.qod !== null
+                      ? `${v.network.qod}% quality of detection`
+                      : "Not stated"}
+                  </dd>
+                  <dt className="text-ink-faint">Fix</dt>
+                  <dd className="whitespace-pre-wrap">
+                    {v.network.solution
+                      ? `${v.network.solution_type ? `${v.network.solution_type}: ` : ""}${v.network.solution}`
+                      : "No fix named by the scanner"}
+                  </dd>
+                </>
+              ) : (
+                <>
+                  <dt className="text-ink-faint">Tool says</dt>
+                  <dd>{v.condition ?? "No condition given"}</dd>
+                </>
+              )}
               <dt className="text-ink-faint">Score</dt>
               <dd>
                 {v.score !== null
@@ -532,7 +588,7 @@ export function Vulnerabilities() {
   const session = useSession();
   const [url, setUrl] = useSearchParams();
   const [view, setView] = useState<View>(
-    url.get("package") ? "host" : "package",
+    url.get("package") || url.get("nvt") ? "host" : "package",
   );
   const [q, setQ] = useState(url.get("q") ?? "");
   const [search, setSearch] = useState(q);
@@ -540,8 +596,11 @@ export function Vulnerabilities() {
   const [status, setStatus] = useState("open");
   const [opened, setOpened] = useState("");
   const [deadline, setDeadline] = useState(url.get("deadline") ?? "");
+  const [kind, setKind] = useState(url.get("kind") ?? "");
   const [open, setOpen] = useState<string | null>(null);
   const pkg = url.get("package") ?? "";
+  const nvt = url.get("nvt") ?? "";
+  const nvtName = url.get("test") ?? nvt;
   const asset = url.get("asset") ?? "";
   useEffect(() => {
     const timer = setTimeout(() => setSearch(q.trim()), 300);
@@ -563,6 +622,8 @@ export function Vulnerabilities() {
     params.append("tier", "3d");
   } else if (deadline) params.set("tier", deadline);
   if (pkg) params.set("package", pkg);
+  if (nvt) params.set("nvt", nvt);
+  if (kind) params.set("kind", kind);
   if (asset) params.set("asset_id", asset);
   const query = params.toString();
   const suffix = query ? `?${query}` : "";
@@ -579,15 +640,25 @@ export function Vulnerabilities() {
     isIntelStatus,
   );
 
-  const pick = (name: string) => {
+  const pick = (g: PackageGroup) => {
     const next = new URLSearchParams(url);
-    next.set("package", name);
+    next.delete("package");
+    next.delete("nvt");
+    next.delete("test");
+    if (g.kind === "network_vulnerability" && g.nvt_oid) {
+      next.set("nvt", g.nvt_oid);
+      next.set("test", g.package_name);
+    } else {
+      next.set("package", g.package_name);
+    }
     setUrl(next);
     setView("host");
   };
   const clearScope = () => {
     const next = new URLSearchParams(url);
     next.delete("package");
+    next.delete("nvt");
+    next.delete("test");
     next.delete("asset");
     setUrl(next);
   };
@@ -597,9 +668,9 @@ export function Vulnerabilities() {
         "No vulnerabilities match these filters."
       ) : (
         <>
-          No vulnerabilities yet. Connect the Wazuh indexer: the packages its
-          agents report are checked against Wazuh&apos;s vulnerability feed, and
-          findings arrive with each sync
+          No vulnerabilities yet. Connect the Wazuh indexer, whose agents report
+          the packages on each host, or Greenbone, whose scans find what each
+          host exposes on the network. Findings arrive with each sync
           {session.can("integrations:read") ? (
             <>
               {" "}
@@ -622,7 +693,7 @@ export function Vulnerabilities() {
       <PageHeader
         crumb="02 EXPOSURE / VULNERABILITIES"
         title="Vulnerabilities"
-        description="CVEs in the packages your tools report, grouped into the upgrades that fix them, most urgent first. Each deadline follows CISA BOD 26-04; a finding resolves only when a complete read from the tool no longer reports it."
+        description="CVEs in the packages your agents report and on the services your network scans find, grouped into the fixes that remove them, most urgent first. Each deadline follows CISA BOD 26-04; a finding resolves only on proof: a complete read from the tool, or a finished scan of its host, no longer reports it."
       />
       {page.state === "ready" && <Tiles open={page.data.open} />}
       <Section
@@ -630,7 +701,7 @@ export function Vulnerabilities() {
         aside={
           view === "package"
             ? groups.state === "ready"
-              ? `${groups.data.total} packages`
+              ? `${groups.data.total} remediations`
               : undefined
             : page.state === "ready"
               ? `${page.data.total} shown${page.data.total > page.data.items.length ? `, worst ${page.data.items.length}` : ""}`
@@ -648,7 +719,7 @@ export function Vulnerabilities() {
             aria-pressed={view === "package"}
             onClick={() => setView("package")}
           >
-            By package
+            By remediation
           </Button>
           <Button
             size="sm"
@@ -658,16 +729,18 @@ export function Vulnerabilities() {
           >
             By host
           </Button>
-          {(pkg || asset) && (
+          {(pkg || nvt || asset) && (
             <span className="flex items-center gap-2 text-xs text-ink-muted">
-              <Label tone="muted">{pkg ? `PACKAGE ${pkg}` : "ONE HOST"}</Label>
+              <Label tone="muted">
+                {pkg ? `PACKAGE ${pkg}` : nvt ? `TEST ${nvtName}` : "ONE HOST"}
+              </Label>
               <button type="button" className="underline" onClick={clearScope}>
                 show all
               </button>
             </span>
           )}
         </div>
-        <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-5">
+        <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-6">
           <TextField
             label="Search"
             placeholder="CVE, package or host"
@@ -689,6 +762,15 @@ export function Vulnerabilities() {
                 {TIER_LABELS[t]}
               </option>
             ))}
+          </SelectField>
+          <SelectField
+            label="Source"
+            value={kind}
+            onChange={(e) => setKind(e.target.value)}
+          >
+            <option value="">Packages and network</option>
+            <option value="package_vulnerability">Packages (agents)</option>
+            <option value="network_vulnerability">Network scans</option>
           </SelectField>
           <SelectField
             label="Severity"
@@ -749,7 +831,7 @@ export function Vulnerabilities() {
                   <th scope="col">Deadline</th>
                   <th scope="col">Severity</th>
                   <th scope="col">CVE</th>
-                  <th scope="col">Package</th>
+                  <th scope="col">Package or service</th>
                   <th scope="col">Remediation</th>
                   <th scope="col">Host</th>
                   <th scope="col">Opened</th>

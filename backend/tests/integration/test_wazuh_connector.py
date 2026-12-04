@@ -300,7 +300,7 @@ def test_only_tools_with_assets_sync(db_client: TestClient, eng: dict[str, str])
     created = db_client.post(
         "/api/v1/integrations",
         headers=eng,
-        json={"connector": "openvas", "name": "Scanner", "mode": "SIMULATED"},
+        json={"connector": "fleet", "name": "Fleet", "mode": "SIMULATED"},
     ).json()
     refused = db_client.post(f"/api/v1/integrations/{created['id']}/sync", headers=eng)
     assert refused.json()["error"]["code"] == "sync_not_supported"

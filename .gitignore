@@ -4,6 +4,8 @@ backups/
 # make wazuh: the fetched upstream deployment and the generated lab secrets.
 lab/wazuh/upstream/
 lab/wazuh/state/
+lab/greenbone/upstream/
+lab/greenbone/state/
 .env
 .env.*
 !.env.example
@@ -54,3 +56,4 @@ docs/book/build/
 
 # Public CA certificates, not secrets: Amazon RDS (backend/certs/README.md)
 !backend/certs/rds-global-bundle.pem
+logs/

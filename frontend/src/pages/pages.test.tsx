@@ -677,13 +677,80 @@ describe("Vulnerabilities", () => {
     expect(await screen.findByText("openssl")).toBeInTheDocument();
     expect(screen.getByText("3.0.13")).toBeInTheDocument(); // "Upgrade to 3.0.13"
     expect(screen.getByRole("link", { name: "CVE-2023-0286" })).toHaveAttribute("href", "https://nvd.nist.gov/vuln/detail/CVE-2023-0286");
-    expect(screen.getByRole("button", { name: "By package" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "By remediation" })).toHaveAttribute("aria-pressed", "true");
     // The tiles count everything open.
     expect(screen.getByText("new · 7 days")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show each finding for openssl" }));
     expect(await screen.findByRole("button", { name: "CVE-2023-0286" })).toBeInTheDocument();
     expect(screen.getByText("PACKAGE openssl")).toBeInTheDocument();
     expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities?package=openssl");
+  });
+
+  it("shows network findings by their Greenbone test, port and fix, as text", async () => {
+    const oid = "1.3.6.1.4.1.25623.1.0.104999";
+    const network = finding({
+      id: "n-1",
+      kind: "network_vulnerability",
+      cve: "CVE-2023-48795",
+      severity: "medium",
+      score: 5.9,
+      category: "Network",
+      package_name: null,
+      package_version: null,
+      package_arch: null,
+      condition: null,
+      fixed_version: null,
+      title: "SSH Terrapin",
+      agent_id: null,
+      integration_name: "Greenbone lab",
+      source_ref: `10.20.1.15|22/tcp|${oid}|CVE-2023-48795`,
+      network: {
+        host_ip: "10.20.1.15",
+        port: 22,
+        protocol: "tcp",
+        port_label: "22/tcp",
+        nvt_oid: oid,
+        nvt_name: "SSH Terrapin <script>alert(1)</script>",
+        qod: 80,
+        solution_type: "VendorFix",
+        solution: "Update the SSH server.",
+      },
+    });
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/vulnerabilities": { status: 200, body: { items: [network], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package": {
+        status: 200,
+        body: {
+          items: [group({ kind: "network_vulnerability", nvt_oid: oid, package_name: "SSH Terrapin", condition: "Update the SSH server.", fixed_version: null, versions: ["22/tcp"], cves: ["CVE-2023-48795"], cve_count: 1 })],
+          total: 1,
+        },
+      },
+      [`GET /api/v1/vulnerabilities?nvt=${oid}`]: { status: 200, body: { items: [network], total: 1, open } },
+      "GET /api/v1/vulnerabilities?kind=network_vulnerability": { status: 200, body: { items: [network], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package?kind=network_vulnerability": { status: 200, body: { items: [], total: 0 } },
+    });
+    const user = userEvent.setup();
+    at("/vulnerabilities");
+    // A network remediation is one Greenbone test and its fix, with the ports it was found on.
+    expect(await screen.findByRole("button", { name: "Show each finding for SSH Terrapin" })).toBeInTheDocument();
+    expect(screen.getByText("NETWORK")).toBeInTheDocument();
+    expect(screen.getByText("22/tcp")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show each finding for SSH Terrapin" }));
+    expect(await screen.findByText("TEST SSH Terrapin")).toBeInTheDocument();
+    expect(sent.map((r) => r.path)).toContain(`/api/v1/vulnerabilities?nvt=${oid}`);
+    // The finding names where it was found, and the scanner's words stay text.
+    await user.click(await screen.findByRole("button", { name: "CVE-2023-48795" }));
+    expect(screen.getByText("10.20.1.15 · 22/tcp")).toBeInTheDocument();
+    expect(screen.getByText("80% quality of detection")).toBeInTheDocument();
+    expect(screen.getByText("VendorFix: Update the SSH server.")).toBeInTheDocument();
+    expect(screen.getAllByText(/SSH Terrapin <script>alert\(1\)<\/script>/).length).toBeGreaterThan(0);
+    expect(document.querySelector("script")).toBeNull();
+    // The source filter asks for network scans only.
+    await user.click(screen.getByRole("button", { name: "show all" }));
+    await user.selectOptions(screen.getByLabelText("Source"), "network_vulnerability");
+    await waitFor(() => expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities?kind=network_vulnerability"));
   });
 
   it("puts deadlines first: KEV, forensic triage, overdue, and the reason why", async () => {

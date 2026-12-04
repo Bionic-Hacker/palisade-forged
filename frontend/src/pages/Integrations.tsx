@@ -157,7 +157,7 @@ function Register({
         <div className="self-end text-xs text-ink-faint">
           {mode === "LIVE" &&
             connector?.ingestion === "push" &&
-            "This tool sends data in. Ingest tokens arrive with ingestion in Phase 2."}
+            "This tool sends data in. Ingest tokens arrive with push ingestion, in a later phase."}
           {mode === "LIVE" &&
             connector?.ingestion === "import" &&
             "Results come in as exported report files."}
@@ -407,7 +407,9 @@ function Actions({
           </Button>
         )}
         {integration.status === "ACTIVE" &&
-          (connector?.syncs_assets || connector?.syncs_alerts) && (
+          (connector?.syncs_assets ||
+            connector?.syncs_alerts ||
+            connector?.syncs_scan_results) && (
             <Button
               size="sm"
               disabled={busy}
@@ -422,11 +424,13 @@ function Actions({
                 })
               }
             >
-              {connector?.syncs_vulnerabilities
-                ? "Sync alerts and vulnerabilities"
-                : connector?.syncs_alerts
-                  ? "Sync alerts"
-                  : "Sync assets"}
+              {connector?.syncs_scan_results
+                ? "Sync scan results"
+                : connector?.syncs_vulnerabilities
+                  ? "Sync alerts and vulnerabilities"
+                  : connector?.syncs_alerts
+                    ? "Sync alerts"
+                    : "Sync assets"}
             </Button>
           )}
         {integration.mode === "LIVE" &&

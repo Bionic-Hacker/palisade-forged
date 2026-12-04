@@ -11,7 +11,8 @@ Each connector states:
 The catalog is code, reviewed like code. A tenant connects an *integration*: an instance of a
 connector with its own address and credential (app/models/integration.py). Deep, per-tool health
 checks and data ingestion arrive connector by connector in Phase 2: Wazuh first (ADR-0009), which
-signs in for its health check and syncs its agents into Assets.
+signs in for its health check and syncs its agents into Assets. Greenbone's scanner follows in
+Phase 3 (ADR-0017), over its own protocol, GMP, rather than HTTP.
 """
 
 from __future__ import annotations
@@ -83,6 +84,8 @@ class Connector:
     syncs_alerts: bool = False
     # Reads the vulnerabilities its agents report, with each alerts sync (ADR-0012).
     syncs_vulnerabilities: bool = False
+    # Reads its scans' finished reports into network findings on "Sync scan results" (ADR-0017).
+    syncs_scan_results: bool = False
 
 
 _C = Connector
@@ -192,9 +195,11 @@ CONNECTORS: Mapping[str, Connector] = MappingProxyType(
                 HealthCheck.HTTP,
                 CredentialKind.USERNAME_PASSWORD,
                 frozenset({_D.VULNERABILITIES}),
-                "Network vulnerability scanning: scan tasks and results (Greenbone Community "
-                "Edition).",
-                default_port=9392,
+                "Network vulnerability scanning (Greenbone Community Edition): the finished "
+                "reports of the scan tasks a read-only Observer may see, over GMP (port 9390).",
+                default_port=9390,
+                authenticated_health=True,
+                syncs_scan_results=True,
             ),
             _C(
                 "nuclei",

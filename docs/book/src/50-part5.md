@@ -1,16 +1,20 @@
 <div class="part" markdown="1">
-<p class="part-num">Part V</p>
+<p class="part-num">Part VI</p>
 # Looking forward {#part-5}
 <p class="part-lede">What comes next, and the limits this volume leaves open.</p>
 </div>
 
-# 20 · Next slices and open gaps {#ch-20}
+# 21 · Next slices and open gaps {#ch-21}
 
-## Phase 2 closes; Phase 3 is OpenVAS
+## Phase 3, after Slice 1
 
-Phase 2 ends here: findings have deadlines, an accountable way to carry risk, and a monthly report, and the evidence for every control is in `docs/phase-2-exit-review.md`. At the phase gate the owner gave network scanning a phase of its own. Phase 3 brings OpenVAS (Greenbone Community Edition) scanning the lab's hosts from the network, which sees what an agent cannot, for example a service listening that no package explains. Its first slice imports scan results read-only: findings carrying a CVE join the same table with the same deadlines, and the report counts them without change. Results with no CVE, scan scope and scheduling under approval, and rescan verification follow in later slices.
+Phase 2 ended with findings that carry deadlines, an accountable way to carry risk, and a monthly report; the evidence for each control is in `docs/phase-2-exit-review.md`. Phase 3's first slice (Chapter 20) adds Greenbone's scans as a second source of vulnerability findings, read-only, CVE by CVE. The slices after it:
 
-Greenbone runs as its own lab beside Wazuh, and `make greenbone` checks the machine's free memory before starting. In a cloud deployment the platform runs in AWS, but a network scanner has to sit where it can reach the hosts it scans, so the design keeps Greenbone's scanner separable from its manager: a sensor in each network, connecting back over a pinned link, as commercial scanners do.
+- **Results without a CVE.** Weak ciphers, default logins and exposed management pages, which Greenbone finds and Slice 1 only counts, with a deadline policy of their own.
+- **Scans under approval.** An approved scan scope (which networks, which hours), and Palisade starting and scheduling scans within it, with four eyes on any change to the scope.
+- **Rescan to verify.** After a fix, a rescan of just that host, so a finding can be closed on proof the same day rather than at the next scheduled scan.
+
+In a cloud deployment the platform runs in AWS, but a network scanner has to sit where it can reach the hosts it scans, so the design keeps Greenbone's scanner separable from its manager: a sensor in each network, connecting back over a pinned link, as commercial scanners do. The connector does not change.
 
 Phase 0's priority and SLA model (P1 to P5, 7 to 180 days) was replaced in Slice 6 by CISA BOD 26-04's deadlines (Chapter 16).
 
@@ -32,9 +36,12 @@ The update broke one test, and the break was worth more than the fix. The tenant
 | Wazuh's indexer admin password is the published lab default | Usable by anything on the machine that reaches the dashboard | The dashboard listens only on this machine and the indexer is unpublished; changing it is part of the cloud deployment |
 | Detections are read-only | Triage needs acknowledge, assign and close | Recorded beside a detection with Incidents (Phase 4), never by editing it |
 | The report is computed from every finding on each request | Slow at tens of thousands of hosts | Aggregate in SQL or a nightly summary when it matters |
+| Greenbone's lab images are pulled by tag | An upstream image could change under the same tag | The compose file is pinned by commit and SHA-256; pin the images by digest once Greenbone's registry can be resolved in CI |
+| Greenbone results without a CVE are counted, not imported | A weak cipher or default login has no deadline yet | Phase 3: their own deadline policy |
+| Palisade does not start scans | A scan runs only when someone starts it in Greenbone | Phase 3: scans within an approved scope |
 | Restore re-sends exported audit records | Wazuh may see records twice after a restore | Accepted: the chain check is unaffected and nothing is lost |
-{: .caption="Table 20.1 · Gaps carried into the next volume"}
+{: .caption="Table 21.1 · Gaps carried into the next volume"}
 
 ## How this book grows
 
-Each merged slice adds its chapter to Part II or III, and any procedure it changes is updated in Part IV in the same pass. Appendices A to E are regenerated from the repository at each update. The colophon records which slices a printing covers.
+Each merged slice adds its chapter to the part for its phase (II, III or IV), and any procedure it changes is updated in Part V in the same pass. Appendices A to E are regenerated from the repository at each update. The colophon records which slices a printing covers.

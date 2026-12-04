@@ -8,12 +8,12 @@ It has two jobs.
 
 **It is a technical record.** Parts I to III explain what was built, why it was built that way, and how each control is proven. Every claim in them comes from the repository: an architecture decision record (ADR), a test, a CI run, or the owner's localhost check. Where something was found broken and fixed, the book says so and says how.
 
-**It is a runbook.** Part IV is the operating manual. Anyone with a Linux or WSL machine, Docker and the repository can follow it to build the platform from nothing, connect the Wazuh lab, take and restore backups, rotate keys, and diagnose the failures met so far. Its procedures carry only commands that have been run and have worked.
+**It is a runbook.** Part V is the operating manual. Anyone with a Linux or WSL machine, Docker and the repository can follow it to build the platform from nothing, connect the Wazuh lab, take and restore backups, rotate keys, and diagnose the failures met so far. Its procedures carry only commands that have been run and have worked.
 
 ## Who it is for
 
 - **A security engineer or architect** reviewing the design: start with Chapter 2, then read any chapter in Parts II and III; each stands alone.
-- **An operator** running the platform: go straight to Part IV. Appendix A lists every command.
+- **An operator** running the platform: go straight to Part V. Appendix A lists every command.
 - **A hiring manager or security team lead**: Chapter 1 (what it is and why), Chapter 10 (the Phase 1 evidence) and Chapter 14 (the latest slice, including what CI and the owner's check caught).
 
 ## Conventions
@@ -28,7 +28,7 @@ It has two jobs.
 
 </div>
 
-Procedures in Part IV use a fixed layout: **When** to run it, **Before you start**, numbered **Steps**, the **Expected result**, and **If it fails**. Warnings that can cost data are marked as such.
+Procedures in Part V use a fixed layout: **When** to run it, **Before you start**, numbered **Steps**, the **Expected result**, and **If it fails**. Warnings that can cost data are marked as such.
 
 ## What this volume does not claim
 

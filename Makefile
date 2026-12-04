@@ -6,6 +6,8 @@ GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79
 .PHONY: help env env-check dev down logs clean migrate smoke verify-hardening create-tenant create-admin \
         verify-audit refresh-intel rotate-keys new-key backup restore upgrade-db db-guard image-freshness permissions-matrix install test \
         wazuh wazuh-login wazuh-status wazuh-down wazuh-destroy smoke-wazuh book \
+        greenbone greenbone-login greenbone-wait greenbone-scan greenbone-status greenbone-down \
+        greenbone-destroy smoke-greenbone \
         test-backend test-frontend lint typecheck security secrets-scan lock-backend precommit check
 
 help: ## Show available targets
@@ -106,6 +108,30 @@ wazuh-destroy: ## Stop the Wazuh lab and delete its data, certificates and lab p
 
 smoke-wazuh: ## End to end against the Wazuh lab: register, pin, sign in, sync (make dev and make wazuh first)
 	python3 scripts/smoke-wazuh.py
+
+greenbone: ## Start Greenbone (OpenVAS) beside the stack (~4 GB RAM, ~20 GB disk; docs/runbooks/greenbone-lab.md)
+	./scripts/greenbone.sh up
+
+greenbone-login: ## Print the Greenbone address, login and certificate fingerprint to enter in Palisade Forged
+	./scripts/greenbone.sh login
+
+greenbone-wait: ## Wait until Greenbone's feed has loaded (a first start takes 30 minutes to several hours, depending on the disk)
+	./scripts/greenbone.sh wait
+
+greenbone-scan: ## Scan Palisade's tools network with Greenbone (waits for the feed on a first start)
+	./scripts/greenbone.sh scan
+
+greenbone-status: ## Show Greenbone's containers and its scans' progress
+	./scripts/greenbone.sh status
+
+greenbone-down: ## Stop Greenbone (its data and feed are kept)
+	./scripts/greenbone.sh down
+
+greenbone-destroy: ## Stop Greenbone and delete its data, feed, certificate and lab passwords
+	./scripts/greenbone.sh destroy
+
+smoke-greenbone: ## End to end against Greenbone: register, pin, sign in as the Observer, sync, resolve (make dev and make greenbone first)
+	python3 scripts/smoke-greenbone.py
 
 book: ## Build the project book PDF into docs/book/out/ (docs/book/README.md)
 	@test -x docs/book/.venv/bin/python || python3 -m venv docs/book/.venv

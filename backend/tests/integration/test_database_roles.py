@@ -42,6 +42,7 @@ EXPECTED_APP_PRIVILEGES: dict[str, set[str]] = {
     "findings": {"SELECT", "INSERT"},
     "finding_vulnerability": {"SELECT", "INSERT"},
     "finding_events": {"SELECT", "INSERT"},  # history: never edited, never deleted
+    "finding_network": {"SELECT", "INSERT"},  # where a scan found it (ADR-0017)
     "risk_exceptions": {"SELECT", "INSERT"},  # granted is final; see the revocation columns
     # Public CVE intelligence, the same for every tenant: the worker fills and refreshes it; a
     # CVE leaving KEV is updated, never deleted (ADR-0013).
@@ -125,6 +126,11 @@ EXPECTED_APP_COLUMN_PRIVILEGES: dict[tuple[str, str], set[str]] = {
             "reference",
             "published_at",
         )
+    },
+    # What the scanner observes; the host, port, protocol and test are fixed at insert.
+    **{
+        ("finding_network", column): {"UPDATE"}
+        for column in ("nvt_name", "qod", "solution_type", "solution", "task_id", "report_id")
     },
 }
 
