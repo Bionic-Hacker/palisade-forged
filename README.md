@@ -121,7 +121,9 @@ make wazuh-down     # stop it; its data is kept
 
 [The Wazuh lab](docs/runbooks/wazuh-lab.md),
 [backup and restore](docs/runbooks/backup-restore.md) and
-[key rotation](docs/runbooks/key-rotation.md) say when and how. Keep `PALISADE_BACKUP_PASSPHRASE`
+[key rotation](docs/runbooks/key-rotation.md) say when and how. On a machine whose root filesystem
+is btrfs, [Docker's data without copy-on-write](docs/runbooks/docker-on-btrfs.md) is a one-time step
+before the Greenbone lab. Keep `PALISADE_BACKUP_PASSPHRASE`
 and `PALISADE_MFA_ENCRYPTION_KEY` from `.env` in a password manager: without them no backup can be
 restored.
 

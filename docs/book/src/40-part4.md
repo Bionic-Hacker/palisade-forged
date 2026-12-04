@@ -469,3 +469,15 @@ To scan the lab's hosts from the network (Chapter 20, `docs/runbooks/greenbone-l
 | Sync: `incomplete read, nothing resolved` | A scan is still running, or a report was cut short | Sync again when the scan is Done |
 | `N without a CVE not imported` | Results that name no CVE | Expected in this slice |
 {: .caption="Table R14.1 · The Greenbone lab"}
+
+# R15 · Docker's data without copy-on-write (btrfs machines) {#r-15}
+
+Once, on a lab machine whose root filesystem is btrfs (`docs/runbooks/docker-on-btrfs.md`). btrfs copies data on every rewrite; a database rewrites the same pages constantly, so Greenbone's first feed load wrote over 100 GB and took more than seven hours (Chapter 20), and Docker's data sat inside every system snapshot. A subvolume of its own, with copy-on-write off, fixes both. The trade-off: no btrfs checksums or compression for Docker's data, and system snapshots no longer include it; `make backup` covers Palisade's database.
+
+1. **Look first** (read-only): `findmnt -no FSTYPE -T /var/lib/docker` must say `btrfs`; `docker info` shows whether images live under `/var/lib/containerd` too.
+2. **Back up**: `make backup`.
+3. **Stop**: `make greenbone-destroy`, `make wazuh-down`, `docker compose down` (never `-v`), then `sudo systemctl stop docker.socket docker.service`.
+4. **New subvolume**: move `/var/lib/docker` aside to `/var/lib/docker.old`, `btrfs subvolume create /var/lib/docker`, `chattr +C` on it. *Expected:* `lsattr -d` shows `C`.
+5. **Copy the volumes**: `cp -a --reflink=never` of `volumes/` from the old folder. Images are rebuilt, not copied.
+6. **Start and rebuild**: start Docker; `make dev`, `make smoke`, `make wazuh`, `make smoke-wazuh`, `make greenbone`, `make greenbone-wait`; re-pin Greenbone's new certificate in Palisade; `make smoke-greenbone`.
+7. **After a day**: delete `/var/lib/docker.old`. Until then it is the way back: swap the two folders with Docker stopped.
