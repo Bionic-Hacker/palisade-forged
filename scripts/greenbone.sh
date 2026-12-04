@@ -85,9 +85,14 @@ memory_check() {
 }
 
 disk_free_mb() { # free space where Docker keeps its data, in MB (nothing if unknown)
-  local root
-  root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null) || return 0
-  df -Pm "$root" 2>/dev/null | awk 'NR == 2 {print $4}'
+  # Never fails: a lookup that goes wrong means "unknown", and the checks then say so instead of
+  # ending the script silently (seen on a btrfs subvolume a user cannot stat: df printed nothing).
+  local root out
+  root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null) || root=""
+  [[ -n "$root" ]] || root=/var/lib/docker
+  out=$(df -Pm "$root" 2>/dev/null || df -Pm "$(dirname "$root")" 2>/dev/null || true)
+  awk 'NR == 2 && $4 ~ /^[0-9]+$/ {print $4}' <<<"$out"
+  return 0
 }
 
 disk_check() {
@@ -95,7 +100,10 @@ disk_check() {
   # past 20 GB while it loads, so about 50 GB in all; the disk must keep room for Palisade too.
   local free
   free=$(disk_free_mb)
-  [[ -n "$free" ]] || return 0
+  if [[ -z "$free" ]]; then
+    say "Note: could not read the free disk space where Docker keeps its data; Greenbone needs about 50 GB on a first start."
+    return 0
+  fi
   if [[ ! -d "$STATE" ]] && ((free < 50000)); then
     say "About $((free / 1024)) GB free where Docker keeps its data; Greenbone needs about 50 GB free on a first start (13 GB of images, the rest its feed)."
     [[ "${GREENBONE_SKIP_DISK_CHECK:-}" == "1" ]] || exit 2
