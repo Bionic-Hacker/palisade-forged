@@ -477,7 +477,9 @@ Once, on a lab machine whose root filesystem is btrfs (`docs/runbooks/docker-on-
 1. **Look first** (read-only): `findmnt -no FSTYPE -T /var/lib/docker` must say `btrfs`; `docker info` shows whether images live under `/var/lib/containerd` too.
 2. **Back up**: `make backup`.
 3. **Stop**: `make greenbone-destroy`, `make wazuh-down`, `docker compose down` (never `-v`), then `sudo systemctl stop docker.socket docker.service`.
+   Then delete Docker's `br-` network bridges: the new Docker reuses their addresses, and a stale bridge keeps the route (the stack runs, but nothing reaches it).
+
 4. **New subvolume**: move `/var/lib/docker` aside to `/var/lib/docker.old`, `btrfs subvolume create /var/lib/docker`, `chattr +C` on it. *Expected:* `lsattr -d` shows `C`.
-5. **Copy the volumes**: `cp -a --reflink=never` of `volumes/` from the old folder. Images are rebuilt, not copied.
+5. **Copy the volumes**: `cp -a --reflink=never`, volume by volume, Greenbone's left out. *Expected:* no `FAILED`, equal counts. Images are rebuilt, not copied.
 6. **Start and rebuild**: start Docker; `make dev`, `make smoke`, `make wazuh`, `make smoke-wazuh`, `make greenbone`, `make greenbone-wait`; re-pin Greenbone's new certificate in Palisade; `make smoke-greenbone`.
 7. **After a day**: delete `/var/lib/docker.old`. Until then it is the way back: swap the two folders with Docker stopped.

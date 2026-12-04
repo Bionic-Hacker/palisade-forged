@@ -62,6 +62,19 @@ sudo systemctl stop containerd     # containerd only
 systemctl is-active docker         # expect: inactive
 ```
 
+Then remove Docker's network bridges. The new Docker creates its networks afresh, with new names
+but the same addresses; a bridge left behind by the old one keeps its route, so traffic to the
+containers goes to a bridge with nothing on it (found on the owner's machine: the stack ran, but
+`localhost:8080` reset every connection).
+
+```bash
+for b in $(ip -br link | awk '/^br-/{print $1}'); do sudo ip link delete "$b"; done
+ip -br link | grep -c '^br-'       # expect: 0
+```
+
+Only Docker names bridges `br-` followed by twelve characters; a virtual-machine bridge such as
+`virbr0` is not touched. In fish, wrap the loop in `bash -c '...'`.
+
 ## 4. Make the new subvolume
 
 ```bash
@@ -78,10 +91,26 @@ copy-on-write. A subvolume nested in the root subvolume is not part of its snaps
 
 ## 5. Copy the volumes across
 
+Every volume except Greenbone's (rebuilt in step 7), one at a time, naming any that fail. It runs
+in `bash`, because fish does not expand `*` in a folder only root can read:
+
 ```bash
-sudo cp -a --reflink=never /var/lib/docker.old/volumes /var/lib/docker/
+sudo bash -c '
+  mkdir /var/lib/docker/volumes
+  chown --reference=/var/lib/docker.old/volumes /var/lib/docker/volumes
+  chmod --reference=/var/lib/docker.old/volumes /var/lib/docker/volumes
+  cd /var/lib/docker.old/volumes || exit 1
+  for v in * .[!.]*; do
+    [ -e "$v" ] || continue
+    case "$v" in palisade-greenbone_*) continue ;; esac
+    cp -a --reflink=never "$v" /var/lib/docker/volumes/ || echo "FAILED: $v"
+  done
+  echo copy finished'
+sudo bash -c 'ls /var/lib/docker.old/volumes | grep -vc ^palisade-greenbone_; ls /var/lib/docker/volumes | wc -l'
 sudo lsattr -d /var/lib/docker/volumes/palisade_db-data-18/_data    # expect a C
 ```
+
+*Expected:* no `FAILED` line, the two counts equal, and a `C` on the database's folder.
 
 `--reflink=never` makes real copies, so the new files are written without copy-on-write. Images are
 not copied: they are rebuilt or downloaded again. Greenbone's volumes are gone already (step 2).
@@ -102,6 +131,7 @@ make dev                  # rebuilds Palisade's images; sign in as usual
 make smoke
 make wazuh
 make smoke-wazuh
+make greenbone-destroy    # type destroy; clears its lab files (its volumes were not copied)
 make greenbone            # a new Greenbone, a new certificate
 make greenbone-wait       # the first feed load; overnight is fine
 ```
@@ -146,3 +176,5 @@ Palisade's database needs it, `make restore FILE=backups/palisade-<time>.dump.gp
 | `cp` stops with `No space left on device` | Not enough free space for the volumes | Go back; free space; start again from step 3 |
 | `docker volume ls` is missing a volume | The copy missed it | Go back; nothing is lost |
 | `make dev` cannot reach the database | The volume copy is incomplete | `make restore FILE=...` with the step 1 backup, or go back |
+| Containers are healthy but `localhost:8080` resets, and containers cannot resolve names | A bridge left by the old Docker holds the same addresses (`ip -br addr` shows two `br-` with one subnet, one `DOWN`) | Delete the `br-` bridges that `docker network ls` does not list (`ip link delete`) |
+| `smoke-wazuh` misses rules 100214 and 100215 right after `make wazuh` | The Wazuh agent starts reading the audit file at its end; events written before it was watching are not read | Run `make smoke-wazuh` again once Wazuh is up |
