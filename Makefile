@@ -109,7 +109,7 @@ wazuh-destroy: ## Stop the Wazuh lab and delete its data, certificates and lab p
 smoke-wazuh: ## End to end against the Wazuh lab: register, pin, sign in, sync (make dev and make wazuh first)
 	python3 scripts/smoke-wazuh.py
 
-greenbone: ## Start Greenbone (OpenVAS) beside the stack (~4 GB RAM, ~20 GB disk; docs/runbooks/greenbone-lab.md)
+greenbone: ## Start Greenbone (OpenVAS) beside the stack (~4 GB RAM, ~50 GB disk on a first start; docs/runbooks/greenbone-lab.md)
 	./scripts/greenbone.sh up
 
 greenbone-login: ## Print the Greenbone address, login and certificate fingerprint to enter in Palisade Forged
