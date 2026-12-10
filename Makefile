@@ -141,7 +141,7 @@ labs-storage-status: ## Where the labs keep their data, and how much
 	./scripts/lab-storage.sh status
 
 ssd-check: ## Is anything using the labs' disk? Says whether it is safe to unplug
-	./scripts/lab-storage.sh check
+	@./scripts/lab-storage.sh check || true # the verdict is the output; scripts call the script for its exit code
 
 ssd-eject: ## Stop the labs using the labs' disk, unmount it and power it off
 	./scripts/lab-storage.sh eject
