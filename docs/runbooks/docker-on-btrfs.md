@@ -152,8 +152,21 @@ If `rm` says `Operation not permitted` on some folders, they are btrfs subvolume
 storage driver made them): list them with `sudo btrfs subvolume list -o /var/lib/docker.old` and
 remove each with `sudo btrfs subvolume delete <path>`, then run `rm` again.
 
-Space held by older system snapshots comes back only as snapper rotates them out (`sudo snapper
-list`).
+If `df` barely moves, system snapshots are holding the space: every snapshot taken before the move,
+or while `docker.old` still existed, contains a copy of Docker's old data (on the owner's machine,
+48 GB came back only once they were deleted). List them, delete those, then take a fresh snapshot
+as your new rollback point; it no longer includes Docker, which now has its own subvolume:
+
+```bash
+sudo snapper list                       # note the numbers up to the move, and any taken since
+sudo snapper delete <first>-<last>      # for example 223-234; never the one marked as booted (*)
+sudo snapper create -d "After Docker moved to its own subvolume"
+sudo btrfs subvolume list -d /          # snapshots still being freed; empty when done
+df -h /
+```
+
+btrfs frees deleted snapshots in the background; give it a few minutes. The trade-off: you can no
+longer roll the system back to before those snapshots.
 
 ## Going back (any time before step 8)
 
@@ -177,4 +190,6 @@ Palisade's database needs it, `make restore FILE=backups/palisade-<time>.dump.gp
 | `docker volume ls` is missing a volume | The copy missed it | Go back; nothing is lost |
 | `make dev` cannot reach the database | The volume copy is incomplete | `make restore FILE=...` with the step 1 backup, or go back |
 | Containers are healthy but `localhost:8080` resets, and containers cannot resolve names | A bridge left by the old Docker holds the same addresses (`ip -br addr` shows two `br-` with one subnet, one `DOWN`) | Delete the `br-` bridges that `docker network ls` does not list (`ip link delete`) |
+| `rm -rf /var/lib/docker.old` frees almost nothing | System snapshots still hold the old data | Step 8: delete the snapshots from before the move, then take a new one |
+| `make greenbone` stops with no message after the memory note | `df` as your user cannot enter the new subvolume (its folder is root-only); fixed in `scripts/greenbone.sh` | Pull the latest; the disk check now reads the parent folder |
 | `smoke-wazuh` misses rules 100214 and 100215 right after `make wazuh` | The Wazuh agent starts reading the audit file at its end; events written before it was watching are not read | Run `make smoke-wazuh` again once Wazuh is up |

@@ -482,4 +482,6 @@ Once, on a lab machine whose root filesystem is btrfs (`docs/runbooks/docker-on-
 4. **New subvolume**: move `/var/lib/docker` aside to `/var/lib/docker.old`, `btrfs subvolume create /var/lib/docker`, `chattr +C` on it. *Expected:* `lsattr -d` shows `C`.
 5. **Copy the volumes**: `cp -a --reflink=never`, volume by volume, Greenbone's left out. *Expected:* no `FAILED`, equal counts. Images are rebuilt, not copied.
 6. **Start and rebuild**: start Docker; `make dev`, `make smoke`, `make wazuh`, `make smoke-wazuh`, `make greenbone`, `make greenbone-wait`; re-pin Greenbone's new certificate in Palisade; `make smoke-greenbone`.
-7. **After a day**: delete `/var/lib/docker.old`. Until then it is the way back: swap the two folders with Docker stopped.
+7. **After a day**: delete `/var/lib/docker.old`. Until then it is the way back: swap the two folders with Docker stopped. If `df` barely moves, system snapshots hold the old data: delete the snapshots taken before the move or while the old folder existed, then take a fresh one (on the owner's machine, 48 GB came back this way).
+
+On the owner's machine the move went through with every smoke test passing on the new subvolume (Palisade, Wazuh and Greenbone), after three surprises now in the runbook: bridges left by the old Docker held the routes for the reused subnets, `df` could not read the root-only subvolume as an ordinary user, and the space freed by deleting the old folder stayed held by system snapshots until they were deleted.
