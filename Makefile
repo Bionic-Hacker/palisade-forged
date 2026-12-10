@@ -7,6 +7,7 @@ GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79
         verify-audit refresh-intel rotate-keys new-key backup restore upgrade-db db-guard image-freshness permissions-matrix install test \
         wazuh wazuh-login wazuh-status wazuh-down wazuh-destroy smoke-wazuh book \
         greenbone greenbone-login greenbone-wait greenbone-scan greenbone-status greenbone-down \
+        labs-storage labs-storage-internal labs-storage-status ssd-check ssd-eject ssd-mount \
         greenbone-destroy smoke-greenbone \
         test-backend test-frontend lint typecheck security secrets-scan lock-backend precommit check
 
@@ -129,6 +130,24 @@ greenbone-down: ## Stop Greenbone (its data and feed are kept)
 
 greenbone-destroy: ## Stop Greenbone and delete its data, feed, certificate and lab passwords
 	./scripts/greenbone.sh destroy
+
+labs-storage: ## Keep the labs' data on another disk, e.g. DIR=/mnt/evo/palisade-labs (moves and checks it; docs/runbooks/lab-storage.md)
+	./scripts/lab-storage.sh use "$(DIR)"
+
+labs-storage-internal: ## Move the labs' data back into Docker's own volumes on the internal disk
+	./scripts/lab-storage.sh internal
+
+labs-storage-status: ## Where the labs keep their data, and how much
+	./scripts/lab-storage.sh status
+
+ssd-check: ## Is anything using the labs' disk? Says whether it is safe to unplug
+	./scripts/lab-storage.sh check
+
+ssd-eject: ## Stop the labs using the labs' disk, unmount it and power it off
+	./scripts/lab-storage.sh eject
+
+ssd-mount: ## Mount the labs' disk again after plugging it back in
+	./scripts/lab-storage.sh mount
 
 smoke-greenbone: ## End to end against Greenbone: register, pin, sign in as the Observer, sync, resolve (make dev and make greenbone first)
 	python3 scripts/smoke-greenbone.py

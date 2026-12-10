@@ -36,6 +36,11 @@ All commands run from the repository root. `make help` prints the current list.
 | `make greenbone` | Start the Greenbone (OpenVAS) lab beside the stack; checks memory first |
 | `make greenbone-login` | Print the GMP address, the Observer's login and the certificate fingerprint |
 | `make greenbone-wait` | Wait until Greenbone's feed has loaded (first start: 30 minutes to several hours, depending on the disk) |
+| `make labs-storage DIR=…` | Keep the labs' data on another disk (moves and checks it); `make labs-storage-internal` moves it back |
+| `make labs-storage-status` | Where the labs keep their data, and how much |
+| `make ssd-check` | Is anything using the labs' disk? Safe to unplug? |
+| `make ssd-eject` | Stop the labs using it, unmount it and power it off |
+| `make ssd-mount` | Mount the labs' disk again after plugging it back in |
 | `make greenbone-scan` | Scan Palisade's tools network (waits for the feed on a first start) |
 | `make greenbone-status` · `make greenbone-down` | Show progress · stop the Greenbone lab (data kept) |
 | `make greenbone-destroy` | Delete Greenbone's data, feed, certificate and lab passwords |
@@ -147,6 +152,7 @@ Installed by `make wazuh` from `lab/wazuh/palisade/palisade_rules.xml`. Rules 10
 | 0015 | The vulnerability management report | 18 |
 | 0016 | PostgreSQL 18, and a tested path between major versions | 19 |
 | 0017 | Network vulnerability findings from Greenbone (OpenVAS) | 20 |
+| 0018 | The labs' data on another disk; Palisade Forged's stays internal | R16 |
 {: .caption="Table E.1 · Decision records in docs/adr/"}
 
 # F · Glossary {#app-f}

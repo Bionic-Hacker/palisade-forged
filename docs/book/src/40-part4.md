@@ -485,3 +485,17 @@ Once, on a lab machine whose root filesystem is btrfs (`docs/runbooks/docker-on-
 7. **After a day**: delete `/var/lib/docker.old`. Until then it is the way back: swap the two folders with Docker stopped. If `df` barely moves, system snapshots hold the old data: delete the snapshots taken before the move or while the old folder existed, then take a fresh one (on the owner's machine, 48 GB came back this way).
 
 On the owner's machine the move went through with every smoke test passing on the new subvolume (Palisade, Wazuh and Greenbone), after three surprises now in the runbook: bridges left by the old Docker held the routes for the reused subnets, `df` could not read the root-only subvolume as an ordinary user, and the space freed by deleting the old folder stayed held by system snapshots until they were deleted.
+
+# R16 · The labs' data on another disk (an external SSD) {#r-16}
+
+When the labs outgrow the internal disk, or the machine has to travel (`docs/runbooks/lab-storage.md`, ADR-0018). The labs (Wazuh, Greenbone, later ones) keep their data in folders on another disk; Palisade Forged, Docker and the images stay on the internal one, so Palisade runs with that disk unplugged and only the labs refuse to start without it.
+
+1. **Move the data once**: `make labs-storage DIR=/mnt/evo/palisade-labs`. It stops the labs, copies each volume with owners and modes, compares entries and sizes, and only then removes the old volume. *Expected:* `N volume(s) moved and checked`. Then `make wazuh`, `make greenbone` and their smoke tests, as usual.
+2. **Before unplugging**: `make ssd-check` names everything using the disk (lab containers, running virtual machines, your own programs); `make ssd-eject` stops the labs, unmounts it and powers it off. *Expected:* `Safe to unplug`.
+3. **After plugging it back in**: `make ssd-mount`, then start the labs.
+4. **Back to the internal disk**: `make labs-storage-internal`, the same copy and check the other way.
+
+The guard is the point: with the setting on, a lab starts only when its folder is on a mounted disk other than the one holding `/`. Otherwise Docker would quietly create empty folders on the internal disk, and a lab would start from nothing and fill it.
+
+Tested before the owner's run with a stand-in Docker that kept volumes as real folders and ran the copies through real bind mounts. The data came back identical in both directions (paths, owners, modes, symlinks and SHA-256 of every file); the guard refused a folder recreated on the internal disk; and without the setting both labs build exactly the Docker command they built before. The tests found three places where a failed lookup ended a script silently under its strict error settings, the same mistake as the `df` lookup in R15; every lookup in the new script now reports instead of failing.
+
