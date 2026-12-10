@@ -230,7 +230,15 @@ PY
 )
 }
 
+no_disk_configured() { # no folder given, and the labs use the internal disk: nothing to check
+  [[ -z "${1:-}" ]] && ! lab_storage_on || return 1
+  say "The labs keep their data on the internal disk (no lab/storage.env), so they do not use an"
+  say "external disk. To move them: make labs-storage DIR=/mnt/evo/palisade-labs"
+  say "To check a disk anyway: scripts/lab-storage.sh check /mnt/evo"
+}
+
 check() { # check [folder] : exit 0 when safe to unplug
+  no_disk_configured "${1:-}" && return 0
   local mount
   mount=$(disk_mount "${1:-}")
   if [[ -z "$mount" ]]; then
@@ -253,6 +261,7 @@ check() { # check [folder] : exit 0 when safe to unplug
 }
 
 eject() {
+  no_disk_configured "${1:-}" && return 0
   local mount
   mount=$(disk_mount "${1:-}")
   [[ -n "$mount" ]] || { say "The disk is not mounted: safe to unplug."; return 0; }
