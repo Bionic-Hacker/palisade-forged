@@ -3,6 +3,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import { useSession } from "../auth/session";
 import { isApprovalList, isAuditPage, ROLE_LABELS, type AuditEntry, type Profile } from "../lib/api/schemas";
 import { Button, Wordmark } from "../ui/primitives";
+import { ThemeSwitch } from "../ui/ThemeSwitch";
 import { findItem, visibleNavigation } from "./navigation";
 
 function initials(name: string): string {
@@ -111,6 +112,7 @@ function TopBar({
           </small>
         </div>
       </div>
+      <ThemeSwitch />
       <Button size="sm" onClick={() => void session.signOut()}>
         Sign out
       </Button>
@@ -146,8 +148,8 @@ function Sidebar({ latest, open }: { latest: AuditEntry | null; open: boolean })
                       [
                         "group flex h-9 items-center gap-3 px-6 text-[13px]",
                         isActive
-                          ? "bg-selected font-medium text-[#F3F4F7] hover:text-[#F3F4F7]"
-                          : "text-[#AEB5C1] hover:bg-hover hover:text-ink",
+                          ? "bg-selected font-medium text-ink-strong hover:text-ink-strong"
+                          : "text-nav-ink hover:bg-hover hover:text-ink",
                       ].join(" ")
                     }
                   >

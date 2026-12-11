@@ -15,6 +15,13 @@ can reach, and whether the screen can mislead.
 - **The access token lives in memory only,** in the session module's state, never in
   `localStorage`, `sessionStorage` or a readable cookie (lint and Semgrep ban web storage
   outright). An injected script finds nothing to steal at rest.
+  - *One exception, added 2026-12-10 with the light and dark themes:* `src/lib/theme.ts` (and
+    `public/theme.js`, which runs before the page draws) keep one key, `palisade-theme`, holding
+    `light`, `dark` or `system`. It is not secret and says nothing about the user, and a script
+    that read it would learn only a colour choice. The bans stay in force everywhere else: Semgrep
+    lines in that file carry a `nosemgrep` with the reason, ESLint allows it in that file alone,
+    and ESLint now also bans `window.localStorage` and `globalThis.localStorage`, which it did not
+    catch before.
 - **Reloads restore the session through the refresh cookie** (`__Host-`, HttpOnly, Secure,
   SameSite=Strict), which script cannot read. Refresh tokens rotate, so the interface runs at
   most one refresh at a time: reusing a spent token revokes the whole session (Slice 2).

@@ -34,6 +34,24 @@ export default tseslint.config(
         { name: "localStorage", message: "Never store tokens or security data in localStorage." },
         { name: "sessionStorage", message: "Never store tokens or security data in sessionStorage." },
       ],
+      // The same ban through window.* or globalThis.*, so it cannot be stepped around.
+      "no-restricted-properties": [
+        "error",
+        { object: "window", property: "localStorage", message: "Never store tokens or security data in localStorage." },
+        { object: "window", property: "sessionStorage", message: "Never store tokens or security data in sessionStorage." },
+        { object: "globalThis", property: "localStorage", message: "Never store tokens or security data in localStorage." },
+        { object: "globalThis", property: "sessionStorage", message: "Never store tokens or security data in sessionStorage." },
+      ],
     },
+  },
+  {
+    // The one exception (ADR-0007): the colour theme's preference, one non-sensitive key.
+    files: ["src/lib/theme.ts"],
+    rules: { "no-restricted-properties": "off" },
+  },
+  {
+    // Tests set up and inspect storage to prove the code above behaves.
+    files: ["**/*.test.{ts,tsx}"],
+    rules: { "no-restricted-properties": "off", "no-restricted-globals": "off" },
   },
 );

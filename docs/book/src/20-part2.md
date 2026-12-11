@@ -143,7 +143,7 @@ A Semgrep registry rule flagged the plain-HTTP connection pool used for the lab-
 
 <p class="lede">Sign-in with MFA and first-time setup, the compartmented shell filtered by role, and the first working pages, inside the strict CSP (PR #20).</p>
 
-- **The access token lives in memory only**, never in web storage or a readable cookie; lint and Semgrep ban web storage outright. Reloads restore the session through the `__Host-` refresh cookie (HttpOnly, Secure, SameSite=Strict). The interface runs at most one refresh at a time, because reusing a spent token revokes the session.
+- **The access token lives in memory only**, never in web storage or a readable cookie; lint and Semgrep ban web storage outright. (One exception came later, with the light and dark themes: a single key holding the colour choice, in one file; ADR-0007 records why.) Reloads restore the session through the `__Host-` refresh cookie (HttpOnly, Secure, SameSite=Strict). The interface runs at most one refresh at a time, because reusing a spent token revokes the session.
 - **Access is the server's**: the sidebar shows what the role may use, but the API refuses every request the role cannot make, whatever the screen shows.
 - **The screen never misleads**: modules not yet built say "Planned" and show no sample data; every integration shows what its data is labelled as.
 - **The build stays inside the CSP**: no inline script or HTML (`dangerouslySetInnerHTML` is banned); the MFA QR code is drawn as SVG from a small dependency-free library, so the secret never leaves the page.

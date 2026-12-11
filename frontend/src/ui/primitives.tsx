@@ -10,7 +10,7 @@ const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boo
 
 export function Mark({ size = 24 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#C9AB72" strokeWidth="1.4" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" className="text-brass" aria-hidden="true">
       <path d="M12 1.8 21 5v7c0 5-3.8 8.6-9 10.2C6.8 20.6 3 17 3 12V5z" />
       <path d="M8 17v-6.5l1-1.3 1 1.3V17M11 17V8l1-1.4L13 8v9M14 17v-6.5l1-1.3 1 1.3V17" />
       <path d="M6.5 17.5h11" />
@@ -42,7 +42,7 @@ export function Button({ variant = "default", size = "md", className, type = "bu
       className={cx(
         "rounded-flat border font-medium tracking-[0.02em] whitespace-nowrap cursor-pointer disabled:cursor-not-allowed disabled:opacity-45",
         size === "md" ? "h-10 px-[18px] text-[13px]" : "h-8 px-3 text-xs",
-        variant === "primary" && "border-brass bg-brass font-semibold text-[#14110A] hover:bg-brass-bright",
+        variant === "primary" && "border-brass bg-brass font-semibold text-on-brass hover:bg-brass-bright",
         variant === "default" && "border-rule-strong bg-transparent text-ink hover:bg-hover",
         variant === "danger" && "border-sev-critical/60 bg-transparent text-sev-critical hover:bg-sev-critical/10",
         className,
