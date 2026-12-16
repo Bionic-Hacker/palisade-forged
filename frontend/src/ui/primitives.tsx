@@ -282,7 +282,7 @@ export type Tone = "ok" | "warn" | "bad" | "info" | "neutral" | "brass";
 
 const toneDot: Record<Tone, string> = {
   ok: "bg-ok",
-  warn: "bg-sev-medium",
+  warn: "bg-sev-medium-fill",
   bad: "bg-sev-critical",
   info: "bg-info",
   neutral: "border border-ink-faint",
@@ -389,7 +389,7 @@ const figureText: Record<FigureTone, string> = {
 };
 const figureMark: Record<FigureTone, string> = {
   bad: "bg-sev-critical",
-  warn: "bg-sev-medium",
+  warn: "bg-sev-medium-fill",
   good: "bg-ok",
   neutral: "bg-bronze",
 };

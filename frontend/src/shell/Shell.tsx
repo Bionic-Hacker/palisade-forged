@@ -187,12 +187,14 @@ function Sidebar({
   // wordmark at its top; on small screens it folds away behind "Menu".
   return (
     <div
-      className={`${open ? "block" : "hidden"} bg-sidebar text-sidebar-ink [grid-area:side] md:sticky md:top-0 md:block md:h-screen md:self-start`}
+      className={`${open ? "block" : "hidden"} bg-sidebar text-sidebar-ink [grid-area:side] md:block`}
     >
+      {/* The column carries the verdigris for the page's full height; the menu inside it stays
+          in view while the page scrolls. */}
       <nav
         id="main-navigation"
         aria-label="Main"
-        className="flex h-full flex-col md:overflow-y-auto"
+        className="flex flex-col md:sticky md:top-0 md:h-screen md:overflow-y-auto"
       >
         <NavLink
           to="/"

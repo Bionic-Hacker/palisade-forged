@@ -158,6 +158,10 @@ Risk keeps its own colours, chosen by the owner and always shown with their word
 
 Gold is too light to read as text on white, so in light mode it stays a fill or an outline, and gold-coloured text uses a deep bronze. `src/theme.test.ts` checks every text colour against every surface in both themes, the sidebar's colours against the sidebar, and the text on gold buttons and on solid red chips, all at WCAG AA (4.5:1). The change removed the one exception the old palette carried (red on the selected-row colour). A folded sidebar section uses the HTML `hidden` attribute rather than a CSS class, so screen readers skip its links too; a test checks it.
 
+Command Overview became a dashboard in the same pass: headline figures (open findings, overdue, in CISA KEV, due within seven days, hosts active, on-time rate), a gauge of deadlines met on time against a 90% target, rings of open findings by severity and of hosts by agent status, findings opened and fixed week by week (as lines or as bars, the viewer's choice), open findings by deadline, the hosts with the most open findings, and alerts in the last 24 hours. The report charts follow a period chosen on the page (this month, last month, the last 90 days). Every chart reads endpoints the other pages already use, and each one loads only for a role that may read its data: an executive's dashboard asks for the report and nothing else, and a test proves it.
+
+The charts are drawn as SVG from the theme's tokens rather than with a chart library: nothing new in the supply chain, nothing inline for the strict CSP to refuse, and every colour follows the two themes. Each chart also says what it shows in words, through an accessible name, a legend with the numbers, or a table for screen readers, so shape and colour are never the only way to read it. Chart marks that carry no words use a true yellow for medium and a light gray for low; text keeps the darker shades it needs to be read on white.
+
 # 10 · The Phase 1 exit review {#ch-10}
 
 <p class="lede">Every gate re-run on <code>main</code> for the review, not carried over from the slices (2026-11-27).</p>

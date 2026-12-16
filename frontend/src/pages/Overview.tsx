@@ -5,6 +5,7 @@ import { apiGet, isHealth, isReadiness } from "../lib/api/client";
 import { ROLE_LABELS, type Profile } from "../lib/api/schemas";
 import { visibleNavigation } from "../shell/navigation";
 import { PageHeader, Section, Status } from "../ui/primitives";
+import { Dashboard } from "./Dashboard";
 
 type Check = { state: "checking" } | { state: "ok"; detail: string } | { state: "down"; detail: string };
 
@@ -52,6 +53,7 @@ export function Overview({ profile }: { profile: Profile }) {
         title={`Good to see you, ${profile.display_name.split(" ")[0] ?? profile.display_name}`}
         description="The secured foundation (identity, tenancy, permissions, approvals, provenance) with live data from your tools: Wazuh's agents, alerts and package vulnerabilities, and Greenbone's network scans, each with a CISA BOD 26-04 deadline."
       />
+      <Dashboard />
       <Section title="Platform" aside="Live checks">
         <div aria-label="Service checks" role="region">
           <CheckRow label="API liveness" check={health} />

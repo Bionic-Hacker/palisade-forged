@@ -86,6 +86,8 @@ describe.each([
       "gold-bright",
       "on-gold",
       "on-critical",
+      "sev-medium-fill",
+      "sev-low-fill",
     ])
       expect(palette[t], t).toMatch(/^#[0-9a-fA-F]{6}$/);
   });

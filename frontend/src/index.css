@@ -61,6 +61,9 @@
   --color-sev-high: #ff7a6e;
   --color-sev-medium: #f2c94c;
   --color-sev-low: #c3c9cb;
+  /* Chart marks with no words on them: a true yellow and a light gray in both themes. */
+  --color-sev-medium-fill: #f2c94c;
+  --color-sev-low-fill: #c3c9cb;
   --color-on-critical: #2a0807;
   --color-ok: #4fc98f;
   --color-info: #7ab0ff;
@@ -107,6 +110,8 @@
   --color-sev-high: #b42318;
   --color-sev-medium: #7d6000;
   --color-sev-low: #566164;
+  --color-sev-medium-fill: #e3b52f;
+  --color-sev-low-fill: #b5bcbf;
   --color-on-critical: #ffffff;
   --color-ok: #1c6b44;
   --color-info: #1d54c4;
