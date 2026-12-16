@@ -39,6 +39,12 @@ Before Phase 3 began, the Dependabot backlog, some of it from Phase 1, was clear
 
 The update broke one test, and the break was worth more than the fix. The tenant-isolation test that edits a refresh token's tenant prefix began to get 200 instead of 401. Tried directly, the server refused the edited token and accepted the genuine one: Palisade was right. The new test client files a sign-in's cookie under its own domain, so the test's `cookies.set()` added the edited token beside the genuine one rather than replacing it, and the server read the genuine one. The test now clears the cookie jar, sets the one token, and asserts that only one refresh cookie is present, so a future change in the test client cannot quietly turn this check into one that passes for the wrong reason.
 
+## A test that expired
+
+On 16 December the frontend suite failed on a change that touched only the book. One test checks that a finding with accepted risk shows "Risk accepted" and that nothing in the table reads "overdue". The shared test finding carried a fixed deadline of 13 December, written when that date was two weeks away; once it passed, a second finding in the same table read "overdue by 4 days", and the test failed on every branch. Nothing in the product was wrong.
+
+The fix pins the clock rather than moving the date. Every frontend test now runs at a fixed moment, 1 December 2026 (`frontend/src/test/clock.ts`), with only `Date` faked so user events and timers behave as before. Code that runs while a test file is loaded, outside a test, still sees the real clock, so the Manager Report tests pass that fixed moment to `periodFor` themselves. A fixture date can no longer go stale, because "now" no longer moves.
+
 ## Open gaps
 
 | Gap | Why it matters | Planned answer |

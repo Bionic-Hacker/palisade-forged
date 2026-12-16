@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { periodFor } from "./Report";
 import { describe, expect, it } from "vitest";
 import { App } from "../app/App";
+import { TEST_NOW } from "../test/clock";
 import { authenticated, fakeApi, SHELL } from "../test/fakeApi";
 
 const approval = (over: Record<string, unknown> = {}) => ({
@@ -1018,7 +1019,7 @@ describe("Exceptions", () => {
 });
 
 describe("Manager Report", () => {
-  const [from, to] = periodFor("this-month");
+  const [from, to] = periodFor("this-month", TEST_NOW);
   const reportPath = `/api/v1/reports/vulnerabilities?from=${from}&to=${to}`;
   const csvPath = `/api/v1/reports/vulnerabilities/export?from=${from}&to=${to}`;
   const outcomes = (o: Record<string, unknown> = {}) => ({
