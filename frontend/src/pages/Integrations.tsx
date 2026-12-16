@@ -244,7 +244,7 @@ function CertificatePanel({
       ),
     );
   return (
-    <div className="flex flex-col gap-3 border border-rule bg-canvas p-3 text-[13px]">
+    <div className="flex flex-col gap-3 border border-rule bg-canvas p-3 text-[15px]">
       {error && <Notice tone="error">{error}</Notice>}
       {!cert ? (
         <ButtonRow>
@@ -564,7 +564,7 @@ function LoginPanel({
   return (
     <form
       onSubmit={(e) => void submit(e)}
-      className="flex flex-col gap-3 border border-rule bg-canvas p-3 text-[13px]"
+      className="flex flex-col gap-3 border border-rule bg-canvas p-3 text-[15px]"
       aria-label={`Replace the login for ${integration.name}`}
     >
       {error && <Notice tone="error">{error}</Notice>}

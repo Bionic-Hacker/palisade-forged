@@ -1,40 +1,120 @@
 @import "tailwindcss";
 
 /*
- * Palisade Forged design tokens (Phase 0 design system, approved in the UI mockup).
- * One dark theme: graphite surfaces separated by hairline rules, a single champagne-brass accent
- * for brand and selection, and severity colours used only for risk, always paired with a text
- * label. Everything is flat: no shadows, no rounded cards, no pill badges.
- * Every text/background pair meets WCAG 2.2 AA contrast.
+ * Palisade Forged design tokens: strength, fortification, luxury, wisdom, security, legacy.
+ * Obsidian teal and midnight verdigris carry the surfaces; gold and polished bronze mark brand,
+ * selection and the primary action; brushed nickel draws the outlines. The sidebar is midnight
+ * verdigris in both themes. Risk keeps its own colours and always its words: critical and high
+ * are red (critical as a solid chip, high as an outlined one), medium is yellow, low is light
+ * gray, and good is green.
+ * Every text/background pair meets WCAG 2.2 AA contrast; src/theme.test.ts checks it.
+ * The theme is chosen in public/theme.js before the page draws (data-theme on <html>).
  */
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  --color-canvas: #0a0c10;
-  --color-bar: #0c0f14;
-  --color-panel: #0e1117;
-  --color-selected: #161b24;
-  --color-rule: #1c222c;
-  --color-rule-strong: #2a323f;
-  --color-ink: #eceef2;
-  --color-ink-soft: #c3c8d2;
-  --color-ink-muted: #8c95a4;
-  --color-ink-faint: #7a8394;
-  --color-brass: #c9ab72;
-  --color-brass-bright: #d7bc86;
-  --color-brass-dim: #5e5136;
-  --color-hover: #11151c;
-  --color-row-hover: #0f1319;
-  --color-avatar: #1a202a;
+  /* Surfaces: obsidian teal */
+  --color-canvas: #0a1a1c;
+  --color-bar: #0d2123;
+  --color-panel: #102629;
+  --color-selected: #173e40;
+  --color-hover: #143133;
+  --color-row-hover: #122c2e;
+  --color-avatar: #1c3a3b;
 
-  --color-sev-critical: #e5484d;
-  --color-sev-high: #e8863a;
-  --color-sev-medium: #d9b84a;
-  --color-ok: #5bb98b;
-  --color-info: #4c8dff;
+  /* Outlines: brushed nickel (hairlines dimmed, outlines at full strength) */
+  --color-rule: #26383a;
+  --color-rule-strong: #4e5a5d;
+  --color-nickel: #a3aaad;
 
-  --radius-flat: 2px;
+  /* Text */
+  --color-ink: #e9edeb;
+  --color-ink-strong: #f5f7f6;
+  --color-ink-soft: #c9d2d1;
+  --color-ink-muted: #a9b4b3;
+  --color-ink-faint: #9aa6a5;
+  --color-nav-ink: #d3dbda;
+
+  /* Gold and polished bronze: "brass" is gold as text, "gold" is gold as a fill */
+  --color-brass: #e2c46e;
+  --color-brass-bright: #f0d88f;
+  --color-brass-dim: #6b5a2c;
+  --color-link-hover: #f0d88f;
+  --color-gold: #d4af37;
+  --color-gold-bright: #e2c25a;
+  --color-bronze: #b8863b;
+  --color-on-gold: #1a1406;
+  --color-on-brass: #1a1406;
+
+  /* The sidebar: midnight verdigris in both themes */
+  --color-sidebar: #0f3436;
+  --color-sidebar-hover: #14393b;
+  --color-sidebar-selected: #184648;
+  --color-sidebar-rule: #24494b;
+  --color-sidebar-ink: #d3dbda;
+  --color-sidebar-faint: #a8b2b2;
+  --color-sidebar-gold: #f3e3b0;
+
+  /* Risk and health */
+  --color-sev-critical: #ff7a6e;
+  --color-sev-high: #ff7a6e;
+  --color-sev-medium: #f2c94c;
+  --color-sev-low: #c3c9cb;
+  /* Chart marks with no words on them: a true yellow and a light gray in both themes. */
+  --color-sev-medium-fill: #f2c94c;
+  --color-sev-low-fill: #c3c9cb;
+  --color-on-critical: #2a0807;
+  --color-ok: #4fc98f;
+  --color-info: #7ab0ff;
+
+  --radius-flat: 6px;
+  --radius-card: 10px;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+/* The light theme: the same tokens, new values. Gold stays a fill or a border; gold as text goes
+   to a deep bronze so it reads on white. Risk colours go deeper for the same reason. */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --color-canvas: #f2f4f3;
+  --color-bar: #ffffff;
+  --color-panel: #ffffff;
+  --color-selected: #e1ebe9;
+  --color-hover: #e8eeed;
+  --color-row-hover: #eef3f2;
+  --color-avatar: #dde5e4;
+
+  --color-rule: #d5dadb;
+  --color-rule-strong: #a3aaad;
+  --color-nickel: #5f686b;
+
+  --color-ink: #14191a;
+  --color-ink-strong: #0b1011;
+  --color-ink-soft: #26383a;
+  --color-ink-muted: #4a5659;
+  --color-ink-faint: #535f62;
+  --color-nav-ink: #26383a;
+
+  --color-brass: #7a5a1e;
+  --color-brass-bright: #5e4515;
+  --color-brass-dim: #e3cf9a;
+  --color-link-hover: #5e4515;
+  --color-gold-bright: #c9a22a;
+
+  --color-sev-critical: #b42318;
+  --color-sev-high: #b42318;
+  --color-sev-medium: #7d6000;
+  --color-sev-low: #566164;
+  --color-sev-medium-fill: #e3b52f;
+  --color-sev-low-fill: #b5bcbf;
+  --color-on-critical: #ffffff;
+  --color-ok: #1c6b44;
+  --color-info: #1d54c4;
 }
 
 html,
@@ -43,13 +123,13 @@ body {
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.5;
   font-feature-settings: "tnum" 1;
 }
 
 :focus-visible {
-  outline: 1px solid var(--color-brass);
+  outline: 2px solid var(--color-gold);
   outline-offset: 2px;
 }
 
@@ -60,7 +140,7 @@ body {
   }
 }
 
-/* Ledger tables: hairline rules, no fills, uppercase column labels. */
+/* Tables: nickel hairlines between rows, a stronger rule under small uppercase column labels. */
 @layer base {
   *,
   ::before,
@@ -68,50 +148,53 @@ body {
     min-width: 0;
   }
   h1 {
-    margin: 6px 0 4px;
+    margin: 2px 0 2px;
     font-size: 30px;
-    font-weight: 400;
-    letter-spacing: -0.015em;
+    font-weight: 500;
+    letter-spacing: -0.01em;
     line-height: 1.15;
-    color: #f3f4f7;
+    color: var(--color-ink-strong);
   }
   h2 {
     margin: 0;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
+    font-size: 19px;
+    font-weight: 500;
+    letter-spacing: 0;
+    color: var(--color-ink-strong);
   }
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: 15px;
   }
   th {
     text-align: left;
     font-weight: 500;
-    font-size: 11px;
+    font-size: 13px;
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--color-ink-faint);
-    padding: 0 16px 10px 0;
+    padding: 9px 16px 9px 0;
     border-bottom: 1px solid var(--color-rule-strong);
     white-space: nowrap;
   }
   td {
-    padding: 13px 16px 13px 0;
+    padding: 12px 16px 12px 0;
     border-bottom: 1px solid var(--color-rule);
     vertical-align: top;
   }
   tr:last-child td {
     border-bottom: 0;
   }
+  tbody tr:hover td {
+    background: var(--color-row-hover);
+  }
   a {
     color: var(--color-brass);
     text-decoration: none;
   }
   a:hover {
-    color: #e2c994;
+    color: var(--color-link-hover);
   }
   button,
   input,

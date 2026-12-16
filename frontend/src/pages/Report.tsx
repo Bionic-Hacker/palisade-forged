@@ -15,6 +15,8 @@ import {
   Section,
   SelectField,
   When,
+  Figures,
+  type Figure,
 } from "../ui/primitives";
 import { TIER_LABELS } from "../ui/deadline";
 import { errorText, useResource } from "./useResource";
@@ -54,35 +56,32 @@ const pct = (rate: number | null) =>
 const days = (n: number | null) => (n === null ? "—" : `${n.toFixed(1)} d`);
 
 function Headline({ o }: { o: DeadlineOutcomes }) {
-  const tiles: [string, string, boolean][] = [
-    [
-      "on time",
-      pct(o.on_time_rate),
-      o.on_time_rate !== null && o.on_time_rate < 0.9,
-    ],
-    ["deadlines met", String(o.met), false],
-    ["missed", String(o.missed), o.missed > 0],
-    ["risk accepted", String(o.excepted), false],
-    ["still ahead", String(o.pending), false],
+  const items: Figure[] = [
+    {
+      label: "on time",
+      value: pct(o.on_time_rate),
+      tone:
+        o.on_time_rate === null
+          ? "neutral"
+          : o.on_time_rate < 0.9
+            ? "bad"
+            : "good",
+    },
+    {
+      label: "deadlines met",
+      value: o.met,
+      tone: o.met > 0 ? "good" : "neutral",
+    },
+    { label: "missed", value: o.missed, tone: o.missed > 0 ? "bad" : "good" },
+    { label: "risk accepted", value: o.excepted },
+    { label: "still ahead", value: o.pending },
   ];
   return (
-    <dl
-      className="grid grid-cols-2 gap-px border border-rule bg-rule sm:grid-cols-5"
-      aria-label="Deadlines in this period"
-    >
-      {tiles.map(([label, value, alarm]) => (
-        <div key={label} className="bg-panel px-4 py-3">
-          <dt className="font-mono text-[10px] tracking-[0.08em] text-ink-faint uppercase">
-            {label}
-          </dt>
-          <dd
-            className={`mt-1 font-mono text-2xl ${alarm ? "text-sev-critical" : "text-ink"}`}
-          >
-            {value}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <Figures
+      label="Deadlines in this period"
+      items={items}
+      columns="lg:grid-cols-5"
+    />
   );
 }
 
@@ -148,11 +147,7 @@ function Weeks({ report }: { report: VulnerabilityReport }) {
     <span className="flex items-center gap-2">
       {/* SVG geometry, not an inline style: the CSP drops style attributes. */}
       <svg width="120" height="8" aria-hidden="true">
-        <rect
-          className={cls}
-          width={Math.round((n / peak) * 120)}
-          height="8"
-        />
+        <rect className={cls} width={Math.round((n / peak) * 120)} height="8" />
       </svg>
       <span className="font-mono text-xs">{n}</span>
     </span>
@@ -266,7 +261,7 @@ export function Report() {
             <ByTier report={report.data} />
           </Section>
           <Section title="Now">
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-[13px] sm:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-[15px] sm:grid-cols-4">
               <dt className="text-ink-faint">Open</dt>
               <dd className="font-mono">{report.data.backlog.open}</dd>
               <dt className="text-ink-faint">Overdue</dt>

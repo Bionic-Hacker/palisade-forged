@@ -25,45 +25,40 @@ import {
   TextAreaField,
   TextField,
   When,
+  Figures,
+  type Figure,
+  type FigureTone,
 } from "../ui/primitives";
 import { ProvenanceLabel } from "../ui/provenance";
 import { Deadline, Exploitation, TIER_LABELS } from "../ui/deadline";
-import { SEVERITIES, SeverityBadge } from "../ui/severity";
+import { SEVERITIES, SeverityBadge, severityForScore } from "../ui/severity";
 import { errorText, useResource } from "./useResource";
 
 type View = "package" | "host";
 
 function Tiles({ open }: { open: OpenCounts }) {
-  // Deadlines first (BOD 26-04, ADR-0013), then the tool's severities.
-  const tiles: [string, number, boolean][] = [
-    ["overdue", open.overdue, open.overdue > 0],
-    ["forensic triage", open.forensic_triage, open.forensic_triage > 0],
-    ["due · 7 days", open.due_within_7_days, false],
-    ["in CISA KEV", open.in_kev, false],
-    ["risk accepted", open.excepted, false],
-    ["critical", open.critical, false],
-    ["high", open.high, false],
-    ["new · 7 days", open.opened_last_7_days, false],
+  // Deadlines first (BOD 26-04, ADR-0013), then the tool's severities. Red marks risk that is
+  // present, yellow what comes due soon, green a count that is good at zero.
+  const risk = (n: number): FigureTone => (n > 0 ? "bad" : "good");
+  const items: Figure[] = [
+    { label: "overdue", value: open.overdue, tone: risk(open.overdue) },
+    {
+      label: "forensic triage",
+      value: open.forensic_triage,
+      tone: risk(open.forensic_triage),
+    },
+    {
+      label: "due · 7 days",
+      value: open.due_within_7_days,
+      tone: open.due_within_7_days > 0 ? "warn" : "good",
+    },
+    { label: "in CISA KEV", value: open.in_kev, tone: risk(open.in_kev) },
+    { label: "risk accepted", value: open.excepted },
+    { label: "critical", value: open.critical, tone: risk(open.critical) },
+    { label: "high", value: open.high, tone: risk(open.high) },
+    { label: "new · 7 days", value: open.opened_last_7_days },
   ];
-  return (
-    <dl
-      className="grid grid-cols-2 gap-px border border-rule bg-rule sm:grid-cols-4 lg:grid-cols-8"
-      aria-label="Open vulnerabilities"
-    >
-      {tiles.map(([label, value, alarm]) => (
-        <div key={label} className="bg-panel px-4 py-3">
-          <dt className="font-mono text-[10px] tracking-[0.08em] text-ink-faint uppercase">
-            {label}
-          </dt>
-          <dd
-            className={`mt-1 font-mono text-xl ${alarm ? "text-sev-critical" : "text-ink"}`}
-          >
-            {value}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
+  return <Figures label="Open vulnerabilities" items={items} />;
 }
 
 function nvd(cve: string) {
@@ -73,7 +68,7 @@ function nvd(cve: string) {
       href={`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve)}`}
       target="_blank"
       rel="noreferrer noopener"
-      className="font-mono text-xs text-brass underline"
+      className="font-mono text-xs whitespace-nowrap text-brass underline"
     >
       {cve}
     </a>
@@ -134,7 +129,7 @@ function PackageRows({
             </td>
             <td>
               <SeverityBadge
-                severity={g.worst_severity}
+                severity={g.worst_severity ?? severityForScore(g.max_score)}
                 detail={
                   g.max_score !== null ? g.max_score.toFixed(1) : undefined
                 }
@@ -227,7 +222,7 @@ function RiskAcceptance({ v }: { v: Vulnerability }) {
   const e = v.exception;
   if (e)
     return (
-      <div className="mt-3 border-t border-rule pt-3 text-[13px]">
+      <div className="mt-3 border-t border-rule pt-3 text-[15px]">
         <p>
           <Label tone="muted">RISK ACCEPTED</Label> until{" "}
           <When iso={e.expires_at} /> ({e.days} days), asked for by{" "}
@@ -340,7 +335,7 @@ function HostRow({
         </td>
         <td>
           <SeverityBadge
-            severity={v.severity}
+            severity={v.severity ?? severityForScore(v.score)}
             detail={v.score !== null ? v.score.toFixed(1) : undefined}
           />
         </td>
@@ -412,7 +407,7 @@ function HostRow({
       {open && (
         <tr>
           <td colSpan={8} className="bg-canvas">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[15px]">
               <dt className="text-ink-faint">Deadline</dt>
               <dd>
                 {v.remediation_tier

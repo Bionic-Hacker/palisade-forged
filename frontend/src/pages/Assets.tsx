@@ -19,6 +19,9 @@ import {
   TextField,
   When,
   type Tone,
+  Figures,
+  type Figure,
+  type FigureTone,
 } from "../ui/primitives";
 import { ProvenanceLabel } from "../ui/provenance";
 import { errorText, useResource } from "./useResource";
@@ -35,26 +38,38 @@ function agentStatus(status: string): [Tone, string] {
 }
 
 function Counts({ counts }: { counts: AssetCounts }) {
-  const tiles: [string, number, string][] = [
-    ["Hosts", counts.total, "reported by a connected tool"],
-    ["Active", counts.active, "agent checking in"],
-    ["Disconnected", counts.disconnected, "agent has gone quiet"],
-    ["Never connected", counts.never_connected, "registered, never seen"],
-    ["Removed", counts.removed, "no longer reported, kept for history"],
+  const quiet = (n: number): FigureTone => (n > 0 ? "warn" : "neutral");
+  const items: Figure[] = [
+    {
+      label: "Hosts",
+      value: counts.total,
+      note: "reported by a connected tool",
+    },
+    {
+      label: "Active",
+      value: counts.active,
+      tone: "good",
+      note: "agent checking in",
+    },
+    {
+      label: "Disconnected",
+      value: counts.disconnected,
+      tone: quiet(counts.disconnected),
+      note: "agent has gone quiet",
+    },
+    {
+      label: "Never connected",
+      value: counts.never_connected,
+      tone: quiet(counts.never_connected),
+      note: "registered, never seen",
+    },
+    {
+      label: "Removed",
+      value: counts.removed,
+      note: "no longer reported, kept for history",
+    },
   ];
-  return (
-    <dl className="grid grid-cols-2 gap-px border border-rule bg-rule sm:grid-cols-5">
-      {tiles.map(([label, value, note]) => (
-        <div key={label} className="bg-panel px-4 py-3">
-          <dt className="font-mono text-[10px] tracking-[0.08em] text-ink-faint uppercase">
-            {label}
-          </dt>
-          <dd className="mt-1 font-mono text-xl text-ink">{value}</dd>
-          <dd className="text-xs text-ink-faint">{note}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+  return <Figures items={items} columns="lg:grid-cols-5" />;
 }
 
 function VulnerabilityCell({ asset }: { asset: Asset }) {
@@ -72,7 +87,7 @@ function VulnerabilityCell({ asset }: { asset: Asset }) {
       aria-label={`${v.total} open vulnerabilities on ${asset.hostname}`}
     >
       <span className="font-mono">{v.total}</span>
-      <span className="font-mono text-[10px] tracking-[0.08em] uppercase">
+      <span className="font-mono text-[12px] tracking-[0.08em] uppercase">
         {worst
           .filter(([, n]) => n > 0)
           .map(([label, n, tone]) => (
@@ -240,7 +255,7 @@ export function Assets() {
             <option value="LIVE">Live tools</option>
             <option value="SIMULATED">Simulated</option>
           </SelectField>
-          <label className="flex items-center gap-2 self-end pb-2 text-[13px] text-ink-muted">
+          <label className="flex items-center gap-2 self-end pb-2 text-[15px] text-ink-muted">
             <input
               type="checkbox"
               checked={removed}

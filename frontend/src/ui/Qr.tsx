@@ -21,6 +21,8 @@ export function Qr({ value, label, size = 196 }: { value: string; label: string;
   const box = count + 8; // a four-module quiet zone, as scanners expect
   return (
     <svg role="img" aria-label={label} width={size} height={size} viewBox={`0 0 ${box} ${box}`} shapeRendering="crispEdges">
+      {/* Fixed colours in both themes, on purpose: authenticator apps read dark modules on a
+          light ground most reliably. */}
       <rect width={box} height={box} fill="#ECEEF2" />
       <path d={path} fill="#0A0C10" />
     </svg>

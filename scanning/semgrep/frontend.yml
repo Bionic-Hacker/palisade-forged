@@ -46,6 +46,8 @@ rules:
       - pattern: sessionStorage.$M(...)
       - pattern: window.localStorage
       - pattern: window.sessionStorage
+      - pattern: globalThis.localStorage
+      - pattern: globalThis.sessionStorage
       - pattern: indexedDB.open(...)
 
   - id: palisade-raw-html

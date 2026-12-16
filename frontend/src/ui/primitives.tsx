@@ -1,29 +1,74 @@
-// The Palisade Forged design system, flat by rule: no shadows, no rounded cards, no pills.
-// Hairline rules separate things; one brass accent marks brand, selection and the primary action;
-// severity colours appear only for risk and health, and always next to a text label.
+// The Palisade Forged design system: obsidian teal and verdigris surfaces, gold and polished
+// bronze for brand, selection and the primary action, brushed nickel outlines. Content sits on
+// cards with softly rounded corners and no shadows. Severity colours appear only for risk and
+// health, and always next to a text label.
 
-import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import {
+  useId,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from "react";
 
-const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
+const cx = (...parts: (string | false | null | undefined)[]) =>
+  parts.filter(Boolean).join(" ");
 
 // --- Brand -----------------------------------------------------------------------------------
 
-export function Mark({ size = 24 }: { size?: number }) {
+/** The shield and stakes, in polished gold: light catching the top edge, bronze at the base. */
+export function Mark({ size = 26 }: { size?: number }) {
+  const id = useId();
+  const gold = `${id}-gold`;
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#C9AB72" strokeWidth="1.4" aria-hidden="true">
-      <path d="M12 1.8 21 5v7c0 5-3.8 8.6-9 10.2C6.8 20.6 3 17 3 12V5z" />
-      <path d="M8 17v-6.5l1-1.3 1 1.3V17M11 17V8l1-1.4L13 8v9M14 17v-6.5l1-1.3 1 1.3V17" />
-      <path d="M6.5 17.5h11" />
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={gold} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#f3dc8e" />
+          <stop offset="0.5" stopColor="#d4af37" />
+          <stop offset="1" stopColor="#b8863b" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M12 1.8 21 5v7c0 5-3.8 8.6-9 10.2C6.8 20.6 3 17 3 12V5z"
+        fill="#d4af37"
+        fillOpacity="0.1"
+        stroke={`url(#${gold})`}
+        strokeWidth="1.5"
+      />
+      <path
+        d="M8 17v-6.5l1-1.3 1 1.3V17M11 17V8l1-1.4L13 8v9M14 17v-6.5l1-1.3 1 1.3V17"
+        stroke={`url(#${gold})`}
+        strokeWidth="1.4"
+      />
+      <path d="M6.5 17.5h11" stroke="#b8863b" strokeWidth="1.5" />
     </svg>
   );
 }
 
-export function Wordmark() {
+/** The wordmark; `onDark` for the verdigris sidebar, which is dark in both themes. */
+export function Wordmark({ onDark = false }: { onDark?: boolean }) {
   return (
-    <span className="flex items-center gap-3 text-[13px] tracking-[0.3em] text-ink">
+    <span
+      className={cx(
+        "flex items-center gap-3 text-[15px] tracking-[0.3em]",
+        onDark ? "text-sidebar-ink" : "text-ink",
+      )}
+    >
       <Mark />
       <span className="font-semibold">PALISADE</span>
-      <span className="-ml-1 text-brass">FORGED</span>
+      <span
+        className={cx("-ml-1", onDark ? "text-sidebar-gold" : "text-brass")}
+      >
+        FORGED
+      </span>
     </span>
   );
 }
@@ -35,16 +80,25 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   size?: "md" | "sm";
 };
 
-export function Button({ variant = "default", size = "md", className, type = "button", ...rest }: ButtonProps) {
+export function Button({
+  variant = "default",
+  size = "md",
+  className,
+  type = "button",
+  ...rest
+}: ButtonProps) {
   return (
     <button
       type={type}
       className={cx(
         "rounded-flat border font-medium tracking-[0.02em] whitespace-nowrap cursor-pointer disabled:cursor-not-allowed disabled:opacity-45",
-        size === "md" ? "h-10 px-[18px] text-[13px]" : "h-8 px-3 text-xs",
-        variant === "primary" && "border-brass bg-brass font-semibold text-[#14110A] hover:bg-brass-bright",
-        variant === "default" && "border-rule-strong bg-transparent text-ink hover:bg-hover",
-        variant === "danger" && "border-sev-critical/60 bg-transparent text-sev-critical hover:bg-sev-critical/10",
+        size === "md" ? "h-10 px-[18px] text-[15px]" : "h-8 px-3 text-xs",
+        variant === "primary" &&
+          "border-gold bg-gold font-semibold text-on-gold hover:border-gold-bright hover:bg-gold-bright",
+        variant === "default" &&
+          "border-rule-strong bg-transparent text-ink hover:border-nickel hover:bg-hover",
+        variant === "danger" &&
+          "border-sev-critical/60 bg-transparent text-sev-critical hover:bg-sev-critical/10",
         className,
       )}
       {...rest}
@@ -52,9 +106,17 @@ export function Button({ variant = "default", size = "md", className, type = "bu
   );
 }
 
-/** Buttons that touch, flat, sharing borders. */
-export function ButtonRow({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx("flex flex-wrap [&>button+button]:-ml-px", className)}>{children}</div>;
+/** A row of related buttons, a little apart. */
+export function ButtonRow({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cx("flex flex-wrap gap-2", className)}>{children}</div>
+  );
 }
 
 // --- Forms -----------------------------------------------------------------------------------
@@ -68,7 +130,13 @@ interface FieldShell {
   error?: string | null;
 }
 
-function FieldFrame({ id, label, hint, error, children }: FieldShell & { id: string; children: ReactNode }) {
+function FieldFrame({
+  id,
+  label,
+  hint,
+  error,
+  children,
+}: FieldShell & { id: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-xs text-ink-muted">
@@ -88,14 +156,22 @@ function FieldFrame({ id, label, hint, error, children }: FieldShell & { id: str
   );
 }
 
-export function TextField({ label, hint, error, className, ...input }: FieldShell & InputHTMLAttributes<HTMLInputElement>) {
+export function TextField({
+  label,
+  hint,
+  error,
+  className,
+  ...input
+}: FieldShell & InputHTMLAttributes<HTMLInputElement>) {
   const id = useId();
   return (
     <FieldFrame id={id} label={label} hint={hint} error={error ?? null}>
       <input
         id={id}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
+        aria-describedby={
+          error ? `${id}-error` : hint ? `${id}-hint` : undefined
+        }
         className={cx(control, className)}
         {...input}
       />
@@ -121,11 +197,21 @@ export function SelectField({
   );
 }
 
-export function TextAreaField({ label, hint, error, className, ...area }: FieldShell & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function TextAreaField({
+  label,
+  hint,
+  error,
+  className,
+  ...area
+}: FieldShell & TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const id = useId();
   return (
     <FieldFrame id={id} label={label} hint={hint} error={error ?? null}>
-      <textarea id={id} className={cx(control, "min-h-[72px] resize-y", className)} {...area} />
+      <textarea
+        id={id}
+        className={cx(control, "min-h-[72px] resize-y", className)}
+        {...area}
+      />
     </FieldFrame>
   );
 }
@@ -146,9 +232,15 @@ export function PageHeader({
   return (
     <div className="flex flex-wrap items-end justify-between gap-5">
       <div className="flex flex-col gap-1.5">
-        <span className="font-mono text-[11px] tracking-[0.08em] text-ink-faint">{crumb}</span>
+        <span className="font-mono text-[13px] tracking-[0.08em] text-ink-faint">
+          {crumb}
+        </span>
         <h1 id="page-title">{title}</h1>
-        {description && <p className="m-0 max-w-[72ch] text-[13px] text-ink-muted">{description}</p>}
+        {description && (
+          <p className="m-0 max-w-[72ch] text-[15px] text-ink-muted">
+            {description}
+          </p>
+        )}
       </div>
       {actions}
     </div>
@@ -168,7 +260,13 @@ export function Section({
 }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className={cx("flex flex-col gap-4 border-t border-rule-strong pt-5", className)}>
+    <section
+      aria-labelledby={id}
+      className={cx(
+        "flex flex-col gap-4 rounded-card border border-rule-strong bg-panel px-5 pt-4 pb-5 sm:px-6",
+        className,
+      )}
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
         <h2 id={id}>{title}</h2>
         {aside && <div className="text-xs text-ink-muted">{aside}</div>}
@@ -184,7 +282,7 @@ export type Tone = "ok" | "warn" | "bad" | "info" | "neutral" | "brass";
 
 const toneDot: Record<Tone, string> = {
   ok: "bg-ok",
-  warn: "bg-sev-medium",
+  warn: "bg-sev-medium-fill",
   bad: "bg-sev-critical",
   info: "bg-info",
   neutral: "border border-ink-faint",
@@ -192,21 +290,39 @@ const toneDot: Record<Tone, string> = {
 };
 
 /** A square status mark, always with its words: colour is never the only signal. */
-export function Status({ tone, children }: { tone: Tone; children: ReactNode }) {
+export function Status({
+  tone,
+  children,
+}: {
+  tone: Tone;
+  children: ReactNode;
+}) {
   return (
     <span className="inline-flex items-center gap-2">
-      <span className={cx("inline-block h-1.5 w-1.5 flex-none", toneDot[tone])} aria-hidden="true" />
+      <span
+        className={cx(
+          "inline-block h-2 w-2 flex-none rounded-full",
+          toneDot[tone],
+        )}
+        aria-hidden="true"
+      />
       <span>{children}</span>
     </span>
   );
 }
 
-/** A bordered, square label (never a pill). */
-export function Label({ children, tone = "brass" }: { children: ReactNode; tone?: "brass" | "muted" | "bad" }) {
+/** A small bordered label. */
+export function Label({
+  children,
+  tone = "brass",
+}: {
+  children: ReactNode;
+  tone?: "brass" | "muted" | "bad";
+}) {
   return (
     <span
       className={cx(
-        "inline-block self-start border px-[5px] py-px align-[1px] font-mono text-[10px] font-medium tracking-[0.08em]",
+        "inline-block self-start rounded-[4px] border px-[5px] py-px align-[1px] font-mono text-[12px] font-medium tracking-[0.08em]",
         tone === "brass" && "border-brass-dim text-brass",
         tone === "muted" && "border-rule-strong text-ink-muted",
         tone === "bad" && "border-sev-critical/50 text-sev-critical",
@@ -217,12 +333,20 @@ export function Label({ children, tone = "brass" }: { children: ReactNode; tone?
   );
 }
 
-export function Notice({ tone = "info", children, role }: { tone?: "info" | "error" | "success"; children: ReactNode; role?: "alert" | "status" }) {
+export function Notice({
+  tone = "info",
+  children,
+  role,
+}: {
+  tone?: "info" | "error" | "success";
+  children: ReactNode;
+  role?: "alert" | "status";
+}) {
   return (
     <div
       role={role ?? (tone === "error" ? "alert" : "status")}
       className={cx(
-        "border border-rule-strong border-l-2 bg-panel px-4 py-3 text-[13px]",
+        "rounded-flat border border-rule-strong border-l-4 bg-panel px-4 py-3 text-[15px]",
         tone === "info" && "border-l-brass",
         tone === "error" && "border-l-sev-critical",
         tone === "success" && "border-l-ok",
@@ -234,14 +358,81 @@ export function Notice({ tone = "info", children, role }: { tone?: "info" | "err
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="py-7 text-[13px] text-ink-muted">{children}</div>;
+  return <div className="py-7 text-[15px] text-ink-muted">{children}</div>;
 }
 
 export function Loading({ what }: { what: string }) {
   return (
-    <div role="status" className="py-7 text-[13px] text-ink-faint">
+    <div role="status" className="py-7 text-[15px] text-ink-faint">
       Loading {what}…
     </div>
+  );
+}
+
+// --- Figures ---------------------------------------------------------------------------------
+
+/** What a figure means: bad (red), warn (yellow), good (green), or neutral. */
+export type FigureTone = "bad" | "warn" | "good" | "neutral";
+
+export interface Figure {
+  label: string;
+  value: string | number;
+  tone?: FigureTone;
+  note?: string;
+}
+
+const figureText: Record<FigureTone, string> = {
+  bad: "text-sev-critical",
+  warn: "text-sev-medium",
+  good: "text-ok",
+  neutral: "text-ink-strong",
+};
+const figureMark: Record<FigureTone, string> = {
+  bad: "bg-sev-critical",
+  warn: "bg-sev-medium-fill",
+  good: "bg-ok",
+  neutral: "bg-bronze",
+};
+
+/** A row of figure cards: a small label, a large number in the colour of what it means. */
+export function Figures({
+  label,
+  items,
+  columns = "lg:grid-cols-4",
+}: {
+  label?: string;
+  items: Figure[];
+  columns?: string;
+}) {
+  return (
+    <dl
+      className={cx("grid grid-cols-2 gap-3 sm:grid-cols-3", columns)}
+      aria-label={label}
+    >
+      {items.map(({ label: name, value, tone = "neutral", note }) => (
+        <div
+          key={name}
+          className="flex flex-col rounded-card border border-rule-strong bg-panel px-4 py-3"
+        >
+          <dt className="flex items-center gap-2 text-[13px] font-medium tracking-[0.08em] text-ink-muted uppercase">
+            <span
+              className={cx("h-2 w-2 flex-none rounded-full", figureMark[tone])}
+              aria-hidden="true"
+            />
+            {name}
+          </dt>
+          <dd
+            className={cx(
+              "m-0 mt-1.5 font-mono text-2xl font-medium",
+              figureText[tone],
+            )}
+          >
+            {value}
+          </dd>
+          {note && <dd className="m-0 text-xs text-ink-faint">{note}</dd>}
+        </div>
+      ))}
+    </dl>
   );
 }
 

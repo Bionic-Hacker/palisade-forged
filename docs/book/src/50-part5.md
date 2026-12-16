@@ -18,11 +18,32 @@ In a cloud deployment the platform runs in AWS, but a network scanner has to sit
 
 Phase 0's priority and SLA model (P1 to P5, 7 to 180 days) was replaced in Slice 6 by CISA BOD 26-04's deadlines (Chapter 16).
 
+## Phase 4: Remediation
+
+Palisade already decides what to fix first, by when, and who accepted the risk of not fixing it, and it closes a finding only on a fresh scan. What it does not do is get the fix made. Phase 4 closes that loop, in the order the owner chose: the parts that change nothing on a host first, execution last and optional.
+
+The design follows how remediation is done in practice. In an enterprise, the vulnerability management team does not patch machines: operations teams do, through their own tools and change process. At a managed service provider, the client's RMM already deploys patches. What both lack is the governance around the fix: priority, deadline, approval and proof. Palisade supplies that, and hands the work to the tools that make the change.
+
+- **Remediation plans.** A group from "By remediation" (one fix, many findings) becomes a plan: the hosts, an owner, a maintenance window, an execution level and an approval. Level 1 is automatic for pre-approved routine updates, level 2 needs an approval, level 3 is manual only; the level follows the asset's exposure and criticality.
+- **Hand-off.** A plan opens a change or ticket where the fixing team works (ServiceNow, Jira, or an MSP's RMM or PSA) and links it back to its findings, so status flows both ways and the deadline is never retyped.
+- **Verification.** When the ticket says done, Palisade starts or waits for a rescan of those hosts and resolves the findings only on a clean result. A ticket closed while its finding is still reported is flagged, not trusted: a script or a ticket saying "fixed" is not proof.
+- **Optional execution.** Last, and off by default: a separate executor runs approved, allowlisted playbooks (Ansible on Linux, WinRM with winget or PSWindowsUpdate on Windows, or an RMM's own API), proven first in the lab on `lab-linux-01` and the Windows test VM.
+
+Execution changes the platform's most important security property. Today every tool account Palisade holds is read-only (TB4), so a compromised Palisade can read findings but change nothing on any host. An executor needs rights to change every endpoint it reaches, which would make a compromised platform a way to push commands to all of them at once, as the 2021 Kaseya VSA attack did through an RMM. ADR-0019 (Proposed) sets the boundary before any of it is built: the executor is a separate service with its own credentials that the API cannot reach, it pulls jobs rather than taking commands, every job must carry a valid approval and signature, and a job names a playbook from an allowlist with checked parameters, never a command. Scanning and fixing keep separate accounts, so the scanning accounts stay read-only.
+
+Rollback is a snapshot or backup taken before the change where one is possible, because many package upgrades cannot be cleanly reversed. Containment (isolating a host, blocking an address) belongs to incident response in Phase 5, not here.
+
 ## Dependency upkeep before Phase 3
 
 Before Phase 3 began, the Dependabot backlog, some of it from Phase 1, was cleared in one change, re-resolved against current releases rather than replayed from stale pull requests: 26 runtime and 25 development Python packages (FastAPI 0.165, cryptography 51, SQLAlchemy 2.1.9), React 19.3.1 and the frontend build and test tooling, and two GitHub Actions. ESLint 10 and TypeScript 7 stay held back, as Dependabot's configuration records, until the lint plugins support them. Dependabot now leaves PostgreSQL's major version alone, because that version follows Amazon RDS and moves with `make upgrade-db` (Chapter 19).
 
 The update broke one test, and the break was worth more than the fix. The tenant-isolation test that edits a refresh token's tenant prefix began to get 200 instead of 401. Tried directly, the server refused the edited token and accepted the genuine one: Palisade was right. The new test client files a sign-in's cookie under its own domain, so the test's `cookies.set()` added the edited token beside the genuine one rather than replacing it, and the server read the genuine one. The test now clears the cookie jar, sets the one token, and asserts that only one refresh cookie is present, so a future change in the test client cannot quietly turn this check into one that passes for the wrong reason.
+
+## A test that expired
+
+On 16 December the frontend suite failed on a change that touched only the book. One test checks that a finding with accepted risk shows "Risk accepted" and that nothing in the table reads "overdue". The shared test finding carried a fixed deadline of 13 December, written when that date was two weeks away; once it passed, a second finding in the same table read "overdue by 4 days", and the test failed on every branch. Nothing in the product was wrong.
+
+The fix pins the clock rather than moving the date. Every frontend test now runs at a fixed moment, 1 December 2026 (`frontend/src/test/clock.ts`), with only `Date` faked so user events and timers behave as before. Code that runs while a test file is loaded, outside a test, still sees the real clock, so the Manager Report tests pass that fixed moment to `periodFor` themselves. A fixture date can no longer go stale, because "now" no longer moves.
 
 ## Open gaps
 
@@ -34,11 +55,12 @@ The update broke one test, and the break was worth more than the fix. The tenant
 | Account management in the interface is partial | Role changes, deactivation and MFA resets are API-only | Add to Administration; the API, approvals and tests exist |
 | The lab runs over plain HTTP on localhost | HSTS is sent but has no effect without TLS | TLS at the edge in AWS; deployed settings already refuse insecure configuration |
 | Wazuh's indexer admin password is the published lab default | Usable by anything on the machine that reaches the dashboard | The dashboard listens only on this machine and the indexer is unpublished; changing it is part of the cloud deployment |
-| Detections are read-only | Triage needs acknowledge, assign and close | Recorded beside a detection with Incidents (Phase 4), never by editing it |
+| Detections are read-only | Triage needs acknowledge, assign and close | Recorded beside a detection with Incidents (Phase 5), never by editing it |
 | The report is computed from every finding on each request | Slow at tens of thousands of hosts | Aggregate in SQL or a nightly summary when it matters |
 | Greenbone's lab images are pulled by tag | An upstream image could change under the same tag | The compose file is pinned by commit and SHA-256; pin the images by digest once Greenbone's registry can be resolved in CI |
 | Greenbone results without a CVE are counted, not imported | A weak cipher or default login has no deadline yet | Phase 3: their own deadline policy |
 | Palisade does not start scans | A scan runs only when someone starts it in Greenbone | Phase 3: scans within an approved scope |
+| Palisade tracks a fix but cannot hand it over | The team that patches works in its own ticketing or RMM tool, so Palisade's deadline is retyped by hand | Phase 4: remediation plans and ticket hand-off |
 | Restore re-sends exported audit records | Wazuh may see records twice after a restore | Accepted: the chain check is unaffected and nothing is lost |
 {: .caption="Table 21.1 · Gaps carried into the next volume"}
 

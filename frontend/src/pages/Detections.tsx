@@ -103,7 +103,7 @@ function Row({
       {open && (
         <tr>
           <td colSpan={6} className="bg-canvas">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[15px]">
               <dt className="text-ink-faint">Groups</dt>
               <dd>{d.rule_groups.join(", ") || "None"}</dd>
               <dt className="text-ink-faint">Host</dt>
@@ -175,7 +175,7 @@ export function Detections() {
         >
           {SEVERITIES.map((s) => (
             <div key={s} className="bg-panel px-4 py-3">
-              <dt className="font-mono text-[10px] tracking-[0.08em] text-ink-faint uppercase">
+              <dt className="font-mono text-[12px] tracking-[0.08em] text-ink-faint uppercase">
                 {s} · 24 h
               </dt>
               <dd className="mt-1 font-mono text-xl text-ink">

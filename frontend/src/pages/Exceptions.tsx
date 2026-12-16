@@ -20,6 +20,8 @@ import {
   TextField,
   When,
   type Tone,
+  Figures,
+  type Figure,
 } from "../ui/primitives";
 import { daysUntil, TIER_LABELS } from "../ui/deadline";
 import { errorText, useResource } from "./useResource";
@@ -36,27 +38,17 @@ const WORD: Record<RiskException["status"], string> = {
 };
 
 function Tiles({ counts }: { counts: ExceptionPage["counts"] }) {
-  const tiles: [string, number][] = [
-    ["in force", counts.active],
-    ["ending · 7 days", counts.expiring_within_7_days],
-    ["ended", counts.expired],
-    ["revoked", counts.revoked],
+  const items: Figure[] = [
+    { label: "in force", value: counts.active },
+    {
+      label: "ending · 7 days",
+      value: counts.expiring_within_7_days,
+      tone: counts.expiring_within_7_days > 0 ? "warn" : "neutral",
+    },
+    { label: "ended", value: counts.expired },
+    { label: "revoked", value: counts.revoked },
   ];
-  return (
-    <dl
-      className="grid grid-cols-2 gap-px border border-rule bg-rule sm:grid-cols-4"
-      aria-label="Risk exceptions"
-    >
-      {tiles.map(([label, value]) => (
-        <div key={label} className="bg-panel px-4 py-3">
-          <dt className="font-mono text-[10px] tracking-[0.08em] text-ink-faint uppercase">
-            {label}
-          </dt>
-          <dd className="mt-1 font-mono text-xl text-ink">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+  return <Figures label="Risk exceptions" items={items} />;
 }
 
 /** End an exception early (tightening needs no second person). */
@@ -144,7 +136,7 @@ function Row({
         <div className="flex flex-col gap-0.5">
           <Link
             to={`/vulnerabilities?q=${encodeURIComponent(e.cve)}`}
-            className="font-mono text-[13px] underline"
+            className="font-mono text-[15px] underline"
           >
             {e.cve}
           </Link>
@@ -161,7 +153,7 @@ function Row({
           )}
         </div>
       </td>
-      <td className="max-w-[36ch] text-[13px]">
+      <td className="max-w-[36ch] text-[15px]">
         “{e.reason}”
         {e.revoke_reason && (
           <span className="mt-1 block text-xs text-ink-faint">

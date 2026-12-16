@@ -45,7 +45,7 @@ export function Deadline({
   if (exception && !resolved)
     return (
       <span className="flex flex-col gap-0.5">
-        <span className="inline-flex self-start border border-rule-strong px-1.5 py-0.5 font-mono text-[10px] tracking-[0.08em] whitespace-nowrap text-ink-muted uppercase">
+        <span className="inline-flex self-start rounded-[4px] border border-rule-strong px-1.5 py-0.5 font-mono text-[12px] tracking-[0.08em] whitespace-nowrap text-ink-muted uppercase">
           Risk accepted
         </span>
         <span className="text-xs whitespace-nowrap text-ink-faint">
@@ -54,12 +54,15 @@ export function Deadline({
         </span>
       </span>
     );
-  const overdue = !resolved && due !== null && daysUntil(due) < 0;
+  const left = due === null ? null : daysUntil(due);
+  const overdue = !resolved && left !== null && left < 0;
+  // Red once overdue, yellow in its last three days, green while on track.
+  const soon = !resolved && !overdue && left !== null && left <= 3;
   const urgent = overdue || triage || tier === "3d";
   return (
     <span className="flex flex-col gap-0.5">
       <span
-        className={`inline-flex self-start border px-1.5 py-0.5 font-mono text-[10px] tracking-[0.08em] whitespace-nowrap uppercase ${
+        className={`inline-flex self-start rounded-[4px] border px-1.5 py-0.5 font-mono text-[12px] tracking-[0.08em] whitespace-nowrap uppercase ${
           urgent
             ? "border-sev-critical text-sev-critical"
             : "border-rule-strong text-ink-muted"
@@ -69,7 +72,15 @@ export function Deadline({
       </span>
       {!resolved && (
         <span
-          className={`text-xs whitespace-nowrap ${overdue ? "font-medium text-sev-critical" : "text-ink-faint"}`}
+          className={`text-xs whitespace-nowrap ${
+            overdue
+              ? "font-medium text-sev-critical"
+              : soon
+                ? "font-medium text-sev-medium"
+                : due === null
+                  ? "text-ink-faint"
+                  : "text-ok"
+          }`}
         >
           {dueText(due)}
         </span>
@@ -90,7 +101,7 @@ export function Exploitation({
     <span className="flex flex-wrap items-center gap-1">
       {kev && (
         <span
-          className="border border-sev-critical px-1 font-mono text-[10px] tracking-[0.08em] text-sev-critical"
+          className="rounded-[4px] border border-sev-critical bg-sev-critical/10 px-1 font-mono text-[12px] tracking-[0.08em] text-sev-critical"
           title="In CISA's Known Exploited Vulnerabilities catalog"
         >
           KEV
@@ -98,7 +109,7 @@ export function Exploitation({
       )}
       {epss !== null && (
         <span
-          className="font-mono text-[10px] text-ink-faint"
+          className="font-mono text-[12px] text-ink-faint"
           title="FIRST EPSS: the probability of exploitation in the next 30 days"
         >
           EPSS {(epss * 100).toFixed(epss < 0.1 ? 1 : 0)}%

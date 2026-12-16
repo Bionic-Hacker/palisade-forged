@@ -143,12 +143,24 @@ A Semgrep registry rule flagged the plain-HTTP connection pool used for the lab-
 
 <p class="lede">Sign-in with MFA and first-time setup, the compartmented shell filtered by role, and the first working pages, inside the strict CSP (PR #20).</p>
 
-- **The access token lives in memory only**, never in web storage or a readable cookie; lint and Semgrep ban web storage outright. Reloads restore the session through the `__Host-` refresh cookie (HttpOnly, Secure, SameSite=Strict). The interface runs at most one refresh at a time, because reusing a spent token revokes the session.
+- **The access token lives in memory only**, never in web storage or a readable cookie; lint and Semgrep ban web storage outright. (One exception came later, with the light and dark themes: a single key holding the colour choice, in one file; ADR-0007 records why.) Reloads restore the session through the `__Host-` refresh cookie (HttpOnly, Secure, SameSite=Strict). The interface runs at most one refresh at a time, because reusing a spent token revokes the session.
 - **Access is the server's**: the sidebar shows what the role may use, but the API refuses every request the role cannot make, whatever the screen shows.
 - **The screen never misleads**: modules not yet built say "Planned" and show no sample data; every integration shows what its data is labelled as.
 - **The build stays inside the CSP**: no inline script or HTML (`dangerouslySetInnerHTML` is banned); the MFA QR code is drawn as SVG from a small dependency-free library, so the secret never leaves the page.
 
 A headless-browser walk-through against the production build and headers confirmed no CSP violations and nothing in web storage.
+
+## The look, revised
+
+In December 2026 the owner replaced the original graphite-and-brass design with colours chosen to say strength, fortification, luxury, wisdom, security and legacy, laid out like the RMM and endpoint consoles an MSP's engineers already use every day. Surfaces are obsidian teal in dark mode and a soft off-white in light mode; the sidebar is midnight verdigris in both; gold and polished bronze mark the logo, the selected page and the one primary action; brushed nickel draws the outlines. Content sits on cards with rounded corners and no shadows, and text runs two steps larger than the first design (16px body text; every fixed size up 2px), at the owner's request, for reading at a desk all day. The sidebar's sections fold away, and the page's key figures sit on cards of their own.
+
+Risk keeps its own colours, chosen by the owner and always shown with their word: critical and high are red (critical as a solid chip, high as an outlined one, so the two still read apart), medium is yellow, low is light gray, and anything good (on time, nothing overdue, an agent checking in) is green. A finding scored by CVSS but given no severity by its tool takes the band its score falls in (FIRST's bands: 9.0 and up critical, 7.0 high, 4.0 medium, 0.1 low). Deadlines read red once overdue, yellow in their last three days and green while on track.
+
+Gold is too light to read as text on white, so in light mode it stays a fill or an outline, and gold-coloured text uses a deep bronze. `src/theme.test.ts` checks every text colour against every surface in both themes, the sidebar's colours against the sidebar, and the text on gold buttons and on solid red chips, all at WCAG AA (4.5:1). The change removed the one exception the old palette carried (red on the selected-row colour). A folded sidebar section uses the HTML `hidden` attribute rather than a CSS class, so screen readers skip its links too; a test checks it.
+
+Command Overview became a dashboard in the same pass: headline figures (open findings, overdue, in CISA KEV, due within seven days, hosts active, on-time rate), a gauge of deadlines met on time against a 90% target, rings of open findings by severity and of hosts by agent status, findings opened and fixed week by week (as lines or as bars, the viewer's choice), open findings by deadline, the hosts with the most open findings, and alerts in the last 24 hours. The report charts follow a period chosen on the page (this month, last month, the last 90 days). Every chart reads endpoints the other pages already use, and each one loads only for a role that may read its data: an executive's dashboard asks for the report and nothing else, and a test proves it.
+
+The charts are drawn as SVG from the theme's tokens rather than with a chart library: nothing new in the supply chain, nothing inline for the strict CSP to refuse, and every colour follows the two themes. Each chart also says what it shows in words, through an accessible name, a legend with the numbers, or a table for screen readers, so shape and colour are never the only way to read it. Chart marks that carry no words use a true yellow for medium and a light gray for low; text keeps the darker shades it needs to be read on white.
 
 # 10 · The Phase 1 exit review {#ch-10}
 
