@@ -7,7 +7,7 @@ GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79
         verify-audit refresh-intel rotate-keys new-key backup restore upgrade-db db-guard image-freshness permissions-matrix install test \
         wazuh wazuh-login wazuh-status wazuh-down wazuh-destroy smoke-wazuh book \
         greenbone greenbone-login greenbone-wait greenbone-scan greenbone-status greenbone-down \
-        labs-storage labs-storage-internal labs-storage-status ssd-check ssd-eject ssd-mount \
+        labs-storage labs-storage-internal labs-storage-status ssd-check ssd-eject ssd-mount ssd-stable-mode \
         greenbone-destroy smoke-greenbone \
         test-backend test-frontend lint typecheck security secrets-scan lock-backend precommit check
 
@@ -148,6 +148,9 @@ ssd-eject: ## Stop the labs using the labs' disk, unmount it and power it off
 
 ssd-mount: ## Mount the labs' disk again after plugging it back in
 	./scripts/lab-storage.sh mount
+
+ssd-stable-mode: ## Put the labs' USB disk adapter in the stable mode (disk unmounted; docs/runbooks/lab-storage.md)
+	./scripts/lab-storage.sh stable
 
 smoke-greenbone: ## End to end against Greenbone: register, pin, sign in as the Observer, sync, resolve (make dev and make greenbone first)
 	python3 scripts/smoke-greenbone.py

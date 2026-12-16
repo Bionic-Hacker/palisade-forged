@@ -36,17 +36,58 @@ lab_storage_ready() { # the folder exists, and on a disk other than the one hold
   [[ "$target" != "/" && "$(findmnt -no SOURCE -T "$PALISADE_LAB_DATA_DIR" | sed 's/\[.*//')" != "$root" ]]
 }
 
+lab_fstab_target() { # the /etc/fstab mount point that holds the data folder (nothing if none)
+  local target="" t
+  while read -r t; do
+    [[ "$PALISADE_LAB_DATA_DIR" == "$t" || "$PALISADE_LAB_DATA_DIR" == "$t"/* ]] && [[ ${#t} -gt ${#target} ]] && target=$t
+  done < <(findmnt --fstab -no TARGET 2>/dev/null || true)
+  [[ "$target" != "/" ]] && printf '%s\n' "$target"
+  return 0
+}
+
+lab_disk_dropped() { # lab_disk_dropped <mount point> : mounted, but the disk behind it is gone
+  # A USB disk that disconnects while mounted stays in the mount table: Linux marks an ext4
+  # filesystem "shutdown", and every read fails with an I/O error. Either sign counts.
+  local mount=${1:-}
+  [[ -n "$mount" ]] || return 1
+  findmnt -no OPTIONS "$mount" 2>/dev/null | tr ',' '\n' | grep -qx shutdown && return 0
+  ! timeout 5 ls -A "$mount" >/dev/null 2>&1
+}
+
+lab_disk_dropped_help() { # what to do about a dropped disk (docs/runbooks/lab-storage.md)
+  printf '  To recover (docs/runbooks/lab-storage.md, "If the disk drops"):\n' >&2
+  printf '    1. make ssd-eject              stops the labs and clears the dead mount\n' >&2
+  printf '       (power off any VM on the disk first: VBoxManage controlvm <name> poweroff)\n' >&2
+  printf '    2. unplug the disk, wait 5 seconds, plug it back in\n' >&2
+  printf '    3. lsblk -f                    find its device: sdb1, sdc1, ...\n' >&2
+  printf '    4. sudo fsck.ext4 -f /dev/<device>   then: make ssd-mount\n' >&2
+}
+
 lab_storage_guard() { # lab_storage_guard <compose command> : refuse to start containers without the disk
   lab_storage_on || return 0
   case "${1:-}" in
     up | start | restart | run | create) ;;
     *) return 0 ;;
   esac
+  local mount
+  mount=$(lab_fstab_target)
+  # A dropped disk can make the data folder itself unreadable, so look at its mount point first.
+  if [[ -n "$mount" ]] && findmnt -no TARGET "$mount" >/dev/null 2>&1 && lab_disk_dropped "$mount"; then
+    printf 'make: the disk at %s has dropped: it is still mounted, but it cannot be read.\n' "$mount" >&2
+    lab_disk_dropped_help "$mount"
+    exit 2
+  fi
   lab_storage_ready || {
     printf 'make: the labs keep their data in %s, and that disk is not mounted.\n' "$PALISADE_LAB_DATA_DIR" >&2
     printf '  Plug the SSD in and run: make ssd-mount   (or move the data back: make labs-storage-internal)\n' >&2
     exit 2
   }
+  mount=$(lab_storage_mount)
+  if lab_disk_dropped "$mount"; then
+    printf 'make: the disk at %s has dropped: it is still mounted, but it cannot be read.\n' "$mount" >&2
+    lab_disk_dropped_help "$mount"
+    exit 2
+  fi
 }
 
 lab_helper() { # lab_helper <docker run args...> -- <shell command> : root, in the helper image

@@ -192,6 +192,26 @@ describe("Integrations", () => {
     await user.click(await screen.findByRole("button", { name: "Certificate" }));
     await user.click(screen.getByRole("button", { name: "Read the server's certificate" }));
     expect(await screen.findByText(/This is NOT the pinned certificate/)).toBeInTheDocument();
+    expect(screen.getByText("make wazuh-login")).toBeInTheDocument();
+  });
+
+  it("names the Greenbone lab's own command for checking a Greenbone certificate", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/integrations": {
+        status: 200,
+        body: { items: [integration({ connector: "openvas", connector_name: "Greenbone OpenVAS", name: "Greenbone lab" })] },
+      },
+      "GET /api/v1/integrations/connectors": { status: 200, body: connectors },
+      "POST /api/v1/integrations/in-1/tls/inspect": { status: 200, body: certificate({ matches_pin: null }) },
+    });
+    const user = userEvent.setup();
+    at("/integrations");
+    await user.click(await screen.findByRole("button", { name: "Certificate" }));
+    await user.click(screen.getByRole("button", { name: "Read the server's certificate" }));
+    expect(await screen.findByText("make greenbone-login")).toBeInTheDocument();
+    expect(screen.queryByText("make wazuh-login")).not.toBeInTheDocument();
   });
 
   it("names a vulnerability index other than Wazuh's own, and stays quiet about the default", async () => {

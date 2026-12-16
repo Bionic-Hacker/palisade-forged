@@ -8,6 +8,7 @@
 #   make ssd-check                                 is anything using that disk? safe to unplug?
 #   make ssd-eject                                 stop the labs using it, unmount, power it off
 #   make ssd-mount                                 mount it again after plugging it back in
+#   make ssd-stable-mode                           put its USB adapter in the stable mode (unmounted)
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 2
 # shellcheck source=scripts/lib/lab-storage.sh
@@ -146,13 +147,25 @@ status() {
   fi
   local dir=$PALISADE_LAB_DATA_DIR
   say "The labs keep their data in $dir (lab/storage.env)."
+  local fstab
+  fstab=$(lab_fstab_target)
+  if [[ -n "$fstab" ]] && findmnt -no TARGET "$fstab" >/dev/null 2>&1 && lab_disk_dropped "$fstab"; then
+    say "  The disk at $fstab has DROPPED: it is still mounted, but it cannot be read."
+    lab_disk_dropped_help "$fstab" 2>&1
+    return 1
+  fi
   if lab_storage_ready; then
     say "  The disk is mounted at $(lab_storage_mount): $(df -h "$dir" | awk 'NR == 2 {print $4 " free"}')"
-    local lab
+    local lab out size
     for lab in "${LABS[@]}"; do
       [[ -d "$dir/$lab" ]] || continue
-      say "  $lab: $(du -sh "$dir/$lab" 2>/dev/null | cut -f1 || echo '?') ($(lab_running "$lab" && echo running || echo stopped))"
+      # du cannot read every folder a lab's containers create as root, so it may undercount:
+      # then it says so rather than print a bare number.
+      if out=$(du -sh "$dir/$lab" 2>/dev/null); then size=${out%%$'\t'*}; else size="at least ${out%%$'\t'*}"; fi
+      [[ -n "${out%%$'\t'*}" ]] || size="unknown"
+      say "  $lab: $size ($(lab_running "$lab" && echo running || echo stopped))"
     done
+    usb_mode_line
   else
     say "  The disk is NOT mounted: the labs will not start. Plug it in, then make ssd-mount."
   fi
@@ -246,6 +259,15 @@ check() { # check [folder] : exit 0 when safe to unplug
     return 0
   fi
   [[ "$mount" != "/" ]] || fail "that folder is on the internal disk, not a removable one"
+  if lab_disk_dropped "$mount"; then
+    say "The disk at $mount has DROPPED: it is still mounted, but it cannot be read."
+    lab_disk_dropped_help "$mount" 2>&1
+    find_users "$mount"
+    local x
+    for x in ${USERS_CONTAINERS[@]+"${USERS_CONTAINERS[@]}"}; do say "  still using it: container $x"; done
+    for x in ${USERS_VMS[@]+"${USERS_VMS[@]}"}; do say "  still using it: VM $x (power it off: VBoxManage controlvm '$x' poweroff)"; done
+    return 1
+  fi
   find_users "$mount"
   if ((${#USERS_CONTAINERS[@]} + ${#USERS_VMS[@]} + ${#USERS_PROCS[@]} == 0)); then
     say "Nothing is using $mount. Safe to unplug once it is unmounted: make ssd-eject does both."
@@ -267,6 +289,14 @@ eject() {
   [[ -n "$mount" ]] || { say "The disk is not mounted: safe to unplug."; return 0; }
   [[ "$mount" != "/" ]] || fail "that folder is on the internal disk, not a removable one"
   local lab
+  if lab_disk_dropped "$mount"; then
+    # Nothing can be written to it any more, so stop the labs and drop the dead mount.
+    say "The disk at $mount has dropped: stopping the labs and clearing the dead mount."
+    for lab in "${LABS[@]}"; do lab_running "$lab" && lab_stop "$lab"; done
+    sudo umount -l "$mount" || fail "could not clear the mount at $mount"
+    say "Done. Replug the disk, check it (sudo fsck.ext4 -f /dev/<device>, see lsblk -f), then make ssd-mount."
+    return 0
+  fi
   for lab in "${LABS[@]}"; do
     if lab_running "$lab" && lab_storage_on && [[ "$(lab_storage_mount)" == "$mount" ]]; then
       lab_stop "$lab"
@@ -291,19 +321,83 @@ eject() {
 
 mount_disk() {
   lab_storage_on || fail "the labs keep their data on the internal disk: nothing to mount"
+  local target
+  target=$(lab_fstab_target)
+  # A dropped disk still looks mounted, so this comes before "already mounted".
+  if [[ -n "$target" ]] && findmnt -no TARGET "$target" >/dev/null 2>&1 && lab_disk_dropped "$target"; then
+    say "The disk at $target has dropped: it is still mounted, but it cannot be read."
+    lab_disk_dropped_help "$target" 2>&1
+    exit 2
+  fi
   if lab_storage_ready; then
     say "Already mounted: $(lab_storage_mount)."
     return 0
   fi
-  local target="" t
-  while read -r t; do
-    [[ "$PALISADE_LAB_DATA_DIR" == "$t" || "$PALISADE_LAB_DATA_DIR" == "$t"/* ]] && [[ ${#t} -gt ${#target} ]] && target=$t
-  done < <(findmnt --fstab -no TARGET 2>/dev/null)
-  [[ -n "$target" && "$target" != "/" ]] || fail "no /etc/fstab entry holds $PALISADE_LAB_DATA_DIR: mount the disk by hand"
+  [[ -n "$target" ]] || fail "no /etc/fstab entry holds $PALISADE_LAB_DATA_DIR: mount the disk by hand"
   say "Mounting $target..."
   mount "$target" 2>/dev/null || sudo mount "$target"
   lab_storage_ready || fail "mounted $target, but $PALISADE_LAB_DATA_DIR is still not there: is it the right disk?"
   say "Mounted. The labs can start again (make wazuh, make greenbone)."
+}
+
+# ---------------------------------------------------------------- the USB adapter's mode
+
+lab_usb_device() { # the sysfs folder of the USB device behind the labs' disk (nothing if not USB)
+  local source name p
+  source=$(findmnt --fstab --evaluate -no SOURCE "$(lab_fstab_target)" 2>/dev/null || true)
+  [[ -n "$source" && -b "$source" ]] || return 0
+  name=$(lsblk -no PKNAME "$source" 2>/dev/null | head -1 || true)
+  [[ -n "$name" ]] || name=$(basename "$source")
+  p=$(readlink -f "/sys/block/$name/device" 2>/dev/null || true)
+  while [[ -n "$p" && "$p" != "/" ]]; do
+    [[ -f "$p/idVendor" ]] && { printf '%s\n' "$p"; return 0; }
+    p=$(dirname "$p")
+  done
+}
+
+usb_driver() { # the driver bound to the USB device's storage interface: uas or usb-storage
+  local i
+  for i in "$1"/*:*; do
+    [[ -L "$i/driver" ]] && { basename "$(readlink -f "$i/driver")"; return 0; }
+  done
+}
+
+usb_mode_line() { # one status line about the adapter, when the disk is on USB
+  local dev driver
+  dev=$(lab_usb_device)
+  [[ -n "$dev" ]] || return 0
+  driver=$(usb_driver "$dev")
+  case "$driver" in
+    usb-storage) say "  USB adapter $(<"$dev/idVendor"):$(<"$dev/idProduct"): stable mode (usb-storage)" ;;
+    uas) say "  USB adapter $(<"$dev/idVendor"):$(<"$dev/idProduct"): fast mode (uas); if the disk drops, see make ssd-stable-mode" ;;
+  esac
+}
+
+stable_mode() { # switch the adapter from uas to usb-storage, with the disk unmounted
+  lab_storage_on || fail "the labs keep their data on the internal disk: no USB disk to set up"
+  local target dev driver id
+  target=$(lab_fstab_target)
+  [[ -n "$target" ]] || fail "no /etc/fstab entry holds $PALISADE_LAB_DATA_DIR"
+  # Reconnecting the adapter is an unplug: never while the disk is mounted.
+  ! findmnt -no TARGET "$target" >/dev/null 2>&1 || fail "$target is mounted: run make ssd-eject first (this reconnects the adapter)"
+  dev=$(lab_usb_device)
+  [[ -n "$dev" ]] || fail "could not find the USB adapter behind $target: is the disk plugged in?"
+  id="$(<"$dev/idVendor"):$(<"$dev/idProduct")"
+  driver=$(usb_driver "$dev")
+  if [[ "$driver" == "usb-storage" ]]; then
+    say "The adapter $id is already in the stable mode (usb-storage). Nothing to do."
+    return 0
+  fi
+  say "Switching the adapter $id from $driver to the stable mode (usb-storage)..."
+  echo "$id:u" | sudo tee /sys/module/usb_storage/parameters/quirks >/dev/null
+  echo 0 | sudo tee "$dev/authorized" >/dev/null
+  sleep 3
+  echo 1 | sudo tee "$dev/authorized" >/dev/null
+  sleep 5
+  driver=$(usb_driver "$dev")
+  [[ "$driver" == "usb-storage" ]] || fail "the adapter is still on ${driver:-no driver}: unplug and replug it, then run this again"
+  say "Done: $id is on usb-storage until the next reboot. To keep it after reboots, see"
+  say "docs/runbooks/lab-storage.md (Keeping the disk connected). Then: make ssd-mount"
 }
 
 case "${1:-status}" in
@@ -313,6 +407,7 @@ case "${1:-status}" in
   check) check "${2:-}" ;;
   eject) eject "${2:-}" ;;
   mount) mount_disk ;;
+  stable) stable_mode ;;
   *)
     sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
