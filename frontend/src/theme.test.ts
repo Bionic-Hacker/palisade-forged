@@ -62,18 +62,31 @@ const TEXTS = [
   "sev-critical",
   "sev-high",
   "sev-medium",
+  "sev-low",
   "ok",
   "info",
+  "nickel",
 ];
-// Known before the light theme existed; kept visible here rather than hidden.
-const KNOWN_DARK_EXCEPTIONS = new Set(["sev-critical on selected"]);
+// The sidebar is midnight verdigris in both themes, with its own text colours.
+const SIDEBAR_SURFACES = ["sidebar", "sidebar-hover", "sidebar-selected"];
+const SIDEBAR_TEXTS = ["sidebar-ink", "sidebar-faint", "sidebar-gold"];
+const KNOWN_DARK_EXCEPTIONS = new Set<string>();
 
 describe.each([
   ["dark", dark, KNOWN_DARK_EXCEPTIONS],
   ["light", light, new Set<string>()],
 ] as const)("the %s theme", (_name, palette, exceptions) => {
   it("defines every token the components use", () => {
-    for (const t of [...SURFACES, ...TEXTS, "on-brass"])
+    for (const t of [
+      ...SURFACES,
+      ...TEXTS,
+      ...SIDEBAR_SURFACES,
+      ...SIDEBAR_TEXTS,
+      "gold",
+      "gold-bright",
+      "on-gold",
+      "on-critical",
+    ])
       expect(palette[t], t).toMatch(/^#[0-9a-fA-F]{6}$/);
   });
 
@@ -91,12 +104,29 @@ describe.each([
     },
   );
 
-  it("primary buttons: text on brass, and on its hover", () => {
+  it("primary buttons: text on gold, and on its hover", () => {
     expect(
-      contrast(color(palette, "on-brass"), color(palette, "brass")),
+      contrast(color(palette, "on-gold"), color(palette, "gold")),
     ).toBeGreaterThanOrEqual(4.5);
     expect(
-      contrast(color(palette, "on-brass"), color(palette, "brass-bright")),
+      contrast(color(palette, "on-gold"), color(palette, "gold-bright")),
     ).toBeGreaterThanOrEqual(4.5);
   });
+
+  it("critical chips: text on solid red", () => {
+    expect(
+      contrast(color(palette, "on-critical"), color(palette, "sev-critical")),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(SIDEBAR_TEXTS)(
+    "%s is readable on the verdigris sidebar (4.5:1 or better)",
+    (text) => {
+      for (const surface of SIDEBAR_SURFACES)
+        expect(
+          contrast(color(palette, text), color(palette, surface)),
+          `${text} on ${surface}`,
+        ).toBeGreaterThanOrEqual(4.5);
+    },
+  );
 });
