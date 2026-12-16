@@ -87,7 +87,7 @@ function VulnerabilityCell({ asset }: { asset: Asset }) {
       aria-label={`${v.total} open vulnerabilities on ${asset.hostname}`}
     >
       <span className="font-mono">{v.total}</span>
-      <span className="font-mono text-[10px] tracking-[0.08em] uppercase">
+      <span className="font-mono text-[12px] tracking-[0.08em] uppercase">
         {worst
           .filter(([, n]) => n > 0)
           .map(([label, n, tone]) => (
@@ -255,7 +255,7 @@ export function Assets() {
             <option value="LIVE">Live tools</option>
             <option value="SIMULATED">Simulated</option>
           </SelectField>
-          <label className="flex items-center gap-2 self-end pb-2 text-[13px] text-ink-muted">
+          <label className="flex items-center gap-2 self-end pb-2 text-[15px] text-ink-muted">
             <input
               type="checkbox"
               checked={removed}

@@ -27,7 +27,7 @@ export function ThemeSwitch() {
             }
             onClick={() => setPreference(value)}
             className={[
-              "h-8 cursor-pointer border px-2.5 text-[11px] font-medium tracking-[0.06em] uppercase",
+              "h-8 cursor-pointer border px-2.5 text-[13px] font-medium tracking-[0.06em] uppercase",
               i > 0 ? "-ml-px" : "",
               pressed
                 ? "relative z-[1] border-brass bg-selected text-ink-strong"

@@ -58,7 +58,7 @@ export function Wordmark({ onDark = false }: { onDark?: boolean }) {
   return (
     <span
       className={cx(
-        "flex items-center gap-3 text-[13px] tracking-[0.3em]",
+        "flex items-center gap-3 text-[15px] tracking-[0.3em]",
         onDark ? "text-sidebar-ink" : "text-ink",
       )}
     >
@@ -92,7 +92,7 @@ export function Button({
       type={type}
       className={cx(
         "rounded-flat border font-medium tracking-[0.02em] whitespace-nowrap cursor-pointer disabled:cursor-not-allowed disabled:opacity-45",
-        size === "md" ? "h-10 px-[18px] text-[13px]" : "h-8 px-3 text-xs",
+        size === "md" ? "h-10 px-[18px] text-[15px]" : "h-8 px-3 text-xs",
         variant === "primary" &&
           "border-gold bg-gold font-semibold text-on-gold hover:border-gold-bright hover:bg-gold-bright",
         variant === "default" &&
@@ -232,12 +232,12 @@ export function PageHeader({
   return (
     <div className="flex flex-wrap items-end justify-between gap-5">
       <div className="flex flex-col gap-1.5">
-        <span className="font-mono text-[11px] tracking-[0.08em] text-ink-faint">
+        <span className="font-mono text-[13px] tracking-[0.08em] text-ink-faint">
           {crumb}
         </span>
         <h1 id="page-title">{title}</h1>
         {description && (
-          <p className="m-0 max-w-[72ch] text-[13px] text-ink-muted">
+          <p className="m-0 max-w-[72ch] text-[15px] text-ink-muted">
             {description}
           </p>
         )}
@@ -322,7 +322,7 @@ export function Label({
   return (
     <span
       className={cx(
-        "inline-block self-start rounded-[4px] border px-[5px] py-px align-[1px] font-mono text-[10px] font-medium tracking-[0.08em]",
+        "inline-block self-start rounded-[4px] border px-[5px] py-px align-[1px] font-mono text-[12px] font-medium tracking-[0.08em]",
         tone === "brass" && "border-brass-dim text-brass",
         tone === "muted" && "border-rule-strong text-ink-muted",
         tone === "bad" && "border-sev-critical/50 text-sev-critical",
@@ -346,7 +346,7 @@ export function Notice({
     <div
       role={role ?? (tone === "error" ? "alert" : "status")}
       className={cx(
-        "rounded-flat border border-rule-strong border-l-4 bg-panel px-4 py-3 text-[13px]",
+        "rounded-flat border border-rule-strong border-l-4 bg-panel px-4 py-3 text-[15px]",
         tone === "info" && "border-l-brass",
         tone === "error" && "border-l-sev-critical",
         tone === "success" && "border-l-ok",
@@ -358,12 +358,12 @@ export function Notice({
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="py-7 text-[13px] text-ink-muted">{children}</div>;
+  return <div className="py-7 text-[15px] text-ink-muted">{children}</div>;
 }
 
 export function Loading({ what }: { what: string }) {
   return (
-    <div role="status" className="py-7 text-[13px] text-ink-faint">
+    <div role="status" className="py-7 text-[15px] text-ink-faint">
       Loading {what}…
     </div>
   );
@@ -414,7 +414,7 @@ export function Figures({
           key={name}
           className="flex flex-col rounded-card border border-rule-strong bg-panel px-4 py-3"
         >
-          <dt className="flex items-center gap-2 text-[11px] font-medium tracking-[0.08em] text-ink-muted uppercase">
+          <dt className="flex items-center gap-2 text-[13px] font-medium tracking-[0.08em] text-ink-muted uppercase">
             <span
               className={cx("h-2 w-2 flex-none rounded-full", figureMark[tone])}
               aria-hidden="true"

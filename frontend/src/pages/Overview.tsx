@@ -32,7 +32,7 @@ function CheckRow({ label, check }: { label: string; check: Check }) {
   const tone = check.state === "ok" ? "ok" : check.state === "down" ? "bad" : "neutral";
   const word = check.state === "ok" ? "Healthy" : check.state === "down" ? "Unavailable" : "Checking";
   return (
-    <div className="grid grid-cols-1 gap-1 border-b border-rule py-4 text-[13px] last:border-b-0 sm:grid-cols-[200px_minmax(0,1fr)] sm:gap-6">
+    <div className="grid grid-cols-1 gap-1 border-b border-rule py-4 text-[15px] last:border-b-0 sm:grid-cols-[200px_minmax(0,1fr)] sm:gap-6">
       <span className="text-ink-faint">{label}</span>
       <span className="flex flex-wrap items-center gap-x-3">
         <Status tone={tone}>{word}</Status>
@@ -61,7 +61,7 @@ export function Overview({ profile }: { profile: Profile }) {
         </div>
       </Section>
       <Section title="Your access" aside={ROLE_LABELS[profile.role]}>
-        <p className="m-0 text-[13px] text-ink-muted">
+        <p className="m-0 text-[15px] text-ink-muted">
           Your role decides what you can see and do. The server checks every request; this list shows the modules open to you.
         </p>
         <table>

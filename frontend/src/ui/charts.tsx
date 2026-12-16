@@ -117,7 +117,7 @@ export function Donut({
           x="60"
           y="58"
           textAnchor="middle"
-          className="fill-ink-strong font-mono text-[20px] font-medium"
+          className="fill-ink-strong font-mono text-[22px] font-medium"
         >
           {total}
         </text>
@@ -125,13 +125,13 @@ export function Donut({
           x="60"
           y="76"
           textAnchor="middle"
-          className="fill-ink-muted text-[9px] tracking-[0.08em] uppercase"
+          className="fill-ink-muted text-[11px] tracking-[0.08em] uppercase"
         >
           {centre}
         </text>
       </svg>
       <ul
-        className="m-0 flex min-w-[140px] flex-1 list-none flex-col gap-2 p-0 text-[13px]"
+        className="m-0 flex min-w-[140px] flex-1 list-none flex-col gap-2 p-0 text-[15px]"
         aria-label={`${label} legend`}
       >
         {slices.map((s) => (
@@ -207,7 +207,7 @@ export function Gauge({
         x="100"
         y="88"
         textAnchor="middle"
-        className="fill-ink-strong font-mono text-[30px] font-medium"
+        className="fill-ink-strong font-mono text-[32px] font-medium"
       >
         {shown === null ? "—" : `${shown}%`}
       </text>
@@ -215,7 +215,7 @@ export function Gauge({
         x="100"
         y="112"
         textAnchor="middle"
-        className="fill-ink-muted text-[10px] tracking-[0.08em] uppercase"
+        className="fill-ink-muted text-[12px] tracking-[0.08em] uppercase"
       >
         target {Math.round(target * 100)}%
       </text>
@@ -246,13 +246,13 @@ export function Bars({
 }) {
   const max = Math.max(1, ...bars.map((b) => b.value));
   if (bars.every((b) => b.value === 0))
-    return <p className="m-0 py-6 text-[13px] text-ink-muted">{empty}</p>;
+    return <p className="m-0 py-6 text-[15px] text-ink-muted">{empty}</p>;
   return (
     <ul className="m-0 flex list-none flex-col gap-3 p-0" aria-label={label}>
       {bars.map((b) => (
         <li
           key={b.label}
-          className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_3rem] items-center gap-3 text-[13px]"
+          className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_3rem] items-center gap-3 text-[15px]"
         >
           <span className="truncate text-ink-soft" title={b.label}>
             {b.href ?? b.label}
@@ -342,7 +342,7 @@ export function Trend({
               x={left - 8}
               y={y(t) + 4}
               textAnchor="end"
-              className="fill-ink-faint font-mono text-[11px]"
+              className="fill-ink-faint font-mono text-[13px]"
             >
               {t}
             </text>
@@ -355,7 +355,7 @@ export function Trend({
               x={x(i)}
               y={H - 8}
               textAnchor="middle"
-              className="fill-ink-faint text-[11px]"
+              className="fill-ink-faint text-[13px]"
             >
               {shortDay(w.starts)}
             </text>

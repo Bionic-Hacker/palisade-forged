@@ -29,9 +29,9 @@ export function AuthFrame({ title, intro, children }: { title: string; intro?: R
       <main className="flex items-start justify-center px-6 py-16 sm:py-24">
         <div className="flex w-full max-w-[420px] flex-col gap-6 border-t border-rule-strong pt-6">
           <div className="flex flex-col gap-1.5">
-            <span className="font-mono text-[11px] tracking-[0.08em] text-ink-faint">SECURE ACCESS</span>
+            <span className="font-mono text-[13px] tracking-[0.08em] text-ink-faint">SECURE ACCESS</span>
             <h1>{title}</h1>
-            {intro && <p className="m-0 text-[13px] text-ink-muted">{intro}</p>}
+            {intro && <p className="m-0 text-[15px] text-ink-muted">{intro}</p>}
           </div>
           {children}
         </div>
@@ -231,7 +231,7 @@ function EnrollMfa({ onEnrolled }: { onEnrolled: (codes: string[]) => void }) {
           </div>
           <div className="flex flex-col gap-1.5 text-xs text-ink-muted">
             <span id={secretId}>Can't scan? Enter this key in the app instead:</span>
-            <code aria-labelledby={secretId} className="font-mono text-[13px] leading-relaxed tracking-[0.08em] break-all text-ink">
+            <code aria-labelledby={secretId} className="font-mono text-[15px] leading-relaxed tracking-[0.08em] break-all text-ink">
               {enrollment.secret.match(/.{1,4}/g)?.join(" ")}
             </code>
           </div>
@@ -266,13 +266,13 @@ function RecoveryCodes({ codes }: { codes: string[] }) {
       intro="Each code signs you in once if you lose your authenticator. They are shown only now: store them somewhere safe, away from this device."
     >
       {error && <Notice tone="error">{error}</Notice>}
-      <ol aria-label="Recovery codes" className="m-0 grid list-none grid-cols-2 gap-x-6 gap-y-2 border-y border-rule py-4 pl-0 font-mono text-[13px] tracking-[0.06em]">
+      <ol aria-label="Recovery codes" className="m-0 grid list-none grid-cols-2 gap-x-6 gap-y-2 border-y border-rule py-4 pl-0 font-mono text-[15px] tracking-[0.06em]">
         {codes.map((c) => (
           <li key={c}>{c}</li>
         ))}
       </ol>
       <form className="flex flex-col gap-4" onSubmit={submit}>
-        <label className="flex items-center gap-3 text-[13px] text-ink-soft">
+        <label className="flex items-center gap-3 text-[15px] text-ink-soft">
           <input type="checkbox" className="h-4 w-4 accent-brass" checked={kept} onChange={(e) => setKept(e.target.checked)} />
           I have stored these codes somewhere safe
         </label>

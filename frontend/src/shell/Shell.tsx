@@ -80,7 +80,7 @@ function TopBar({
     <header className="sticky top-0 z-10 flex min-h-[60px] flex-wrap items-center gap-x-5 gap-y-2.5 border-b border-rule-strong bg-bar px-5 py-2.5 [grid-area:top] sm:px-8">
       <button
         type="button"
-        className="h-9 cursor-pointer rounded-flat border border-rule-strong px-3 text-[13px] font-medium hover:border-nickel hover:bg-hover md:hidden"
+        className="h-9 cursor-pointer rounded-flat border border-rule-strong px-3 text-[15px] font-medium hover:border-nickel hover:bg-hover md:hidden"
         aria-expanded={menuOpen}
         aria-controls="main-navigation"
         onClick={onMenu}
@@ -92,21 +92,21 @@ function TopBar({
       </NavLink>
       {profile.tenant && (
         <div className="flex items-center gap-2 rounded-flat border border-rule-strong bg-canvas px-3 py-1.5">
-          <small className="text-[10px] tracking-[0.16em] text-ink-faint uppercase">
+          <small className="text-[12px] tracking-[0.16em] text-ink-faint uppercase">
             Tenant
           </small>
-          <span className="text-[13px] font-medium">{profile.tenant.name}</span>
+          <span className="text-[15px] font-medium">{profile.tenant.name}</span>
         </div>
       )}
       <span className="flex-1" />
       <NavLink
         to="/approvals"
-        className="flex h-9 items-center gap-2 rounded-flat border border-rule-strong px-3.5 text-[13px] font-medium text-ink hover:border-nickel hover:bg-hover hover:text-ink"
+        className="flex h-9 items-center gap-2 rounded-flat border border-rule-strong px-3.5 text-[15px] font-medium text-ink hover:border-nickel hover:bg-hover hover:text-ink"
       >
         Approvals
         {pending !== null && pending > 0 && (
           <span
-            className="grid h-5 min-w-5 place-items-center rounded-full bg-gold px-1.5 font-mono text-[11px] font-semibold text-on-gold"
+            className="grid h-5 min-w-5 place-items-center rounded-full bg-gold px-1.5 font-mono text-[13px] font-semibold text-on-gold"
             aria-label={`${pending} waiting for you`}
           >
             {pending}
@@ -115,14 +115,14 @@ function TopBar({
       </NavLink>
       <div className="flex items-center gap-2.5">
         <span
-          className="grid h-8 w-8 place-items-center rounded-full border border-bronze bg-avatar text-[11px] font-semibold tracking-[0.06em]"
+          className="grid h-8 w-8 place-items-center rounded-full border border-bronze bg-avatar text-[13px] font-semibold tracking-[0.06em]"
           aria-hidden="true"
         >
           {initials(profile.display_name)}
         </span>
         <div className="hidden flex-col leading-tight sm:flex">
-          <span className="text-[13px]">{profile.display_name}</span>
-          <small className="text-[11px] text-ink-faint">
+          <span className="text-[15px]">{profile.display_name}</span>
+          <small className="text-[13px] text-ink-faint">
             {ROLE_LABELS[profile.role]}
             {profile.mfa_enabled ? " · MFA" : ""}
           </small>
@@ -211,7 +211,7 @@ function Sidebar({
               <div key={group.number} className="py-1">
                 <button
                   type="button"
-                  className="flex h-9 w-full cursor-pointer items-center gap-2.5 px-5 text-left text-[11.5px] font-semibold tracking-[0.12em] text-sidebar-ink uppercase hover:bg-sidebar-hover"
+                  className="flex h-9 w-full cursor-pointer items-center gap-2.5 px-5 text-left text-[13.5px] font-semibold tracking-[0.12em] text-sidebar-ink uppercase hover:bg-sidebar-hover"
                   aria-expanded={!isFolded}
                   aria-controls={listId}
                   onClick={() => toggle(group.label)}
@@ -244,7 +244,7 @@ function Sidebar({
                         end
                         className={({ isActive }) =>
                           [
-                            "flex h-9 items-center gap-3 border-l-[3px] pr-5 pl-[43px] text-[13px]",
+                            "flex h-9 items-center gap-3 border-l-[3px] pr-5 pl-[43px] text-[15px]",
                             isActive
                               ? "border-gold bg-sidebar-selected font-medium text-sidebar-gold hover:text-sidebar-gold"
                               : "border-transparent text-sidebar-ink hover:bg-sidebar-hover hover:text-sidebar-ink",
@@ -253,7 +253,7 @@ function Sidebar({
                       >
                         <span className="flex-1">{item.label}</span>
                         {!item.ready && (
-                          <em className="font-mono text-[10px] text-sidebar-faint not-italic">
+                          <em className="font-mono text-[12px] text-sidebar-faint not-italic">
                             PLANNED
                           </em>
                         )}
@@ -265,7 +265,7 @@ function Sidebar({
             );
           })}
         </div>
-        <div className="mt-auto flex flex-col gap-1 border-t border-sidebar-rule px-5 py-[18px] text-[11px] text-sidebar-faint">
+        <div className="mt-auto flex flex-col gap-1 border-t border-sidebar-rule px-5 py-[18px] text-[13px] text-sidebar-faint">
           {latest ? (
             <>
               <span className="tracking-[0.16em] uppercase">Integrity</span>
@@ -322,7 +322,7 @@ export function Shell({
         Skip to content
       </a>
       {/* Small screens stack bar, menu, page; wide screens put the sidebar beside bar and page. */}
-      <div className="grid min-h-screen grid-cols-1 [grid-template-areas:'top'_'side'_'main'] md:grid-cols-[260px_minmax(0,1fr)] md:grid-rows-[auto_1fr] md:[grid-template-areas:'side_top'_'side_main']">
+      <div className="grid min-h-screen grid-cols-1 [grid-template-areas:'top'_'side'_'main'] md:grid-cols-[280px_minmax(0,1fr)] md:grid-rows-[auto_1fr] md:[grid-template-areas:'side_top'_'side_main']">
         <Sidebar latest={latest} open={menuOpen} />
         <TopBar
           profile={profile}

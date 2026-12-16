@@ -261,7 +261,7 @@ export function Report() {
             <ByTier report={report.data} />
           </Section>
           <Section title="Now">
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-[13px] sm:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-[15px] sm:grid-cols-4">
               <dt className="text-ink-faint">Open</dt>
               <dd className="font-mono">{report.data.backlog.open}</dd>
               <dt className="text-ink-faint">Overdue</dt>

@@ -344,7 +344,7 @@ function Panels({
               <Waiting r={report} what="hosts">
                 {(r) =>
                   r.hosts === null ? (
-                    <p className="m-0 py-6 text-[13px] text-ink-muted">
+                    <p className="m-0 py-6 text-[15px] text-ink-muted">
                       Your role does not include hosts.
                     </p>
                   ) : (

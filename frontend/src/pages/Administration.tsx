@@ -44,7 +44,7 @@ function Issued({ issued }: { issued: TemporaryPassword }) {
           <When iso={issued.expires_at} />. It is shown only now: hand it over
           in person or by a separate channel.
         </span>
-        <code className="font-mono text-[15px] tracking-[0.08em] text-ink">
+        <code className="font-mono text-[17px] tracking-[0.08em] text-ink">
           {issued.temporary_password}
         </code>
       </div>
@@ -167,7 +167,7 @@ function AccountActions({
     <div className="flex flex-col gap-2">
       {error && <Notice tone="error">{error}</Notice>}
       {confirming ? (
-        <div className="flex flex-col gap-2 text-[13px]">
+        <div className="flex flex-col gap-2 text-[15px]">
           <span>
             Delete <strong>{user.email}</strong> for good? Their sign-in,
             sessions and MFA are destroyed; the audit trail keeps their name.

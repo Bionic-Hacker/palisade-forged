@@ -32,7 +32,7 @@ export function SeverityBadge({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-[4px] border px-1.5 py-0.5 font-mono text-[10px] tracking-[0.08em] whitespace-nowrap uppercase ${
+      className={`inline-flex items-center gap-1 rounded-[4px] border px-1.5 py-0.5 font-mono text-[12px] tracking-[0.08em] whitespace-nowrap uppercase ${
         severity
           ? SEVERITY_STYLE[severity]
           : "border-rule-strong text-ink-faint"
