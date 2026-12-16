@@ -85,10 +85,11 @@ def list_vulnerabilities(
 def vulnerabilities_by_package(
     f: Filters = Depends(filters),  # noqa: B008
     limit: int = Query(default=200, ge=1, le=500),
+    offset: int = Query(default=0, ge=0, le=100_000),
     _: Principal = Depends(can_read),  # noqa: B008
     db: Session = Depends(get_db),  # noqa: B008
 ) -> PackageGroupList:
-    return VulnerabilityService(db).by_package(f, limit=limit)
+    return VulnerabilityService(db).by_package(f, limit=limit, offset=offset)
 
 
 @router.get("/intelligence", response_model=IntelStatus)

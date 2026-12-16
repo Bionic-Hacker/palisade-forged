@@ -234,6 +234,19 @@ def test_findings_group_by_package_and_condition(
     assert second["versions"] == ["3.0.6", "3.0.7"]
     assert second["fixed_version"] == "3.0.8-1.amzn2023"
 
+    # Paging walks the same order: each page holds the next group, and the total stays whole.
+    pages = [
+        db_client.get(f"/api/v1/vulnerabilities/by-package?limit=1&offset={o}", headers=eng).json()
+        for o in (0, 1, 2)
+    ]
+    assert [p["total"] for p in pages] == [2, 2, 2]
+    assert [g["package_name"] for p in pages for g in p["items"]] == [
+        g["package_name"] for g in groups["items"]
+    ]
+    assert pages[2]["items"] == []
+    too_far = db_client.get("/api/v1/vulnerabilities/by-package?offset=100001", headers=eng)
+    assert too_far.status_code == 422
+
 
 def test_findings_can_be_filtered(
     db_client: TestClient, eng: dict[str, str], wazuh: FakeWazuh

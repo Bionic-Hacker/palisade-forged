@@ -490,7 +490,9 @@ class VulnerabilityService:
             open=self._open_counts(),
         )
 
-    def by_package(self, filters: Filters, *, limit: int = 200) -> PackageGroupList:
+    def by_package(
+        self, filters: Filters, *, limit: int = 200, offset: int = 0
+    ) -> PackageGroupList:
         """Group matching findings into remediations: one per package and condition, and one
         per Greenbone test for network vulnerabilities (its fix applies wherever it was found)."""
         rows = self.db.execute(
@@ -617,7 +619,7 @@ class VulnerabilityService:
                 -(p.max_score or 0),
             )
         )
-        return PackageGroupList(items=items[:limit], total=len(items))
+        return PackageGroupList(items=items[offset : offset + limit], total=len(items))
 
     def get(self, finding_id: uuid.UUID) -> VulnerabilityDetail:
         row = self.db.execute(_vulnerabilities().where(Finding.id == finding_id)).first()
