@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.7
 # Palisade Forged database server for the local stack: the official PostgreSQL image, plus the OS
 # security fixes published since it was built (the Trivy gate blocks on a fixable HIGH or
 # CRITICAL finding, ADR-0008).

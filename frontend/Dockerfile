@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.7
 # Palisade Forged web: build the SPA, serve it from an unprivileged nginx (UID 101, port 8080).
 # In AWS the static build is served from private S3 via CloudFront OAC instead (Phase 5);
 # this image exists for local development and parity testing.

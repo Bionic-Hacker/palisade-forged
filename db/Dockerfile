@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.7
 # Palisade Forged dbadmin image: creates the application's database roles and schema on RDS, once
 # per deploy window, as the ECS task "dbadmin" (planned with the AWS deployment, Phase 7). It runs
 # exactly the script used locally and in CI, with libpq's PG* variables and verified TLS (sslmode

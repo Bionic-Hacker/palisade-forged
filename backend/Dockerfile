@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.7
 # Palisade Forged API image.
 # - Multi-stage: build tooling never reaches the runtime image.
 # - Hash-pinned dependencies (pip --require-hashes).
