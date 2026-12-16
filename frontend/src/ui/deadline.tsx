@@ -45,7 +45,7 @@ export function Deadline({
   if (exception && !resolved)
     return (
       <span className="flex flex-col gap-0.5">
-        <span className="inline-flex self-start rounded-[4px] border border-rule-strong px-1.5 py-0.5 font-mono text-[10px] tracking-[0.08em] whitespace-nowrap text-ink-muted uppercase">
+        <span className="inline-flex self-start rounded-[4px] border border-rule-strong px-1.5 py-0.5 font-mono text-[12px] tracking-[0.08em] whitespace-nowrap text-ink-muted uppercase">
           Risk accepted
         </span>
         <span className="text-xs whitespace-nowrap text-ink-faint">
@@ -62,7 +62,7 @@ export function Deadline({
   return (
     <span className="flex flex-col gap-0.5">
       <span
-        className={`inline-flex self-start rounded-[4px] border px-1.5 py-0.5 font-mono text-[10px] tracking-[0.08em] whitespace-nowrap uppercase ${
+        className={`inline-flex self-start rounded-[4px] border px-1.5 py-0.5 font-mono text-[12px] tracking-[0.08em] whitespace-nowrap uppercase ${
           urgent
             ? "border-sev-critical text-sev-critical"
             : "border-rule-strong text-ink-muted"
@@ -101,7 +101,7 @@ export function Exploitation({
     <span className="flex flex-wrap items-center gap-1">
       {kev && (
         <span
-          className="rounded-[4px] border border-sev-critical bg-sev-critical/10 px-1 font-mono text-[10px] tracking-[0.08em] text-sev-critical"
+          className="rounded-[4px] border border-sev-critical bg-sev-critical/10 px-1 font-mono text-[12px] tracking-[0.08em] text-sev-critical"
           title="In CISA's Known Exploited Vulnerabilities catalog"
         >
           KEV
@@ -109,7 +109,7 @@ export function Exploitation({
       )}
       {epss !== null && (
         <span
-          className="font-mono text-[10px] text-ink-faint"
+          className="font-mono text-[12px] text-ink-faint"
           title="FIRST EPSS: the probability of exploitation in the next 30 days"
         >
           EPSS {(epss * 100).toFixed(epss < 0.1 ? 1 : 0)}%

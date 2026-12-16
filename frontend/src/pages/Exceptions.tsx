@@ -136,7 +136,7 @@ function Row({
         <div className="flex flex-col gap-0.5">
           <Link
             to={`/vulnerabilities?q=${encodeURIComponent(e.cve)}`}
-            className="font-mono text-[13px] underline"
+            className="font-mono text-[15px] underline"
           >
             {e.cve}
           </Link>
@@ -153,7 +153,7 @@ function Row({
           )}
         </div>
       </td>
-      <td className="max-w-[36ch] text-[13px]">
+      <td className="max-w-[36ch] text-[15px]">
         “{e.reason}”
         {e.revoke_reason && (
           <span className="mt-1 block text-xs text-ink-faint">

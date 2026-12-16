@@ -68,7 +68,7 @@ function nvd(cve: string) {
       href={`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve)}`}
       target="_blank"
       rel="noreferrer noopener"
-      className="font-mono text-xs text-brass underline"
+      className="font-mono text-xs whitespace-nowrap text-brass underline"
     >
       {cve}
     </a>
@@ -222,7 +222,7 @@ function RiskAcceptance({ v }: { v: Vulnerability }) {
   const e = v.exception;
   if (e)
     return (
-      <div className="mt-3 border-t border-rule pt-3 text-[13px]">
+      <div className="mt-3 border-t border-rule pt-3 text-[15px]">
         <p>
           <Label tone="muted">RISK ACCEPTED</Label> until{" "}
           <When iso={e.expires_at} /> ({e.days} days), asked for by{" "}
@@ -407,7 +407,7 @@ function HostRow({
       {open && (
         <tr>
           <td colSpan={8} className="bg-canvas">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[15px]">
               <dt className="text-ink-faint">Deadline</dt>
               <dd>
                 {v.remediation_tier
