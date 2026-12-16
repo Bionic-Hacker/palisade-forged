@@ -201,6 +201,21 @@ describe("the shell", () => {
     expect(await screen.findByRole("button", { name: "Menu" })).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("folds a sidebar section away and back, saying so to screen readers", async () => {
+    fakeApi({ "POST /api/v1/auth/refresh": { status: 200, body: authenticated() }, ...SHELL });
+    const user = userEvent.setup();
+    renderAt();
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    const section = within(nav).getByRole("button", { name: "Platform" });
+    expect(section).toHaveAttribute("aria-expanded", "true");
+    expect(within(nav).getByRole("link", { name: "Integrations" })).toBeVisible();
+    await user.click(section);
+    expect(section).toHaveAttribute("aria-expanded", "false");
+    expect(within(nav).queryByRole("link", { name: "Integrations" })).toBeNull();
+    await user.click(section);
+    expect(within(nav).getByRole("link", { name: "Integrations" })).toBeVisible();
+  });
+
   it("signs out", async () => {
     const sent = fakeApi({
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated() },

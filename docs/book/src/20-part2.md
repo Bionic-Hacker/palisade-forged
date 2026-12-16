@@ -150,6 +150,14 @@ A Semgrep registry rule flagged the plain-HTTP connection pool used for the lab-
 
 A headless-browser walk-through against the production build and headers confirmed no CSP violations and nothing in web storage.
 
+## The look, revised
+
+In December 2026 the owner replaced the original graphite-and-brass design with colours chosen to say strength, fortification, luxury, wisdom, security and legacy, laid out like the RMM and endpoint consoles an MSP's engineers already use every day. Surfaces are obsidian teal in dark mode and a soft off-white in light mode; the sidebar is midnight verdigris in both; gold and polished bronze mark the logo, the selected page and the one primary action; brushed nickel draws the outlines. Content sits on cards with rounded corners and no shadows. The sidebar's sections fold away, and the page's key figures sit on cards of their own.
+
+Risk keeps its own colours, chosen by the owner and always shown with their word: critical and high are red (critical as a solid chip, high as an outlined one, so the two still read apart), medium is yellow, low is light gray, and anything good (on time, nothing overdue, an agent checking in) is green. A finding scored by CVSS but given no severity by its tool takes the band its score falls in (FIRST's bands: 9.0 and up critical, 7.0 high, 4.0 medium, 0.1 low). Deadlines read red once overdue, yellow in their last three days and green while on track.
+
+Gold is too light to read as text on white, so in light mode it stays a fill or an outline, and gold-coloured text uses a deep bronze. `src/theme.test.ts` checks every text colour against every surface in both themes, the sidebar's colours against the sidebar, and the text on gold buttons and on solid red chips, all at WCAG AA (4.5:1). The change removed the one exception the old palette carried (red on the selected-row colour). A folded sidebar section uses the HTML `hidden` attribute rather than a CSS class, so screen readers skip its links too; a test checks it.
+
 # 10 · The Phase 1 exit review {#ch-10}
 
 <p class="lede">Every gate re-run on <code>main</code> for the review, not carried over from the slices (2026-11-27).</p>
