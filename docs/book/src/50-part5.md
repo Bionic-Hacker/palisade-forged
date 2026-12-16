@@ -39,6 +39,12 @@ Before Phase 3 began, the Dependabot backlog, some of it from Phase 1, was clear
 
 The update broke one test, and the break was worth more than the fix. The tenant-isolation test that edits a refresh token's tenant prefix began to get 200 instead of 401. Tried directly, the server refused the edited token and accepted the genuine one: Palisade was right. The new test client files a sign-in's cookie under its own domain, so the test's `cookies.set()` added the edited token beside the genuine one rather than replacing it, and the server read the genuine one. The test now clears the cookie jar, sets the one token, and asserts that only one refresh cookie is present, so a future change in the test client cannot quietly turn this check into one that passes for the wrong reason.
 
+## Dependency upkeep, December
+
+The eight Dependabot pull requests open in mid-December (#49 to #56) were applied together in one change, so the full suite and the smoke tests ran once against the combined set rather than eight times against pieces of it. On the backend: FastAPI 0.168 (with Starlette 1.10), cryptography 51.0.1, boto3 and botocore 1.44.23, and, for development, ruff 0.17.7 and the httpx2 test client 2.18.1. On the frontend: Vite 8.4.2, jsdom 31.2.0, typescript-eslint 8.75.0, the user-event test library and Node's type definitions, and the Inter and JetBrains Mono font packages. Every package is still installed by hash.
+
+Two of the pull requests edited the same lines of `package-lock.json`, so the font update was re-resolved with npm rather than patched in. Re-resolving also moved a development-only copy of `semver` past a regular-expression denial-of-service advisory (GHSA-rfgr-cjwv-66j6), which leaves `npm audit` and `pip-audit` both reporting nothing. None of it ships to a browser: the advisory was in a lint tool's dependency.
+
 ## A test that expired
 
 On 16 December the frontend suite failed on a change that touched only the book. One test checks that a finding with accepted risk shows "Risk accepted" and that nothing in the table reads "overdue". The shared test finding carried a fixed deadline of 13 December, written when that date was two weeks away; once it passed, a second finding in the same table read "overdue by 4 days", and the test failed on every branch. Nothing in the product was wrong.
