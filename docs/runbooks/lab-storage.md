@@ -103,7 +103,8 @@ sudo udevadm control --reload && sudo tlp start
 
 `make ssd-stable-mode` finds the adapter behind the labs' disk itself, does nothing if it is
 already stable, and refuses while the disk is mounted: it reconnects the adapter, which is an
-unplug. Never reconnect it by hand while the disk is mounted; that drops it like a pulled cable.
+unplug. Unmount with `sudo umount /mnt/evo` first, not `make ssd-eject`: eject also powers the
+drive off, and a powered-off adapter cannot be found (after an eject, replug it first). Never reconnect it by hand while the disk is mounted; that drops it like a pulled cable.
 To keep the stable mode after a reboot, set it where the boot image reads it:
 
 ```bash
