@@ -6,6 +6,8 @@ lab/wazuh/upstream/
 lab/wazuh/state/
 lab/greenbone/upstream/
 lab/greenbone/state/
+# make labs-storage: where this machine keeps the labs' data (ADR-0018)
+lab/storage.env
 .env
 .env.*
 !.env.example

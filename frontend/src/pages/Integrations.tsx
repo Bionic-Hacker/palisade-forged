@@ -305,8 +305,10 @@ function CertificatePanel({
             <>
               <p className="text-ink-muted">
                 Compare this fingerprint with the one on the server itself (
-                <code className="font-mono text-xs">make wazuh</code> prints
-                it). Trust it only if every pair of characters matches: from
+                <code className="font-mono text-xs">
+                  {integration.connector === "openvas" ? "make greenbone-login" : "make wazuh-login"}
+                </code>{" "}
+                prints it). Trust it only if every pair of characters matches: from
                 then on, the stored login is sent only to a server presenting
                 exactly this certificate.
               </p>

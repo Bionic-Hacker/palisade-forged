@@ -18,6 +18,8 @@
 # recommended); with the Wazuh lab beside it, about 8 GB. It checks before starting, rather than letting the machine swap.
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 2
+# shellcheck source=scripts/lib/lab-storage.sh
+source "$PWD/scripts/lib/lab-storage.sh"
 
 # Greenbone's docs repository, the commit and the file's SHA-256: a changed file is refused.
 DOCS_COMMIT="6a18bf1b6fab80c2ee252dd726678647cc8fb0b6"
@@ -41,9 +43,18 @@ fail() { printf 'make greenbone: %s\n' "$*" >&2; exit 2; }
 need() { command -v "$1" >/dev/null || fail "$1 is required${2:+: $2}"; }
 
 compose() {
-  docker compose -p palisade-greenbone --project-directory "$UPSTREAM" \
-    -f "$UPSTREAM/compose.yaml" -f "$LAB/compose.palisade.yml" \
-    --env-file "$STATE/greenbone.env" "$@"
+  local base=(-p palisade-greenbone --project-directory "$UPSTREAM" -f "$UPSTREAM/compose.yaml" -f "$LAB/compose.palisade.yml" --env-file "$STATE/greenbone.env")
+  local extra=()
+  if lab_storage_on; then
+    # The lab keeps its data on another disk (scripts/lib/lab-storage.sh): never start without it.
+    lab_storage_guard "${1:-}"
+    mkdir -p "$STATE"
+    local file
+    file=$(lab_storage_override greenbone "$STATE/storage.override.yml" "${base[@]}")
+    extra=(-f "$file")
+    case "${1:-}" in up | start | restart | run | create) lab_storage_prepare "$file" ;; esac
+  fi
+  docker compose "${base[@]}" ${extra[@]+"${extra[@]}"} "$@"
 }
 
 NETWORK="palisade-greenbone_default"
@@ -84,11 +95,15 @@ memory_check() {
   fi
 }
 
-disk_free_mb() { # free space where Docker keeps its data, in MB (nothing if unknown)
+disk_free_mb() { # free space where the labs keep their data, in MB (nothing if unknown)
   # Never fails: a lookup that goes wrong means "unknown", and the checks then say so instead of
   # ending the script silently (seen on a btrfs subvolume a user cannot stat: df printed nothing).
   local root out
-  root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null) || root=""
+  if lab_storage_on; then
+    root=$PALISADE_LAB_DATA_DIR # the labs' data lives there (scripts/lib/lab-storage.sh)
+  else
+    root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null) || root=""
+  fi
   [[ -n "$root" ]] || root=/var/lib/docker
   out=$(df -Pm "$root" 2>/dev/null || df -Pm "$(dirname "$root")" 2>/dev/null || true)
   awk 'NR == 2 && $4 ~ /^[0-9]+$/ {print $4}' <<<"$out"
@@ -101,11 +116,11 @@ disk_check() {
   local free
   free=$(disk_free_mb)
   if [[ -z "$free" ]]; then
-    say "Note: could not read the free disk space where Docker keeps its data; Greenbone needs about 50 GB on a first start."
+    say "Note: could not read the free disk space where Greenbone keeps its data; Greenbone needs about 50 GB on a first start."
     return 0
   fi
   if [[ ! -d "$STATE" ]] && ((free < 50000)); then
-    say "About $((free / 1024)) GB free where Docker keeps its data; Greenbone needs about 50 GB free on a first start (13 GB of images, the rest its feed)."
+    say "About $((free / 1024)) GB free where Greenbone keeps its data; Greenbone needs about 50 GB free on a first start (13 GB of images, the rest its feed)."
     [[ "${GREENBONE_SKIP_DISK_CHECK:-}" == "1" ]] || exit 2
   fi
 }
@@ -115,7 +130,7 @@ disk_guard() { # stop waiting, rather than let the disk fill
   free=$(disk_free_mb)
   [[ -n "$free" ]] || return 0
   ((free >= 5000)) ||
-    fail "only about $free MB of disk is left where Docker keeps its data: make greenbone-down now, then free space (docs/runbooks/greenbone-lab.md, Troubleshooting)"
+    fail "only about $free MB of disk is left where Greenbone keeps its data: make greenbone-down now, then free space (docs/runbooks/greenbone-lab.md, Troubleshooting)"
 }
 
 preflight() {
@@ -633,7 +648,7 @@ case "${1:-up}" in
     compose ps --format 'table {{.Service}}\t{{.Status}}'
     feed_state
     free=$(disk_free_mb)
-    [[ -n "$free" ]] && say "Disk: about $((free / 1024)) GB free where Docker keeps its data"
+    [[ -n "$free" ]] && say "Disk: about $((free / 1024)) GB free where Greenbone keeps its data"
     progress
     ;;
   down)
@@ -649,6 +664,7 @@ case "${1:-up}" in
         [[ "$answer" == "destroy" ]] || { say "Cancelled."; exit 1; }
       fi
       compose down -v --remove-orphans
+      lab_storage_destroy greenbone
     fi
     rm -rf "$STATE" "$UPSTREAM"
     say "Greenbone removed."

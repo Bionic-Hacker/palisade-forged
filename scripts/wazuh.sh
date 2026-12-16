@@ -16,6 +16,8 @@
 # ships Palisade's audit log to Wazuh (ADR-0011). Wazuh needs about 4 GB of memory while it runs.
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 2
+# shellcheck source=scripts/lib/lab-storage.sh
+source "$PWD/scripts/lib/lab-storage.sh"
 
 WAZUH_VERSION="4.14.11"
 # The commit the v4.14.11 tag points to: a moved tag is refused, not silently used.
@@ -32,9 +34,18 @@ say() { printf '%s\n' "$*"; }
 fail() { printf 'make wazuh: %s\n' "$*" >&2; exit 2; }
 
 compose() {
-  docker compose -p palisade-wazuh --project-directory "$SINGLE" \
-    -f "$SINGLE/docker-compose.yml" -f "$LAB/compose.palisade.yml" \
-    --env-file "$STATE/wazuh.env" "$@"
+  local base=(-p palisade-wazuh --project-directory "$SINGLE" -f "$SINGLE/docker-compose.yml" -f "$LAB/compose.palisade.yml" --env-file "$STATE/wazuh.env")
+  local extra=()
+  if lab_storage_on; then
+    # The lab keeps its data on another disk (scripts/lib/lab-storage.sh): never start without it.
+    lab_storage_guard "${1:-}"
+    mkdir -p "$STATE"
+    local file
+    file=$(lab_storage_override wazuh "$STATE/storage.override.yml" "${base[@]}")
+    extra=(-f "$file")
+    case "${1:-}" in up | start | restart | run | create) lab_storage_prepare "$file" ;; esac
+  fi
+  docker compose "${base[@]}" ${extra[@]+"${extra[@]}"} "$@"
 }
 
 need() { command -v "$1" >/dev/null || fail "$1 is required${2:+: $2}"; }
@@ -590,6 +601,7 @@ case "${1:-up}" in
         [[ "$answer" == "destroy" ]] || { say "Cancelled."; exit 1; }
       fi
       compose down -v --remove-orphans
+      lab_storage_destroy wazuh
     fi
     if [[ -d "$SINGLE/config/wazuh_indexer_ssl_certs" ]]; then
       # The generator's output is owned by root: remove it from inside the generator's container.
