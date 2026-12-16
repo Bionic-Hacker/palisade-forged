@@ -147,6 +147,7 @@ Installed by `make wazuh` from `lab/wazuh/palisade/palisade_rules.xml`. Rules 10
 | 0015 | The vulnerability management report | 18 |
 | 0016 | PostgreSQL 18, and a tested path between major versions | 19 |
 | 0017 | Network vulnerability findings from Greenbone (OpenVAS) | 20 |
+| 0019 | Remediation orchestration, and the executor's boundary (Proposed) | 21 |
 {: .caption="Table E.1 · Decision records in docs/adr/"}
 
 # F · Glossary {#app-f}

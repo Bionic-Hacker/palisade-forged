@@ -65,7 +65,8 @@ The platform is one FastAPI service split into domain modules, one worker for ba
 | Worker | Scheduled syncs; audit export to the SIEM | Built (Phase 2, Slices 3 and 4) |
 | Database | PostgreSQL with row-level security, append-only evidence tables | Built |
 | Edge | nginx: serves the SPA, proxies `/api/*`, strict CSP | Built (lab); CloudFront and WAF in AWS (planned) |
-| AI gateway, MCP server | Provider adapters, guards, scoped tools | Planned (Phase 5) |
+| Remediation executor | Runs approved, allowlisted playbooks on endpoints, apart from the API | Proposed (Phase 4, ADR-0019) |
+| AI gateway, MCP server | Provider adapters, guards, scoped tools | Planned (Phase 6) |
 {: .caption="Table 2.1 · Runtime components"}
 
 <figure>
@@ -106,9 +107,10 @@ The highest risk identified in Phase 0 is that Palisade holds credentials to the
 | TB2 | Browser → API | Session cookie, JWT, user input | Server-side authorization, CSRF header, input validation, strict CSP |
 | TB3 | API → PostgreSQL | Queries, personal data, credential ciphertext | Least-privilege roles, row-level security |
 | TB4 | API and worker → tools | Decrypted credentials, API calls | Read-only tool accounts, certificate pinning, SSRF-safe sessions, egress allow-list |
-| TB5–TB6 | API → AI gateway → model; model → tools | Prompts, tool calls | Planned with Phase 5 |
+| TB5–TB6 | API → AI gateway → model; model → tools | Prompts, tool calls | Planned with Phase 6 |
 | TB7 | CI/CD → cloud | Deploy credentials | Planned with the AWS deployment |
 | TB8 | Platform → isolated labs | Test traffic | Labs on networks with no egress |
+| TB9 | Executor → endpoints | Approved remediation jobs | Proposed with Phase 4 (ADR-0019): a separate executor that pulls signed, approved jobs naming allowlisted playbooks |
 {: .caption="Table 2.2 · Trust boundaries (from the Phase 0 threat model)"}
 
 ## From lab to enterprise
@@ -127,7 +129,7 @@ The highest risk identified in Phase 0 is that Palisade holds credentials to the
 
 ## The roadmap
 
-Phase 0 laid out six phases, each ending with a tagged release, evidence and a stop for approval. Phase 1 is complete (v0.1.0) and so is Phase 2 (its exit review is `docs/phase-2-exit-review.md`). At the Phase 2 gate the owner gave network scanning with OpenVAS a phase of its own, so the later phases moved down by one; the order of later work stays under review at each gate.
+Phase 0 laid out six phases, each ending with a tagged release, evidence and a stop for approval. Phase 1 is complete (v0.1.0) and so is Phase 2 (its exit review is `docs/phase-2-exit-review.md`). At the Phase 2 gate the owner gave network scanning with OpenVAS a phase of its own, so the later phases moved down by one. During Phase 3 the owner added remediation as Phase 4, right after scanning, so the phases after it moved down by one again; the order of later work stays under review at each gate.
 
 | Phase | Scope | Status |
 |---|---|---|
@@ -135,10 +137,11 @@ Phase 0 laid out six phases, each ending with a tagged release, evidence and a s
 | 1 | Secure foundation: identity, tenancy, permissions, audit, approvals, provenance, integration registry, interface | Complete (v0.1.0) |
 | 2 | Operations hardening and the first integration: key rotation, backups, image scanning; Wazuh assets, alerts, audit trail and vulnerabilities; BOD 26-04 deadlines, risk exceptions, the manager report | Complete (Slices 1–8) |
 | 3 | Network vulnerability scanning with OpenVAS: import, approved scan scope and scheduling, rescan verification | Next |
-| 4 | Security monitoring at depth: detection triage, incidents, endpoint response | Planned |
-| 5 | AI application security: gateway, RAG with per-user authorization, MCP tools, attack harness | Planned |
-| 6 | DevSecOps and governance: pipeline view, control crosswalk, risk register | Planned |
-| 7 | Deployment, hardening and validation in AWS; enterprise deployment design | Planned |
+| 4 | Remediation: plans, hand-off to the fixing team's tools, verification by rescan; optional execution through a separate executor | Planned |
+| 5 | Security monitoring at depth: detection triage, incidents, endpoint response | Planned |
+| 6 | AI application security: gateway, RAG with per-user authorization, MCP tools, attack harness | Planned |
+| 7 | DevSecOps and governance: pipeline view, control crosswalk, risk register | Planned |
+| 8 | Deployment, hardening and validation in AWS; enterprise deployment design | Planned |
 {: .caption="Table 2.4 · Phases and status at the time of this volume"}
 
 # 3 · How it is built {#ch-3}
