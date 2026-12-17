@@ -287,7 +287,7 @@ export function Report() {
                 {report.data.exceptions.granted} ·{" "}
                 {report.data.exceptions.revoked}
               </dd>
-              <dt className="text-ink-faint">Exceptions in force</dt>
+              <dt className="text-ink-faint">Active exceptions</dt>
               <dd className="font-mono">
                 {report.data.exceptions.in_force_now}
               </dd>

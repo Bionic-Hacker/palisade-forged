@@ -315,7 +315,7 @@ Each grant is audited with the CVE, host, length and requester, and Wazuh rule 1
 
 ## The interface
 
-An opened finding offers **Ask to accept the risk**, with the reason and the length, and states the limit. It is not offered at all for forensic triage. Approvals labels the request as a finding, with its length and whether the CVE is in KEV. The Exceptions page, planned since Phase 1, is now built. It shows exceptions in force, ending within seven days, ended and revoked, with days left, and lets a Vulnerability Manager revoke one with a reason.
+An opened finding offers **Ask to accept the risk**, with the reason and the length, and states the limit. It is not offered at all for forensic triage. Approvals labels the request as a finding, with its length and whether the CVE is in KEV. The Exceptions page, planned since Phase 1, is now built. It shows active exceptions, ending within seven days, ended and revoked, with days left, and lets a Vulnerability Manager revoke one with a reason.
 
 
 # 18 · Slice 8: the manager report {#ch-18}
