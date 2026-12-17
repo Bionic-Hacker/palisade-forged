@@ -39,7 +39,7 @@ from app.core.errors import ApiError
 from app.core.provenance import Provenance
 from app.core.remediation import Tier
 from app.models.finding import (
-    VULNERABILITY_KINDS,
+    LISTED_KINDS,
     Finding,
     FindingNetwork,
     FindingStatus,
@@ -70,7 +70,7 @@ BASIS = (
 @dataclass(frozen=True)
 class Row:
     finding: Finding
-    cve: str
+    cve: str | None  # None for a network result without a CVE (ADR-0020)
     package: str | None  # a package vulnerability's package
     port: str | None  # where a network scan found it, e.g. 443/tcp (ADR-0017)
     kev: bool
@@ -105,11 +105,12 @@ class ReportService:
                 FindingNetwork.port_label,
                 CveIntel.kev,
             )
-            .join(FindingVulnerability, FindingVulnerability.finding_id == Finding.id)
+            # Outer: a network result without a CVE has no vulnerability row (ADR-0020).
+            .outerjoin(FindingVulnerability, FindingVulnerability.finding_id == Finding.id)
             .outerjoin(FindingNetwork, FindingNetwork.finding_id == Finding.id)
             .outerjoin(CveIntel, CveIntel.cve == FindingVulnerability.cve)
             .where(
-                Finding.kind.in_(VULNERABILITY_KINDS),
+                Finding.kind.in_(LISTED_KINDS),
                 Finding.provenance.in_(COUNTED),
             )
             .limit(MAX_ROWS + 1)
@@ -306,11 +307,11 @@ class ReportService:
             [
                 "cve", "package", "port", "host", "tier", "in_kev", "opened_at", "due_at",
                 "resolved_at", "outcome", "exception_approved_by", "exception_expires_at",
-                "deadline_basis",
+                "deadline_basis", "deadline_policy", "finding",
             ]
         )  # fmt: skip
         count = 0
-        for r in sorted(self._rows(), key=lambda r: (r.finding.due_at or now, r.cve)):
+        for r in sorted(self._rows(), key=lambda r: (r.finding.due_at or now, r.cve or "")):
             f = r.finding
             if f.due_at is None or not start <= f.due_at < end:
                 continue
@@ -328,7 +329,7 @@ class ReportService:
                 [
                     safe_cell(v)
                     for v in (
-                        r.cve,
+                        r.cve or "",
                         r.package or "",
                         r.port or "",
                         f.host_name or "",
@@ -341,6 +342,8 @@ class ReportService:
                         covering.approved_by_label if covering else "",
                         covering.expires_at.isoformat() if covering else "",
                         f.remediation_basis or "",
+                        f.remediation_policy or "",
+                        f.title,
                     )
                 ]
             )

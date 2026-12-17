@@ -38,7 +38,7 @@ Wazuh's inventory covers every host it has an agent on, so a package finding mis
 
 ## What it leaves for later
 
-Results without a CVE (weak ciphers, default logins, exposed management pages) are counted on every sync, "N without a CVE not imported", and wait for a slice that gives them a deadline policy of their own: BOD 26-04 is built around CVEs. Palisade does not start scans yet. A scan is active traffic against hosts, so starting one belongs behind an approved scan scope and four eyes, in a later slice.
+Results without a CVE (weak ciphers, default logins, exposed management pages) are counted on every sync, "N without a CVE not imported", and wait for a slice that gives them a deadline policy of their own: BOD 26-04 is built around CVEs. Chapter 21 is that slice. Palisade does not start scans yet. A scan is active traffic against hosts, so starting one belongs behind an approved scan scope and four eyes, in a later slice.
 
 ## Proving it
 
@@ -69,3 +69,55 @@ Opening Greenbone's own web interface to compare showed one more fault in the la
 The first run with that check found the cache stale again a minute after the restart, and the log said otherwise: no feed update had run, the database still held every reference, and gvmd had logged `Received Aborted signal` every 35 seconds, the rhythm of the wait's own loop. Sending each of the script's requests alone, and checking the log after each, isolated it: `<get_info type="cve" details="1">`, the request that reads a CVE record and its list of tests, aborted gvmd's request handler, while every other request answered. The script had been reading the crash's empty answer as "no CVE references", so it restarted gvmd for nothing and blamed the cache. Palisade never sends that request. The script no longer does either: the fixture checks a fixed list of real Log4Shell tests, taken from the CVE record this lab returned before the crash began, reading each directly, and an empty answer is now an error that names gvmd's log, never a judgement about CVEs. Both gvmd faults, the stale cache after a first load and the abort, are worth reporting to Greenbone with these measurements.
 
 With a test that carried its CVEs, the fixture finally went through Palisade end to end: one result opened two findings, CVE-2021-44228 and CVE-2021-45046, each with its address, port and Greenbone test, and Log4Shell's three-day deadline with its reasons. Then the clean rescan resolved nothing, and the sync said why: "0 hosts scanned". This one was Palisade's own fault. gvmd's report filter has a setting, `result_hosts_only`, that defaults to listing only hosts with a result that matches the filter. Palisade's filter asks for results with a severity above zero, so a host scanned clean, the very proof a fix needs, was left out of the report, and Palisade, holding to its rule, resolved nothing. In production, fixed findings would never have closed. The stand-in had listed every host whatever the filter said, which is why CI passed. Palisade now asks for `result_hosts_only=0`; the stand-in follows gvmd's default unless told otherwise, so CI would catch the same mistake; and a new test, which fails without the fix, checks that a host scanned clean still counts as scanned.
+
+# 21 · Slice 2: results without a CVE {#ch-21}
+
+<p class="lede">Weak ciphers, default logins and exposed management pages become findings, with a deadline policy of their own that names itself beside every deadline (ADR-0020).</p>
+
+## What a scanner finds that a CVE list does not
+
+Slice 1 imported only the results that name a CVE, and a network scan reports many that name none. Those are often the findings an attacker reaches first: a server that still accepts TLS 1.0, an SSH or RDP service offering weak ciphers, an admin console with its default password, a management page open to anyone. Counting them on every sync told an engineer they existed, but gave them no owner, no deadline and no history.
+
+## Why BOD 26-04 cannot decide them
+
+BOD 26-04 decides a deadline from four facts, and three of them are about a CVE: whether it is in CISA's KEV catalog, whether exploiting it can be automated, and how much control it gives. A weak cipher has no KEV entry and no Vulnrichment score to read. Faking those answers (treating every weakness as an unscored CVE) would have put almost all of them on 14 days, and a deadline people learn to ignore protects nothing. The owner chose a policy of its own, built from the two facts the scanner and Palisade do know: Greenbone's score, and whether the host is publicly exposed.
+
+| Score | Publicly exposed | Internal, or exposure not set |
+|---|---|---|
+| Critical, High (7.0–10.0) | 14 days | 30 days |
+| Medium (4.0–6.9) | 60 days | 90 days |
+| Low (0.1–3.9) | Next system upgrade | Next system upgrade |
+{: .caption="Table 21.1 · Deadlines for results without a CVE (ADR-0020)"}
+
+The exposed column keeps BOD 26-04's own 14 and 60 days, so a weakness on an internet-facing host keeps the same clock as a CVE nobody is known to exploit. Three days and forensic triage never apply: both rest on known exploitation, which a result without a CVE cannot show.
+
+## The opposite assumption, said out loud
+
+For a CVE, a host whose exposure nobody has set counts as exposed, so a deadline can only be too strict for lack of data (Chapter 16). The owner set the opposite rule for results without a CVE: with most lab hosts still unclassified, "exposed" would have turned every weak cipher on every internal server into a 14-day deadline on no evidence. A host with exposure not set is treated as internal here, and every such deadline says so in its reason: *no CVE · internal (assumed: exposure not set) · medium (4.3)*. Marking the host exposed on Assets recomputes it at once, to 60 days in that example.
+
+## Every deadline names its policy
+
+With two policies, a 14-day deadline alone no longer says why it was given. Each finding now carries `remediation_policy` beside its tier and due date: `bod-26-04` or `adr-0020`. The database requires a policy with every tier, and checks that each policy uses only its own tiers, so a 30-day BOD 26-04 deadline or a three-day ADR-0020 one cannot be stored. The migration stamped every existing deadline `bod-26-04`; on the development database this slice was built against, that was 370 findings, every one of them accounted for. The policy appears in each finding's details, and in the report's CSV, which also gained the finding's title, so an auditor can read a row without a CVE.
+
+## One table, a third kind
+
+A result without a CVE is a finding of kind `network_weakness`, one per host, port and Greenbone test. It keeps where it was found exactly as a network vulnerability does, finds its asset by address, and resolves on the same proof. It has no vulnerability details, because those carry a CVE; a trigger refuses to add them. Everywhere the platform lists, counts, groups, excepts or reports findings, the third kind is now included: the queries that required a CVE row now allow its absence.
+
+| | Network vulnerability | Network result without a CVE |
+|---|---|---|
+| Identified by | Address, port, test, CVE | Address, port, test |
+| Deadline | BOD 26-04 (KEV, SSVC, exposure) | ADR-0020 (score, exposure) |
+| Exposure not set | Counted as exposed | Counted as internal |
+| Risk exception limit | 90 days, 14 if in KEV | 90 days |
+{: .caption="Table 21.2 · The two kinds of network finding"}
+
+## The interface
+
+The Vulnerabilities page says "No CVE" where the CVE would be, marks the remediation group **NO CVE**, and offers "Network scans, no CVE" as a source. Search now also matches a test's name. A finding's details name the policy and the reason; there is no EPSS line or NVD link for something without a CVE, and the score reads *9.0 (Greenbone)* rather than claiming a CVSS version. The Command Overview's "Open by deadline" chart adds 30 and 90 days when something is in them. A risk exception for one of these findings is named by its test on Approvals and Exceptions.
+
+## What testing found
+
+The first browser walk-through showed the score as *9.0 (CVSS ?)*. Greenbone's score for a result without a CVE is its own, not a CVSS vector it was given, so the label now says so. The same walk showed the page's introduction and the deadline note at its foot still saying every deadline follows BOD 26-04; both now name the second policy.
+
+Running the backend suite needed a database the workspace could not pull from Docker Hub, so it ran against a throwaway PostgreSQL started from the workspace's own packages, with the project's role bootstrap: 754 tests, 97% coverage, and the migration taken down to Slice 1's schema and back up with `alembic check` clean on both sides. The smoke test against the stand-in Greenbone then failed twice, and the code was not the cause: the stand-in had kept tasks from an earlier, interrupted run, so an old task still reported the finding a clean rescan should resolve. Started fresh, it passed.
+

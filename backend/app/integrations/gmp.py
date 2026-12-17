@@ -220,9 +220,10 @@ class GmpTask:
 
 @dataclass(frozen=True)
 class NetworkVulnerability:
-    """One result that names a CVE: one finding per host, port, test and CVE."""
+    """One finding from one result: per host, port, test and CVE, or per host, port and test
+    for a result that names no CVE (ADR-0020)."""
 
-    finding_id: str  # host|port|oid|cve: stable across scans and reports
+    finding_id: str  # host|port|oid|cve, or host|port|oid: stable across scans and reports
     host_ip: str
     host_name: str | None
     port: int | None  # None for a host-level result ("general/tcp", "package")
@@ -230,7 +231,7 @@ class NetworkVulnerability:
     port_label: str  # what Greenbone printed, e.g. "443/tcp", "general/tcp"
     nvt_oid: str
     nvt_name: str
-    cve: str
+    cve: str | None  # None: a result without a CVE (a weak cipher, a default login...)
     severity: str | None
     score: float | None
     qod: int | None
@@ -257,7 +258,7 @@ class NetworkSnapshot:
     tasks: int = 0
     reports: int = 0
     results: int = 0  # results at or above the QoD floor with a severity above zero
-    without_cve: int = 0  # of those, results that name no CVE: counted, not imported yet
+    without_cve: int = 0  # of those, results that name no CVE (imported under ADR-0020)
 
     @property
     def seen(self) -> frozenset[str]:
@@ -332,7 +333,8 @@ def _tags(nvt: Element) -> dict[str, str]:
 
 
 def parse_result(result: Element, task_id: str, report_id: str) -> list[NetworkVulnerability]:
-    """One GMP result, as one finding per CVE it names. Nothing for a result with no CVE."""
+    """One GMP result, as one finding per CVE it names, or one finding for a result that names
+    none (ADR-0020). Nothing for a result without a host or a valid test."""
     host = result.find("host")
     ip = _ip(host.text if host is not None else None)
     nvt = result.find("nvt")
@@ -352,8 +354,6 @@ def parse_result(result: Element, task_id: str, report_id: str) -> list[NetworkV
             if CVE_PATTERN.fullmatch(cve)
         }
     )
-    if not cves:
-        return []
     port_label = (_text(result, "port", 64) or "general/tcp").lower()
     match = PORT_PATTERN.fullmatch(port_label)
     port = int(match.group("port")) if match else None
@@ -381,10 +381,13 @@ def parse_result(result: Element, task_id: str, report_id: str) -> list[NetworkV
         _text(result, "creation_time", 40)
     )
     out = []
-    for cve in cves:
+    named: list[str | None] = list(cves) or [None]  # one finding without a CVE (ADR-0020)
+    for cve in named:
         out.append(
             NetworkVulnerability(
-                finding_id=f"{ip}|{port_label}|{oid}|{cve}"[:256],
+                finding_id=(
+                    f"{ip}|{port_label}|{oid}|{cve}" if cve else f"{ip}|{port_label}|{oid}"
+                )[:256],
                 host_ip=ip,
                 host_name=host_name,
                 port=port,
@@ -538,9 +541,8 @@ class GmpClient:
         for item in items:
             snapshot.results += 1
             parsed = parse_result(item, task.task_id, report_id)
-            if not parsed:
+            if parsed and parsed[0].cve is None:
                 snapshot.without_cve += 1
-                continue
             for finding in parsed:
                 if len(snapshot.findings) >= limit:
                     snapshot.incomplete(f"more than {limit} findings: raise the limit")
@@ -568,7 +570,7 @@ def describe(snapshot: NetworkSnapshot) -> str:
         f"hosts scanned, {snapshot.results} results (QoD {MIN_QOD}%+)"
     )
     if snapshot.without_cve:
-        text += f", {snapshot.without_cve} without a CVE not imported"
+        text += f", {snapshot.without_cve} without a CVE"
     return text
 
 

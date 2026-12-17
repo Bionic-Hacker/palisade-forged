@@ -782,6 +782,76 @@ describe("Vulnerabilities", () => {
     await waitFor(() => expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities?kind=network_vulnerability&limit=50"));
   });
 
+  it("shows a network result without a CVE by its test, with its own deadline policy", async () => {
+    const oid = "1.3.6.1.4.1.25623.1.0.105611";
+    const weak = finding({
+      id: "w-1",
+      kind: "network_weakness",
+      cve: null,
+      severity: "medium",
+      score: 4.3,
+      category: "Network",
+      package_name: null,
+      package_version: null,
+      package_arch: null,
+      condition: null,
+      fixed_version: null,
+      title: "Weak RDP encryption",
+      agent_id: null,
+      remediation_tier: "90d",
+      remediation_policy: "adr-0020",
+      remediation_basis: "no CVE · internal (assumed: exposure not set) · medium (4.3)",
+      integration_name: "Greenbone lab",
+      source_ref: `10.20.1.20|3389/tcp|${oid}`,
+      network: {
+        host_ip: "10.20.1.20",
+        port: 3389,
+        protocol: "tcp",
+        port_label: "3389/tcp",
+        nvt_oid: oid,
+        nvt_name: "Weak RDP encryption",
+        qod: 80,
+        solution_type: "Mitigation",
+        solution: "Require TLS 1.2 or later for RDP.",
+      },
+    });
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/vulnerabilities": { status: 200, body: { items: [weak], total: 1, open } },
+      "GET /api/v1/vulnerabilities?limit=50": { status: 200, body: { items: [weak], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package?limit=50": {
+        status: 200,
+        body: {
+          items: [group({ kind: "network_weakness", nvt_oid: oid, package_name: "Weak RDP encryption", condition: "Require TLS 1.2 or later for RDP.", fixed_version: null, versions: ["3389/tcp"], cves: [], cve_count: 0, most_urgent_tier: "90d" })],
+          total: 1,
+        },
+      },
+      [`GET /api/v1/vulnerabilities?nvt=${oid}&limit=50`]: { status: 200, body: { items: [weak], total: 1, open } },
+      "GET /api/v1/vulnerabilities?kind=network_weakness&limit=50": { status: 200, body: { items: [weak], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package?kind=network_weakness&limit=50": { status: 200, body: { items: [], total: 0 } },
+    });
+    const user = userEvent.setup();
+    at("/vulnerabilities");
+    // The remediation is the test, marked as having no CVE.
+    expect(await screen.findByRole("button", { name: "Show each finding for Weak RDP encryption" })).toBeInTheDocument();
+    expect(screen.getByText("NO CVE")).toBeInTheDocument();
+    expect(screen.getByText("None")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show each finding for Weak RDP encryption" }));
+    expect(sent.map((r) => r.path)).toContain(`/api/v1/vulnerabilities?nvt=${oid}&limit=50`);
+    // The row says so where the CVE would be, and the details name the policy and the reason.
+    await user.click(await screen.findByRole("button", { name: "No CVE" }));
+    expect(screen.getByText("90 days, from when it opened")).toBeInTheDocument();
+    expect(screen.getByText(/Results without a CVE \(ADR-0020\)/)).toBeInTheDocument();
+    expect(screen.getByText("no CVE · internal (assumed: exposure not set) · medium (4.3)")).toBeInTheDocument();
+    expect(screen.queryByText("EPSS")).toBeNull();
+    expect(screen.queryByText("Reference")).toBeNull();
+    // The source filter can ask for these alone.
+    await user.click(screen.getByRole("button", { name: "show all" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Source" }), "network_weakness");
+    await waitFor(() => expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities?kind=network_weakness&limit=50"));
+  });
+
   it("puts deadlines first: KEV, forensic triage, overdue, and the reason why", async () => {
     const kev = finding({
       id: "f-9",
@@ -1051,6 +1121,26 @@ describe("Exceptions", () => {
     at("/exceptions");
     expect(await screen.findByText("CVE-2024-6387")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
+  });
+
+  it("names an exception for a result without a CVE by its test", async () => {
+    const weak = ex({
+      cve: null,
+      title: "Weak RDP encryption",
+      package_name: null,
+      port: "3389/tcp",
+      remediation_tier: "90d",
+    });
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/exceptions?status=active": { status: 200, body: { items: [weak], counts } },
+    });
+    at("/exceptions");
+    const link = await screen.findByRole("link", { name: "Weak RDP encryption" });
+    expect(link).toHaveAttribute("href", "/vulnerabilities?q=Weak%20RDP%20encryption");
+    expect(screen.getByText(/port 3389\/tcp/)).toBeInTheDocument();
+    expect(screen.getByText(/Deadline: 90 days/)).toBeInTheDocument();
   });
 });
 

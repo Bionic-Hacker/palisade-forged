@@ -33,12 +33,24 @@ const PERIODS: [string, string][] = [
   ["90-days", "Last 90 days"],
 ];
 
-const TIER_ORDER: Tier[] = ["3d_triage", "3d", "14d", "60d", "upgrade"];
+const TIER_ORDER: Tier[] = [
+  "3d_triage",
+  "3d",
+  "14d",
+  "30d",
+  "60d",
+  "90d",
+  "upgrade",
+];
+/** Only results without a CVE get these (ADR-0020): shown when something is in them. */
+const NON_CVE_ONLY: Tier[] = ["30d", "90d"];
 const TIER_TONE: Record<Tier, string> = {
   "3d_triage": "sev-critical",
   "3d": "sev-critical",
   "14d": "sev-medium",
+  "30d": "sev-medium",
   "60d": "bronze",
+  "90d": "nickel",
   upgrade: "sev-low",
 };
 
@@ -319,7 +331,11 @@ function Panels({
           <Section title="Open by deadline">
             <Waiting r={report} what="the backlog">
               {(r) => {
-                const bars: Bar[] = TIER_ORDER.map((t) => ({
+                const bars: Bar[] = TIER_ORDER.filter(
+                  (t) =>
+                    !NON_CVE_ONLY.includes(t) ||
+                    (r.backlog.by_tier[t] ?? 0) > 0,
+                ).map((t) => ({
                   label: TIER_LABELS[t],
                   value: r.backlog.by_tier[t] ?? 0,
                   tone: TIER_TONE[t],

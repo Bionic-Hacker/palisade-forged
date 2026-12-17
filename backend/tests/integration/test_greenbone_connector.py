@@ -97,6 +97,14 @@ def _network(client: TestClient, headers: dict[str, str], query: str = "") -> di
     return {v["cve"]: v for v in page["items"]}
 
 
+def _weaknesses(client: TestClient, headers: dict[str, str], query: str = "") -> dict[str, Any]:
+    """Results without a CVE (ADR-0020), by test name."""
+    page = client.get(
+        f"/api/v1/vulnerabilities?kind=network_weakness{query}", headers=headers
+    ).json()
+    return {v["title"]: v for v in page["items"]}
+
+
 def _wazuh_assets(client: TestClient, headers: dict[str, str]) -> dict[str, str]:
     """The simulated Wazuh's hosts, as Assets: what a scan's addresses are matched against."""
     created = client.post(
@@ -197,9 +205,9 @@ def test_a_sync_opens_network_findings_with_deadlines_on_their_assets(
     out = _sync(db_client, eng, integration)
     assert out["kind"] == "scan"
     assert out["provenance"] == "LIVE"
-    assert out["vulnerabilities"]["opened"] == 3
+    assert out["vulnerabilities"]["opened"] == 4  # three CVEs, and one result without one
     assert out["vulnerabilities"]["complete"] is True
-    assert "1 without a CVE not imported" in out["detail"]
+    assert "4 results (QoD 70%+), 1 without a CVE;" in out["detail"]
 
     found = _network(db_client, eng)
     assert sorted(found) == sorted([SSH_PREFIX_CVE, HTTP2_DOS_CVE, LOG4SHELL])
@@ -222,6 +230,7 @@ def test_a_sync_opens_network_findings_with_deadlines_on_their_assets(
         assert v["remediation_tier"] is not None
         assert v["due_at"] is not None
         assert "publicly exposed (assumed: exposure not set)" in v["remediation_basis"]
+        assert v["remediation_policy"] == "bod-26-04"
 
     (synced,) = [
         e
@@ -229,7 +238,7 @@ def test_a_sync_opens_network_findings_with_deadlines_on_their_assets(
         if (e.details or {}).get("kind") == "scan"
     ]
     assert synced.details is not None
-    assert synced.details["opened"] == 3
+    assert synced.details["opened"] == 4
     assert synced.details["without_cve"] == 1
     assert synced.details["hosts_scanned"] == 2
 
@@ -356,7 +365,7 @@ def test_the_report_counts_network_findings_and_says_where_they_were_found(
     integration = _register(db_client, eng, gvmd)
     _pin(db_client, eng, integration)
     _sync(db_client, eng, integration)
-    start, end = date.today() - timedelta(days=1), date.today() + timedelta(days=90)
+    start, end = date.today() - timedelta(days=1), date.today() + timedelta(days=92)
     exported = db_client.get(
         f"/api/v1/reports/vulnerabilities/export?from={start}&to={end}", headers=manager
     )
@@ -366,6 +375,15 @@ def test_the_report_counts_network_findings_and_says_where_they_were_found(
     assert by_cve[HTTP2_DOS_CVE]["port"] == "443/tcp"
     assert by_cve[HTTP2_DOS_CVE]["package"] == ""
     assert by_cve[HTTP2_DOS_CVE]["host"] == "web01"
+    assert by_cve[HTTP2_DOS_CVE]["deadline_policy"] == "bod-26-04"
+    # A result without a CVE is in the evidence too, named by its test (ADR-0020).
+    weak = by_cve[""]
+    assert (weak["finding"], weak["port"], weak["tier"]) == (
+        "Weak RDP encryption",
+        "3389/tcp",
+        "90d",
+    )
+    assert weak["deadline_policy"] == "adr-0020"
 
 
 def test_a_simulated_greenbone_produces_simulated_network_findings(
@@ -417,7 +435,7 @@ def test_the_database_keeps_details_matched_to_their_kind(
                 attempt(statement)
         # A package finding cannot be given network details, nor a network one a package.
         package_id = uuid.uuid4()
-        with pytest.raises(DBAPIError, match="network details belong to a network vulnerability"):
+        with pytest.raises(DBAPIError, match="network details belong to a network finding"):
             attempt(
                 "WITH f AS (INSERT INTO palisade.findings (id, tenant_id, integration_id, kind, "
                 "title, status, first_seen_at, opened_at, last_seen_at, last_sync_run, "
@@ -438,6 +456,22 @@ def test_the_database_keeps_details_matched_to_their_kind(
                 f=uuid.UUID(network),
                 t=LAB_TENANT_ID,
             )
+        # A result without a CVE cannot be given one afterwards (ADR-0020).
+        weak = _weaknesses(db_client, eng)["Weak RDP encryption"]["id"]
+        with pytest.raises(DBAPIError, match="a result without a CVE has no vulnerability"):
+            attempt(
+                "INSERT INTO palisade.finding_vulnerability (finding_id, tenant_id, cve, "
+                "under_evaluation) VALUES (:f, :t, 'CVE-2024-0001', false)",
+                f=uuid.UUID(weak),
+                t=LAB_TENANT_ID,
+            )
+        # A deadline always names the policy that gave it, and only that policy's tiers.
+        for statement in (
+            "UPDATE palisade.findings SET remediation_policy = NULL WHERE id = :f",
+            "UPDATE palisade.findings SET remediation_policy = 'bod-26-04' WHERE id = :f",
+        ):
+            with pytest.raises(DBAPIError, match="check constraint"):
+                attempt(statement, f=uuid.UUID(weak))
     finally:
         engine.dispose()
 
@@ -466,3 +500,98 @@ def test_another_tenant_sees_none_of_them(
     page = db_client.get("/api/v1/vulnerabilities?status=all", headers=headers).json()
     assert page["items"] == []
     assert page["total"] == 0
+
+
+# --- results without a CVE (ADR-0020) ---------------------------------------------------------
+
+
+def test_a_result_without_a_cve_is_a_finding_with_a_deadline_of_its_own(
+    db_client: TestClient, eng: dict[str, str], gvmd: FakeGmp
+) -> None:
+    assets = _wazuh_assets(db_client, eng)
+    _scan(gvmd)
+    integration = _register(db_client, eng, gvmd)
+    _pin(db_client, eng, integration)
+    _sync(db_client, eng, integration)
+
+    weak = _weaknesses(db_client, eng)["Weak RDP encryption"]
+    assert (weak["kind"], weak["cve"], weak["package_name"]) == ("network_weakness", None, None)
+    assert (weak["severity"], weak["score"], weak["asset_id"]) == ("medium", 4.3, assets[DC01])
+    assert weak["network"]["port_label"] == "3389/tcp"
+    # Exposure not set counts as internal here, not exposed, and says so: medium internal is
+    # 90 days. (A CVE on the same host gets BOD 26-04's stricter assumption.)
+    assert (weak["remediation_tier"], weak["remediation_policy"]) == ("90d", "adr-0020")
+    assert weak["remediation_basis"] == (
+        "no CVE · internal (assumed: exposure not set) · medium (4.3)"
+    )
+    # Listed beside the CVE findings, counted with them, and found by its test's name.
+    every = db_client.get("/api/v1/vulnerabilities", headers=eng).json()
+    assert every["total"] == 4
+    assert every["open"]["medium"] >= 1
+    assert [
+        v["id"] for v in db_client.get("/api/v1/vulnerabilities?q=RDP", headers=eng).json()["items"]
+    ] == [weak["id"]]
+    detail = db_client.get(f"/api/v1/vulnerabilities/{weak['id']}", headers=eng).json()
+    assert [e["kind"] for e in detail["events"]] == ["opened"]
+    # In the remediation view it is its test's own group, with no CVEs.
+    groups = db_client.get(
+        "/api/v1/vulnerabilities/by-package?kind=network_weakness", headers=eng
+    ).json()["items"]
+    assert [(g["package_name"], g["cve_count"], g["hosts"]) for g in groups] == [
+        ("Weak RDP encryption", 0, [DC01])
+    ]
+
+    # An engineer says the host is internet-facing: the deadline tightens to 60 days.
+    marked = db_client.put(
+        f"/api/v1/assets/{assets[DC01]}/exposure", headers=eng, json={"exposure": "exposed"}
+    )
+    assert marked.status_code == 200, marked.text
+    weak = _weaknesses(db_client, eng)["Weak RDP encryption"]
+    assert (weak["remediation_tier"], weak["remediation_policy"]) == ("60d", "adr-0020")
+    assert weak["remediation_basis"] == "no CVE · publicly exposed · medium (4.3)"
+
+
+def test_a_result_without_a_cve_resolves_and_reopens_like_any_network_finding(
+    db_client: TestClient, eng: dict[str, str], gvmd: FakeGmp
+) -> None:
+    task = _scan(gvmd)
+    integration = _register(db_client, eng, gvmd)
+    _pin(db_client, eng, integration)
+    _sync(db_client, eng, integration)
+
+    gvmd.rescan(task, [DC01], [result(DC01, [LOG4SHELL], port="8443/tcp", severity=10.0)])
+    assert _sync(db_client, eng, integration)["vulnerabilities"]["resolved"] == 1
+    assert _weaknesses(db_client, eng, "&status=resolved")["Weak RDP encryption"]["resolved_at"]
+
+    gvmd.rescan(
+        task, [DC01], [result(DC01, [], port="3389/tcp", severity=4.3, name="Weak RDP encryption")]
+    )
+    assert _sync(db_client, eng, integration)["vulnerabilities"]["reopened"] == 1
+    assert _weaknesses(db_client, eng)["Weak RDP encryption"]["status"] == "open"
+
+
+def test_accepting_the_risk_of_a_result_without_a_cve_names_its_test(
+    db_client: TestClient, eng: dict[str, str], manager: dict[str, str], gvmd: FakeGmp
+) -> None:
+    _scan(gvmd)
+    integration = _register(db_client, eng, gvmd)
+    _pin(db_client, eng, integration)
+    _sync(db_client, eng, integration)
+    finding = _weaknesses(db_client, eng)["Weak RDP encryption"]["id"]
+    asked = db_client.post(
+        f"/api/v1/vulnerabilities/{finding}/exceptions",
+        headers=eng,
+        json={"reason": "Legacy jump host, replaced in the January refresh.", "days": 60},
+    )
+    assert asked.status_code == 202, asked.text
+    assert asked.json()["target_label"].startswith("Weak RDP encryption on ")
+    approved = db_client.post(
+        f"/api/v1/approvals/{asked.json()['id']}/approve", headers=manager, json={}
+    )
+    assert approved.status_code == 200, approved.text
+    (listed,) = db_client.get("/api/v1/exceptions", headers=eng).json()["items"]
+    assert (listed["cve"], listed["title"], listed["port"]) == (
+        None,
+        "Weak RDP encryption",
+        "3389/tcp",
+    )

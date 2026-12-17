@@ -83,7 +83,7 @@ function Revoke({
         },
       );
       onDone(
-        `Revoked. The deadline for ${e.cve} on ${e.host_name ?? "its host"} applies again.`,
+        `Revoked. The deadline for ${e.cve ?? e.title ?? "this finding"} on ${e.host_name ?? "its host"} applies again.`,
       );
     } catch (err) {
       setError(errorText(err));
@@ -134,11 +134,12 @@ function Row({
     <tr className={e.status === "active" ? undefined : "opacity-70"}>
       <td>
         <div className="flex flex-col gap-0.5">
+          {/* A result without a CVE is named by its test (ADR-0020). */}
           <Link
-            to={`/vulnerabilities?q=${encodeURIComponent(e.cve)}`}
-            className="font-mono text-[15px] underline"
+            to={`/vulnerabilities?q=${encodeURIComponent(e.cve ?? e.title ?? "")}`}
+            className={`${e.cve ? "font-mono " : ""}text-[15px] underline`}
           >
-            {e.cve}
+            {e.cve ?? e.title ?? "Finding without a CVE"}
           </Link>
           <span className="text-xs text-ink-muted">
             {e.package_name ??

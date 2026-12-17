@@ -4,13 +4,12 @@
 <p class="part-lede">What comes next, and the limits this volume leaves open.</p>
 </div>
 
-# 21 · Next slices and open gaps {#ch-21}
+# 22 · Next slices and open gaps {#ch-22}
 
-## Phase 3, after Slice 1
+## Phase 3, after Slice 2
 
-Phase 2 ended with findings that carry deadlines, an accountable way to carry risk, and a monthly report; the evidence for each control is in `docs/phase-2-exit-review.md`. Phase 3's first slice (Chapter 20) adds Greenbone's scans as a second source of vulnerability findings, read-only, CVE by CVE. The slices after it:
+Phase 2 ended with findings that carry deadlines, an accountable way to carry risk, and a monthly report; the evidence for each control is in `docs/phase-2-exit-review.md`. Phase 3's first slice (Chapter 20) adds Greenbone's scans as a second source of vulnerability findings, read-only, CVE by CVE. Its second (Chapter 21) imports the results without a CVE, with a deadline policy of their own (ADR-0020). The slices after it:
 
-- **Results without a CVE.** Weak ciphers, default logins and exposed management pages, which Greenbone finds and Slice 1 only counts, with a deadline policy of their own.
 - **Scans under approval.** An approved scan scope (which networks, which hours), and Palisade starting and scheduling scans within it, with four eyes on any change to the scope.
 - **Rescan to verify.** After a fix, a rescan of just that host, so a finding can be closed on proof the same day rather than at the next scheduled scan.
 
@@ -70,11 +69,12 @@ Nothing in Palisade's Dockerfiles needs it. They use multi-stage builds, `ARG` b
 | Detections are read-only | Triage needs acknowledge, assign and close | Recorded beside a detection with Incidents (Phase 5), never by editing it |
 | The report is computed from every finding on each request | Slow at tens of thousands of hosts | Aggregate in SQL or a nightly summary when it matters |
 | Greenbone's lab images are pulled by tag | An upstream image could change under the same tag | The compose file is pinned by commit and SHA-256; pin the images by digest once Greenbone's registry can be resolved in CI |
-| Greenbone results without a CVE are counted, not imported | A weak cipher or default login has no deadline yet | Phase 3: their own deadline policy |
+| A stale gvmd cache turns CVE results into No CVE findings | Until the cache is rebuilt, real CVEs get ADR-0020 deadlines, then resolve as their CVE findings open | `make greenbone-wait` restarts gvmd once; detect it in the connector when a real sample of the fault is captured |
+| Exposure not set means internal for results without a CVE | A weakness on an unclassified internet-facing host gets 30 or 90 days, not 14 or 60 | Set every host's exposure on Assets; the reason on each deadline names the assumption (ADR-0020) |
 | Palisade does not start scans | A scan runs only when someone starts it in Greenbone | Phase 3: scans within an approved scope |
 | Palisade tracks a fix but cannot hand it over | The team that patches works in its own ticketing or RMM tool, so Palisade's deadline is retyped by hand | Phase 4: remediation plans and ticket hand-off |
 | Restore re-sends exported audit records | Wazuh may see records twice after a restore | Accepted: the chain check is unaffected and nothing is lost |
-{: .caption="Table 21.1 · Gaps carried into the next volume"}
+{: .caption="Table 22.1 · Gaps carried into the next volume"}
 
 ## How this book grows
 

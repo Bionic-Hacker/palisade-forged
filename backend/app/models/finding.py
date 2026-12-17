@@ -51,10 +51,16 @@ from app.models.tenant import tenant_fk
 class FindingKind(StrEnum):
     PACKAGE_VULNERABILITY = "package_vulnerability"  # a CVE in an installed package (Wazuh)
     NETWORK_VULNERABILITY = "network_vulnerability"  # a CVE a network scan found (Greenbone)
+    NETWORK_WEAKNESS = "network_weakness"  # a scan result that names no CVE (ADR-0020)
 
 
 # The kinds that carry a CVE in finding_vulnerability, and so a BOD 26-04 deadline.
 VULNERABILITY_KINDS = (FindingKind.PACKAGE_VULNERABILITY, FindingKind.NETWORK_VULNERABILITY)
+# Every kind the Vulnerabilities pages, exceptions and the report cover: the CVE kinds, and
+# network results without a CVE, which carry a deadline of their own (ADR-0020).
+LISTED_KINDS = (*VULNERABILITY_KINDS, FindingKind.NETWORK_WEAKNESS)
+# The kinds found by a network scan, which keep where they were found in finding_network.
+NETWORK_KINDS = (FindingKind.NETWORK_VULNERABILITY, FindingKind.NETWORK_WEAKNESS)
 
 
 class FindingStatus(StrEnum):
@@ -89,7 +95,8 @@ class Finding(ProvenanceMixin, Base):
         UniqueConstraint("tenant_id", "id", name="uq_findings_tenant_id"),
         CheckConstraint("source_ref IS NOT NULL", name="source_ref_required"),
         CheckConstraint(
-            "kind IN ('package_vulnerability', 'network_vulnerability')", name="kind_known"
+            "kind IN ('package_vulnerability', 'network_vulnerability', 'network_weakness')",
+            name="kind_known",
         ),
         CheckConstraint(
             "severity IS NULL OR severity IN ('critical', 'high', 'medium', 'low')",
@@ -102,8 +109,25 @@ class Finding(ProvenanceMixin, Base):
         CheckConstraint("score IS NULL OR (score >= 0 AND score <= 10)", name="score_range"),
         CheckConstraint(
             "remediation_tier IS NULL OR remediation_tier IN "
-            "('3d_triage', '3d', '14d', '60d', 'upgrade')",
+            "('3d_triage', '3d', '14d', '30d', '60d', '90d', 'upgrade')",
             name="remediation_tier_known",
+        ),
+        CheckConstraint(
+            "remediation_policy IS NULL OR remediation_policy IN ('bod-26-04', 'adr-0020')",
+            name="remediation_policy_known",
+        ),
+        # Every deadline says which policy gave it, and each policy uses only its own tiers.
+        CheckConstraint(
+            "(remediation_policy IS NULL) = (remediation_tier IS NULL)",
+            name="policy_with_every_tier",
+        ),
+        CheckConstraint(
+            "remediation_tier IS NULL OR CASE remediation_policy "
+            "WHEN 'bod-26-04' THEN remediation_tier IN "
+            "('3d_triage', '3d', '14d', '60d', 'upgrade') "
+            "WHEN 'adr-0020' THEN remediation_tier IN ('14d', '30d', '60d', '90d', 'upgrade') "
+            "END",
+            name="tier_fits_policy",
         ),
         CheckConstraint(
             "forensic_triage = (remediation_tier IS NOT DISTINCT FROM '3d_triage')",
@@ -144,6 +168,8 @@ class Finding(ProvenanceMixin, Base):
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     forensic_triage: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     remediation_basis: Mapped[str | None] = mapped_column(String(300))
+    # Which rule set the deadline (app.core.remediation.Policy): BOD 26-04 or ADR-0020.
+    remediation_policy: Mapped[str | None] = mapped_column(String(16))
 
 
 class FindingVulnerability(Base):
