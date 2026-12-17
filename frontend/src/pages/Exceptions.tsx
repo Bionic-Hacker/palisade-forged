@@ -32,14 +32,14 @@ const TONE: Record<RiskException["status"], Tone> = {
   revoked: "neutral",
 };
 const WORD: Record<RiskException["status"], string> = {
-  active: "In force",
+  active: "Active",
   expired: "Ended",
   revoked: "Revoked",
 };
 
 function Tiles({ counts }: { counts: ExceptionPage["counts"] }) {
   const items: Figure[] = [
-    { label: "in force", value: counts.active },
+    { label: "active", value: counts.active },
     {
       label: "ending · 7 days",
       value: counts.expiring_within_7_days,
@@ -224,7 +224,7 @@ export function Exceptions() {
                 value={status}
                 onChange={(ev) => setStatus(ev.target.value)}
               >
-                <option value="active">In force</option>
+                <option value="active">Active</option>
                 <option value="expired">Ended</option>
                 <option value="revoked">Revoked</option>
                 <option value="all">All</option>
