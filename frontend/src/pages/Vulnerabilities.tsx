@@ -32,6 +32,15 @@ import {
 import { ProvenanceLabel } from "../ui/provenance";
 import { Deadline, Exploitation, TIER_LABELS } from "../ui/deadline";
 import { SEVERITIES, SeverityBadge, severityForScore } from "../ui/severity";
+import {
+  ColumnMenu,
+  ExportButton,
+  Pager,
+  TableTools,
+  useColumns,
+  usePaging,
+  type ColumnChoice,
+} from "../ui/table";
 import { errorText, useResource } from "./useResource";
 
 type View = "package" | "host";
@@ -316,33 +325,42 @@ function HostRow({
   v,
   open,
   onToggle,
+  shows,
+  width,
 }: {
   v: Vulnerability;
   open: boolean;
   onToggle: () => void;
+  shows: (key: string) => boolean;
+  /** How many columns show, for the expanded row to span. */
+  width: number;
 }) {
   return (
     <>
       <tr className={v.status === "resolved" ? "opacity-60" : undefined}>
-        <td>
-          <Deadline
-            tier={v.remediation_tier}
-            due={v.due_at}
-            triage={v.forensic_triage}
-            resolved={v.status === "resolved"}
-            exception={v.exception}
-          />
-        </td>
-        <td>
-          <SeverityBadge
-            severity={v.severity ?? severityForScore(v.score)}
-            detail={v.score !== null ? v.score.toFixed(1) : undefined}
-          />
-        </td>
+        {shows("deadline") && (
+          <td>
+            <Deadline
+              tier={v.remediation_tier}
+              due={v.due_at}
+              triage={v.forensic_triage}
+              resolved={v.status === "resolved"}
+              exception={v.exception}
+            />
+          </td>
+        )}
+        {shows("severity") && (
+          <td>
+            <SeverityBadge
+              severity={v.severity ?? severityForScore(v.score)}
+              detail={v.score !== null ? v.score.toFixed(1) : undefined}
+            />
+          </td>
+        )}
         <td>
           <button
             type="button"
-            className="font-mono text-left text-xs hover:text-brass"
+            className="text-left font-mono text-xs whitespace-nowrap hover:text-brass"
             aria-expanded={open}
             onClick={onToggle}
           >
@@ -355,58 +373,74 @@ function HostRow({
             </div>
           )}
         </td>
-        <td>
-          {v.network ? (
-            <>
-              <span className="font-mono text-xs">{v.network.port_label}</span>{" "}
-              <Label tone="muted">NETWORK</Label>
-              <div className="text-xs text-ink-faint">{v.network.nvt_name}</div>
-            </>
-          ) : (
-            <>
-              {v.package_name}
-              <div className="font-mono text-xs text-ink-faint">
-                {[v.package_version, v.package_arch]
-                  .filter(Boolean)
-                  .join(" · ") || "version unknown"}
-              </div>
-            </>
-          )}
-        </td>
-        <td className="text-sm">
-          <Remediation
-            condition={v.network ? v.network.solution : v.condition}
-            fixed={v.fixed_version}
-          />
-        </td>
-        <td>
-          {v.host_name ?? "Unknown"}
-          <div className="text-xs text-ink-faint">
-            {v.asset_id ? (
-              <Link
-                to={`/assets?q=${encodeURIComponent(v.host_name ?? "")}`}
-                className="underline"
-              >
-                in Assets
-              </Link>
+        {shows("package") && (
+          <td>
+            {v.network ? (
+              <>
+                <span className="font-mono text-xs">
+                  {v.network.port_label}
+                </span>{" "}
+                <Label tone="muted">NETWORK</Label>
+                <div className="text-xs text-ink-faint">
+                  {v.network.nvt_name}
+                </div>
+              </>
             ) : (
-              "not in Assets"
+              <>
+                {v.package_name}
+                <div className="font-mono text-xs text-ink-faint">
+                  {[v.package_version, v.package_arch]
+                    .filter(Boolean)
+                    .join(" · ") || "version unknown"}
+                </div>
+              </>
             )}
-          </div>
-        </td>
-        <td className="whitespace-nowrap">
-          <When iso={v.opened_at} />
-        </td>
-        <td>
-          <div className="flex flex-col gap-1">
-            <ProvenanceLabel provenance={v.provenance} />
-            <span className="text-xs text-ink-faint">{v.integration_name}</span>
-          </div>
-        </td>
+          </td>
+        )}
+        {shows("remediation") && (
+          <td className="text-sm">
+            <Remediation
+              condition={v.network ? v.network.solution : v.condition}
+              fixed={v.fixed_version}
+            />
+          </td>
+        )}
+        {shows("host") && (
+          <td>
+            {v.host_name ?? "Unknown"}
+            <div className="text-xs text-ink-faint">
+              {v.asset_id ? (
+                <Link
+                  to={`/assets?q=${encodeURIComponent(v.host_name ?? "")}`}
+                  className="underline"
+                >
+                  in Assets
+                </Link>
+              ) : (
+                "not in Assets"
+              )}
+            </div>
+          </td>
+        )}
+        {shows("opened") && (
+          <td className="whitespace-nowrap">
+            <When iso={v.opened_at} />
+          </td>
+        )}
+        {shows("source") && (
+          <td>
+            <div className="flex flex-col gap-1">
+              <ProvenanceLabel provenance={v.provenance} />
+              <span className="text-xs text-ink-faint">
+                {v.integration_name}
+              </span>
+            </div>
+          </td>
+        )}
       </tr>
       {open && (
         <tr>
-          <td colSpan={8} className="bg-canvas">
+          <td colSpan={width} className="bg-canvas">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[15px]">
               <dt className="text-ink-faint">Deadline</dt>
               <dd>
@@ -622,12 +656,32 @@ export function Vulnerabilities() {
   if (asset) params.set("asset_id", asset);
   const query = params.toString();
   const suffix = query ? `?${query}` : "";
+  // Each view pages on its own, and starts again at page one when the filters change.
+  const hostPaging = usePaging(`host:${query}`);
+  const groupPaging = usePaging(`package:${query}`);
+  const columns = useColumns();
+  const shows = columns.shows;
+  const optional: ColumnChoice[] = [
+    { key: "deadline", label: "Deadline" },
+    { key: "severity", label: "Severity" },
+    { key: "package", label: "Package or service" },
+    { key: "remediation", label: "Remediation" },
+    { key: "host", label: "Host" },
+    { key: "opened", label: "Opened" },
+    { key: "source", label: "Source" },
+  ];
+  const width = 1 + optional.filter((c) => shows(c.key)).length;
+  // The counts above the table come with every list; the package view needs them, not rows.
   const [page] = useResource(
-    `/api/v1/vulnerabilities${suffix}`,
+    view === "host"
+      ? `/api/v1/vulnerabilities?${hostPaging.params(new URLSearchParams(params)).toString()}`
+      : `/api/v1/vulnerabilities${suffix}`,
     isVulnerabilityPage,
   );
   const [groups] = useResource(
-    view === "package" ? `/api/v1/vulnerabilities/by-package${suffix}` : null,
+    view === "package"
+      ? `/api/v1/vulnerabilities/by-package?${groupPaging.params(new URLSearchParams(params)).toString()}`
+      : null,
     isPackageGroupPage,
   );
   const [intel] = useResource(
@@ -699,7 +753,7 @@ export function Vulnerabilities() {
               ? `${groups.data.total} remediations`
               : undefined
             : page.state === "ready"
-              ? `${page.data.total} shown${page.data.total > page.data.items.length ? `, worst ${page.data.items.length}` : ""}`
+              ? `${page.data.total} finding${page.data.total === 1 ? "" : "s"}, most urgent first`
               : undefined
         }
       >
@@ -808,9 +862,50 @@ export function Vulnerabilities() {
           ) : groups.data.items.length === 0 ? (
             empty
           ) : (
-            <div className="overflow-x-auto">
-              <PackageRows groups={groups.data.items} onPick={pick} />
-            </div>
+            <>
+              <TableTools>
+                <ExportButton
+                  filename="remediations.csv"
+                  build={() => ({
+                    header: [
+                      "Earliest deadline",
+                      "Most urgent tier",
+                      "Worst severity",
+                      "Highest score",
+                      "Package or test",
+                      "Fix",
+                      "Fixed version",
+                      "CVEs",
+                      "Findings",
+                      "Hosts",
+                      "In CISA KEV",
+                    ],
+                    rows: groups.data.items.map((g) => [
+                      g.earliest_due_at,
+                      g.most_urgent_tier,
+                      g.worst_severity,
+                      g.max_score,
+                      g.package_name,
+                      g.condition,
+                      g.fixed_version,
+                      g.cves.join("; "),
+                      g.finding_count,
+                      g.host_count,
+                      g.kev ? "yes" : "no",
+                    ]),
+                  })}
+                />
+              </TableTools>
+              <div className="overflow-x-auto">
+                <PackageRows groups={groups.data.items} onPick={pick} />
+              </div>
+              <Pager
+                paging={groupPaging}
+                total={groups.data.total}
+                shown={groups.data.items.length}
+                label="Remediations"
+              />
+            </>
           )
         ) : page.state === "loading" ? (
           <Loading what="vulnerabilities" />
@@ -819,32 +914,103 @@ export function Vulnerabilities() {
         ) : page.data.items.length === 0 ? (
           empty
         ) : (
-          <div className="overflow-x-auto">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Deadline</th>
-                  <th scope="col">Severity</th>
-                  <th scope="col">CVE</th>
-                  <th scope="col">Package or service</th>
-                  <th scope="col">Remediation</th>
-                  <th scope="col">Host</th>
-                  <th scope="col">Opened</th>
-                  <th scope="col">Source</th>
-                </tr>
-              </thead>
-              <tbody>
-                {page.data.items.map((v) => (
-                  <HostRow
-                    key={v.id}
-                    v={v}
-                    open={open === v.id}
-                    onToggle={() => setOpen(open === v.id ? null : v.id)}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <TableTools>
+              <ColumnMenu columns={columns} choices={optional} />
+              <ExportButton
+                filename="vulnerabilities.csv"
+                build={() => {
+                  const cols: [
+                    string,
+                    string,
+                    (v: Vulnerability) => string | number | null,
+                  ][] = [
+                    ["deadline", "Due", (v) => v.due_at],
+                    ["deadline", "Tier", (v) => v.remediation_tier],
+                    [
+                      "severity",
+                      "Severity",
+                      (v) => v.severity ?? severityForScore(v.score),
+                    ],
+                    ["severity", "Score", (v) => v.score],
+                    ["cve", "CVE", (v) => v.cve],
+                    ["cve", "In CISA KEV", (v) => (v.kev ? "yes" : "no")],
+                    ["cve", "Status", (v) => v.status],
+                    [
+                      "package",
+                      "Package or service",
+                      (v) =>
+                        v.network ? v.network.port_label : v.package_name,
+                    ],
+                    [
+                      "package",
+                      "Version or test",
+                      (v) =>
+                        v.network ? v.network.nvt_name : v.package_version,
+                    ],
+                    [
+                      "remediation",
+                      "Remediation",
+                      (v) => (v.network ? v.network.solution : v.condition),
+                    ],
+                    ["remediation", "Fixed version", (v) => v.fixed_version],
+                    ["host", "Host", (v) => v.host_name],
+                    ["opened", "Opened", (v) => v.opened_at],
+                    [
+                      "source",
+                      "Source",
+                      (v) => `${v.provenance} · ${v.integration_name}`,
+                    ],
+                  ];
+                  const shown = cols.filter(
+                    ([key]) => key === "cve" || shows(key),
+                  );
+                  return {
+                    header: shown.map(([, label]) => label),
+                    rows: page.data.items.map((v) =>
+                      shown.map(([, , value]) => value(v)),
+                    ),
+                  };
+                }}
+              />
+            </TableTools>
+            <div className="overflow-x-auto">
+              <table>
+                <thead>
+                  <tr>
+                    {shows("deadline") && <th scope="col">Deadline</th>}
+                    {shows("severity") && <th scope="col">Severity</th>}
+                    <th scope="col">CVE</th>
+                    {shows("package") && (
+                      <th scope="col">Package or service</th>
+                    )}
+                    {shows("remediation") && <th scope="col">Remediation</th>}
+                    {shows("host") && <th scope="col">Host</th>}
+                    {shows("opened") && <th scope="col">Opened</th>}
+                    {shows("source") && <th scope="col">Source</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {page.data.items.map((v) => (
+                    <HostRow
+                      key={v.id}
+                      v={v}
+                      open={open === v.id}
+                      onToggle={() => setOpen(open === v.id ? null : v.id)}
+                      shows={shows}
+                      width={width}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pager
+              paging={hostPaging}
+              total={page.data.total}
+              shown={page.data.items.length}
+              label="Findings"
+            />
+          </>
         )}
       </Section>
       <Intelligence
