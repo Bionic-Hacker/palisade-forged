@@ -24,6 +24,14 @@ import {
   type FigureTone,
 } from "../ui/primitives";
 import { ProvenanceLabel } from "../ui/provenance";
+import {
+  ColumnMenu,
+  ExportButton,
+  Pager,
+  TableTools,
+  useColumns,
+  usePaging,
+} from "../ui/table";
 import { errorText, useResource } from "./useResource";
 
 const AGENT: Record<string, [Tone, string]> = {
@@ -203,8 +211,11 @@ export function Assets() {
   if (provenance) params.set("provenance", provenance);
   if (removed) params.set("include_removed", "true");
   const query = params.toString();
+  const paging = usePaging(query);
+  const columns = useColumns();
+  const shows = columns.shows;
   const [page, reload] = useResource(
-    `/api/v1/assets${query ? `?${query}` : ""}`,
+    `/api/v1/assets?${paging.params(new URLSearchParams(params)).toString()}`,
     isAssetPage,
   );
   const canSetExposure = session.can("assets:manage");
@@ -223,7 +234,7 @@ export function Assets() {
         title="Inventory"
         aside={
           page.state === "ready"
-            ? `${page.data.total} shown${page.data.total > page.data.items.length ? `, first ${page.data.items.length}` : ""}`
+            ? `${page.data.total} host${page.data.total === 1 ? "" : "s"}`
             : undefined
         }
       >
@@ -291,91 +302,178 @@ export function Assets() {
               )}
             </Empty>
           ) : (
-            <div className="overflow-x-auto">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Host</th>
-                    <th scope="col">Operating system</th>
-                    <th scope="col">Agent</th>
-                    <th scope="col">Last seen</th>
-                    <th scope="col">Groups</th>
-                    <th scope="col">Internet exposure</th>
-                    {showVulns && <th scope="col">Open vulnerabilities</th>}
-                    <th scope="col">Source</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {page.data.items.map((a) => {
-                    const [tone, label] = agentStatus(a.agent_status);
-                    return (
-                      <tr
-                        key={a.id}
-                        className={a.removed_at ? "opacity-60" : undefined}
-                      >
-                        <td>
-                          <div className="flex flex-col gap-1">
-                            <span>
-                              {a.hostname}{" "}
-                              {a.removed_at && (
-                                <Label tone="muted">REMOVED</Label>
-                              )}
-                            </span>
-                            <span className="font-mono text-xs text-ink-faint">
-                              {a.ip_address ?? "no address"}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="text-ink-muted">{os(a)}</td>
-                        <td>
-                          <div className="flex flex-col gap-1">
-                            <Status tone={tone}>{label}</Status>
-                            {a.agent_version && (
-                              <span className="text-xs text-ink-faint">
-                                {a.agent_version}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td>
-                          {a.last_seen_at || a.agent_status !== "active" ? (
-                            <When iso={a.last_seen_at} />
-                          ) : (
-                            // Wazuh's manager reports no keep-alive: it is the server itself.
-                            <span className="text-xs text-ink-faint">
-                              Continuously
-                            </span>
-                          )}
-                        </td>
-                        <td className="text-xs text-ink-muted">
-                          {a.groups.join(", ") || "None"}
-                        </td>
-                        <td>
-                          <ExposureCell
-                            asset={a}
-                            canSet={canSetExposure}
-                            onChanged={reload}
-                          />
-                        </td>
-                        {showVulns && (
-                          <td>
-                            <VulnerabilityCell asset={a} />
-                          </td>
-                        )}
-                        <td>
-                          <div className="flex flex-col gap-1">
-                            <ProvenanceLabel provenance={a.provenance} />
-                            <span className="text-xs text-ink-faint">
-                              {a.integration_name} · agent {a.source_ref}
-                            </span>
-                          </div>
-                        </td>
-                      </tr>
+            <>
+              <TableTools>
+                <ColumnMenu
+                  columns={columns}
+                  choices={[
+                    { key: "os", label: "Operating system" },
+                    { key: "agent", label: "Agent" },
+                    { key: "seen", label: "Last seen" },
+                    { key: "groups", label: "Groups" },
+                    { key: "exposure", label: "Internet exposure" },
+                    ...(showVulns
+                      ? [{ key: "vulns", label: "Open vulnerabilities" }]
+                      : []),
+                    { key: "source", label: "Source" },
+                  ]}
+                />
+                <ExportButton
+                  filename="assets.csv"
+                  build={() => {
+                    const cols: [
+                      string,
+                      string,
+                      (a: Asset) => string | number | null,
+                    ][] = [
+                      ["host", "Host", (a) => a.hostname],
+                      ["host", "Address", (a) => a.ip_address],
+                      ["os", "Operating system", (a) => os(a)],
+                      ["agent", "Agent status", (a) => a.agent_status],
+                      ["agent", "Agent version", (a) => a.agent_version],
+                      ["seen", "Last seen", (a) => a.last_seen_at],
+                      ["groups", "Groups", (a) => a.groups.join("; ")],
+                      [
+                        "exposure",
+                        "Internet exposure",
+                        (a) => EXPOSURE_LABEL[a.exposure],
+                      ],
+                      ...(showVulns
+                        ? ([
+                            [
+                              "vulns",
+                              "Open vulnerabilities",
+                              (a: Asset) => a.open_vulnerabilities?.total ?? 0,
+                            ],
+                          ] as [string, string, (a: Asset) => number][])
+                        : []),
+                      [
+                        "source",
+                        "Source",
+                        (a) => `${a.provenance} · ${a.integration_name}`,
+                      ],
+                      ["host", "Removed", (a) => a.removed_at],
+                    ];
+                    const shown = cols.filter(
+                      ([key]) => key === "host" || shows(key),
                     );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                    return {
+                      header: shown.map(([, label]) => label),
+                      rows: page.data.items.map((a) =>
+                        shown.map(([, , value]) => value(a)),
+                      ),
+                    };
+                  }}
+                />
+              </TableTools>
+              <div className="overflow-x-auto">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Host</th>
+                      {shows("os") && <th scope="col">Operating system</th>}
+                      {shows("agent") && <th scope="col">Agent</th>}
+                      {shows("seen") && <th scope="col">Last seen</th>}
+                      {shows("groups") && <th scope="col">Groups</th>}
+                      {shows("exposure") && (
+                        <th scope="col">Internet exposure</th>
+                      )}
+                      {showVulns && shows("vulns") && (
+                        <th scope="col">Open vulnerabilities</th>
+                      )}
+                      {shows("source") && <th scope="col">Source</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {page.data.items.map((a) => {
+                      const [tone, label] = agentStatus(a.agent_status);
+                      return (
+                        <tr
+                          key={a.id}
+                          className={a.removed_at ? "opacity-60" : undefined}
+                        >
+                          <td>
+                            <div className="flex flex-col gap-1">
+                              <span>
+                                {a.hostname}{" "}
+                                {a.removed_at && (
+                                  <Label tone="muted">REMOVED</Label>
+                                )}
+                              </span>
+                              <span className="font-mono text-xs text-ink-faint">
+                                {a.ip_address ?? "no address"}
+                              </span>
+                            </div>
+                          </td>
+                          {shows("os") && (
+                            <td className="text-ink-muted">{os(a)}</td>
+                          )}
+                          {shows("agent") && (
+                            <td>
+                              <div className="flex flex-col gap-1">
+                                <Status tone={tone}>{label}</Status>
+                                {a.agent_version && (
+                                  <span className="text-xs text-ink-faint">
+                                    {a.agent_version}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                          )}
+                          {shows("seen") && (
+                            <td>
+                              {a.last_seen_at || a.agent_status !== "active" ? (
+                                <When iso={a.last_seen_at} />
+                              ) : (
+                                // Wazuh's manager reports no keep-alive: it is the server itself.
+                                <span className="text-xs text-ink-faint">
+                                  Continuously
+                                </span>
+                              )}
+                            </td>
+                          )}
+                          {shows("groups") && (
+                            <td className="text-xs text-ink-muted">
+                              {a.groups.join(", ") || "None"}
+                            </td>
+                          )}
+                          {shows("exposure") && (
+                            <td>
+                              <ExposureCell
+                                asset={a}
+                                canSet={canSetExposure}
+                                onChanged={reload}
+                              />
+                            </td>
+                          )}
+                          {showVulns && shows("vulns") && (
+                            <td>
+                              <VulnerabilityCell asset={a} />
+                            </td>
+                          )}
+                          {shows("source") && (
+                            <td>
+                              <div className="flex flex-col gap-1">
+                                <ProvenanceLabel provenance={a.provenance} />
+                                <span className="text-xs text-ink-faint">
+                                  {a.integration_name} · agent {a.source_ref}
+                                </span>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <Pager
+                paging={paging}
+                total={page.data.total}
+                shown={page.data.items.length}
+                label="Hosts"
+              />
+            </>
           ))}
       </Section>
     </>

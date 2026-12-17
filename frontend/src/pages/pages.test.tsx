@@ -335,7 +335,7 @@ describe("Assets", () => {
     fakeApi({
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
       ...SHELL,
-      "GET /api/v1/assets": {
+      "GET /api/v1/assets?limit=50": {
         status: 200,
         body: {
           items: [asset(), asset({ id: "as-2", hostname: "ws-07", agent_status: "disconnected", provenance: "SIMULATED", integration_name: "Demo Wazuh", source_ref: "004" })],
@@ -357,7 +357,7 @@ describe("Assets", () => {
     const sent = fakeApi({
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
       ...SHELL,
-      "GET /api/v1/assets": [
+      "GET /api/v1/assets?limit=50": [
         { status: 200, body: { items: [asset()], total: 1, counts } },
         {
           status: 200,
@@ -388,7 +388,7 @@ describe("Assets", () => {
     fakeApi({
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
       ...SHELL,
-      "GET /api/v1/assets": { status: 200, body: { items: [asset()], total: 1, counts } },
+      "GET /api/v1/assets?limit=50": { status: 200, body: { items: [asset()], total: 1, counts } },
     });
     at("/assets");
     expect(await screen.findByText("Not set (counted as exposed)")).toBeInTheDocument();
@@ -399,7 +399,7 @@ describe("Assets", () => {
     fakeApi({
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
       ...SHELL,
-      "GET /api/v1/assets": {
+      "GET /api/v1/assets?limit=50": {
         status: 200,
         body: {
           items: [asset({ open_vulnerabilities: { critical: 1, high: 2, medium: 0, low: 0, unscored: 0, total: 3 } })],
@@ -418,9 +418,9 @@ describe("Assets", () => {
     const sent = fakeApi({
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
       ...SHELL,
-      "GET /api/v1/assets": { status: 200, body: { items: [asset()], total: 1, counts } },
-      "GET /api/v1/assets?status=disconnected": { status: 200, body: { items: [], total: 0, counts } },
-      "GET /api/v1/assets?status=disconnected&include_removed=true": {
+      "GET /api/v1/assets?limit=50": { status: 200, body: { items: [asset()], total: 1, counts } },
+      "GET /api/v1/assets?status=disconnected&limit=50": { status: 200, body: { items: [], total: 0, counts } },
+      "GET /api/v1/assets?status=disconnected&include_removed=true&limit=50": {
         status: 200,
         body: { items: [asset({ agent_status: "disconnected", removed_at: "2026-11-27T11:00:00Z" })], total: 1, counts },
       },
@@ -432,14 +432,14 @@ describe("Assets", () => {
     expect(await screen.findByText("No hosts match these filters.")).toBeInTheDocument();
     await user.click(screen.getByLabelText("Include removed hosts"));
     expect(await screen.findByText("REMOVED")).toBeInTheDocument();
-    expect(sent.map((r) => r.path)).toContain("/api/v1/assets?status=disconnected&include_removed=true");
+    expect(sent.map((r) => r.path)).toContain("/api/v1/assets?status=disconnected&include_removed=true&limit=50");
   });
 
   it("explains where assets come from when there are none", async () => {
     fakeApi({
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
       ...SHELL,
-      "GET /api/v1/assets": { status: 200, body: { items: [], total: 0, counts: { ...counts, total: 0, active: 0, disconnected: 0, removed: 0 } } },
+      "GET /api/v1/assets?limit=50": { status: 200, body: { items: [], total: 0, counts: { ...counts, total: 0, active: 0, disconnected: 0, removed: 0 } } },
     });
     at("/assets");
     const empty = await screen.findByText(/No assets yet/);
@@ -479,7 +479,7 @@ describe("Detections", () => {
     fakeApi({
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
       ...SHELL,
-      "GET /api/v1/detections": {
+      "GET /api/v1/detections?limit=50": {
         status: 200,
         body: { items: [detection(), detection({ id: "de-2", severity: "critical", title: "Executable dropped", asset_id: null, host_name: "unknown-host", provenance: "SIMULATED", mitre_techniques: [] })], total: 2, last_24_hours: last24 },
       },
@@ -504,15 +504,15 @@ describe("Detections", () => {
     const sent = fakeApi({
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
       ...SHELL,
-      "GET /api/v1/detections": { status: 200, body: { items: [detection()], total: 1, last_24_hours: last24 } },
-      "GET /api/v1/detections?severity=critical&severity=high": { status: 200, body: { items: [], total: 0, last_24_hours: last24 } },
+      "GET /api/v1/detections?limit=50": { status: 200, body: { items: [detection()], total: 1, last_24_hours: last24 } },
+      "GET /api/v1/detections?severity=critical&severity=high&limit=50": { status: 200, body: { items: [], total: 0, last_24_hours: last24 } },
     });
     const user = userEvent.setup();
     at("/detections");
     await screen.findByText("sshd: brute force trying to get access to the system.");
-    await user.selectOptions(screen.getByLabelText("Severity"), "critical_high");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Severity" }), "critical_high");
     expect(await screen.findByText("No alerts match these filters.")).toBeInTheDocument();
-    expect(sent.map((r) => r.path)).toContain("/api/v1/detections?severity=critical&severity=high");
+    expect(sent.map((r) => r.path)).toContain("/api/v1/detections?severity=critical&severity=high&limit=50");
   });
 });
 
@@ -687,8 +687,13 @@ describe("Vulnerabilities", () => {
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
       ...SHELL,
       "GET /api/v1/vulnerabilities": { status: 200, body: { items: [finding()], total: 1, open } },
-      "GET /api/v1/vulnerabilities/by-package": { status: 200, body: { items: [group()], total: 1 } },
+      "GET /api/v1/vulnerabilities?limit=50": { status: 200, body: { items: [finding()], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package?limit=50": { status: 200, body: { items: [group()], total: 1 } },
       "GET /api/v1/vulnerabilities?package=openssl": {
+        status: 200,
+        body: { items: [finding({ id: "f-2", cve: "CVE-2023-0286", package_name: "openssl", severity: "high", score: 7.4, condition: "Package less than 3.0.13", fixed_version: "3.0.13" })], total: 1, open },
+      },
+      "GET /api/v1/vulnerabilities?package=openssl&limit=50": {
         status: 200,
         body: { items: [finding({ id: "f-2", cve: "CVE-2023-0286", package_name: "openssl", severity: "high", score: 7.4, condition: "Package less than 3.0.13", fixed_version: "3.0.13" })], total: 1, open },
       },
@@ -704,7 +709,7 @@ describe("Vulnerabilities", () => {
     await user.click(screen.getByRole("button", { name: "Show each finding for openssl" }));
     expect(await screen.findByRole("button", { name: "CVE-2023-0286" })).toBeInTheDocument();
     expect(screen.getByText("PACKAGE openssl")).toBeInTheDocument();
-    expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities?package=openssl");
+    expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities?package=openssl&limit=50");
   });
 
   it("shows network findings by their Greenbone test, port and fix, as text", async () => {
@@ -741,7 +746,8 @@ describe("Vulnerabilities", () => {
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
       ...SHELL,
       "GET /api/v1/vulnerabilities": { status: 200, body: { items: [network], total: 1, open } },
-      "GET /api/v1/vulnerabilities/by-package": {
+      "GET /api/v1/vulnerabilities?limit=50": { status: 200, body: { items: [network], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package?limit=50": {
         status: 200,
         body: {
           items: [group({ kind: "network_vulnerability", nvt_oid: oid, package_name: "SSH Terrapin", condition: "Update the SSH server.", fixed_version: null, versions: ["22/tcp"], cves: ["CVE-2023-48795"], cve_count: 1 })],
@@ -749,8 +755,10 @@ describe("Vulnerabilities", () => {
         },
       },
       [`GET /api/v1/vulnerabilities?nvt=${oid}`]: { status: 200, body: { items: [network], total: 1, open } },
+      [`GET /api/v1/vulnerabilities?nvt=${oid}&limit=50`]: { status: 200, body: { items: [network], total: 1, open } },
       "GET /api/v1/vulnerabilities?kind=network_vulnerability": { status: 200, body: { items: [network], total: 1, open } },
-      "GET /api/v1/vulnerabilities/by-package?kind=network_vulnerability": { status: 200, body: { items: [], total: 0 } },
+      "GET /api/v1/vulnerabilities?kind=network_vulnerability&limit=50": { status: 200, body: { items: [network], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package?kind=network_vulnerability&limit=50": { status: 200, body: { items: [], total: 0 } },
     });
     const user = userEvent.setup();
     at("/vulnerabilities");
@@ -760,7 +768,7 @@ describe("Vulnerabilities", () => {
     expect(screen.getByText("22/tcp")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show each finding for SSH Terrapin" }));
     expect(await screen.findByText("TEST SSH Terrapin")).toBeInTheDocument();
-    expect(sent.map((r) => r.path)).toContain(`/api/v1/vulnerabilities?nvt=${oid}`);
+    expect(sent.map((r) => r.path)).toContain(`/api/v1/vulnerabilities?nvt=${oid}&limit=50`);
     // The finding names where it was found, and the scanner's words stay text.
     await user.click(await screen.findByRole("button", { name: "CVE-2023-48795" }));
     expect(screen.getByText("10.20.1.15 · 22/tcp")).toBeInTheDocument();
@@ -770,8 +778,8 @@ describe("Vulnerabilities", () => {
     expect(document.querySelector("script")).toBeNull();
     // The source filter asks for network scans only.
     await user.click(screen.getByRole("button", { name: "show all" }));
-    await user.selectOptions(screen.getByLabelText("Source"), "network_vulnerability");
-    await waitFor(() => expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities?kind=network_vulnerability"));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Source" }), "network_vulnerability");
+    await waitFor(() => expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities?kind=network_vulnerability&limit=50"));
   });
 
   it("puts deadlines first: KEV, forensic triage, overdue, and the reason why", async () => {
@@ -792,8 +800,10 @@ describe("Vulnerabilities", () => {
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
       ...SHELL,
       "GET /api/v1/vulnerabilities": { status: 200, body: { items: [kev], total: 1, open } },
-      "GET /api/v1/vulnerabilities/by-package": { status: 200, body: { items: [], total: 0 } },
+      "GET /api/v1/vulnerabilities?limit=50": { status: 200, body: { items: [kev], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package?limit=50": { status: 200, body: { items: [], total: 0 } },
       "GET /api/v1/vulnerabilities?overdue=true": { status: 200, body: { items: [kev], total: 1, open } },
+      "GET /api/v1/vulnerabilities?overdue=true&limit=50": { status: 200, body: { items: [kev], total: 1, open } },
       "GET /api/v1/vulnerabilities/f-9": { status: 200, body: { ...kev, events: [] } },
       "GET /api/v1/vulnerabilities/intelligence": {
         status: 200,
@@ -821,7 +831,7 @@ describe("Vulnerabilities", () => {
     expect(screen.getByText(/already compromised/)).toBeInTheDocument();
     expect(screen.getByText(/known ransomware use/)).toBeInTheDocument();
     await user.selectOptions(screen.getByRole("combobox", { name: "Deadline" }), "overdue");
-    expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities?overdue=true");
+    expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities?overdue=true&limit=50");
   });
 
   it("lets an engineer ask to accept a finding's risk, which goes to Approvals", async () => {
@@ -830,7 +840,8 @@ describe("Vulnerabilities", () => {
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
       ...SHELL,
       "GET /api/v1/vulnerabilities": { status: 200, body: { items: [f], total: 1, open } },
-      "GET /api/v1/vulnerabilities/by-package": { status: 200, body: { items: [], total: 0 } },
+      "GET /api/v1/vulnerabilities?limit=50": { status: 200, body: { items: [f], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package?limit=50": { status: 200, body: { items: [], total: 0 } },
       "GET /api/v1/vulnerabilities/f-2": { status: 200, body: { ...f, events: [] } },
       "POST /api/v1/vulnerabilities/f-2/exceptions": {
         status: 202,
@@ -908,7 +919,8 @@ describe("Vulnerabilities", () => {
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
       ...SHELL,
       "GET /api/v1/vulnerabilities": { status: 200, body: { items: [excepted, triage], total: 2, open } },
-      "GET /api/v1/vulnerabilities/by-package": { status: 200, body: { items: [], total: 0 } },
+      "GET /api/v1/vulnerabilities?limit=50": { status: 200, body: { items: [excepted, triage], total: 2, open } },
+      "GET /api/v1/vulnerabilities/by-package?limit=50": { status: 200, body: { items: [], total: 0 } },
       "GET /api/v1/vulnerabilities/f-3": { status: 200, body: { ...excepted, events: [] } },
       "GET /api/v1/vulnerabilities/f-4": { status: 200, body: { ...triage, events: [] } },
     });
@@ -930,7 +942,8 @@ describe("Vulnerabilities", () => {
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
       ...SHELL,
       "GET /api/v1/vulnerabilities": { status: 200, body: { items: [finding()], total: 1, open } },
-      "GET /api/v1/vulnerabilities/by-package": { status: 200, body: { items: [], total: 0 } },
+      "GET /api/v1/vulnerabilities?limit=50": { status: 200, body: { items: [finding()], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package?limit=50": { status: 200, body: { items: [], total: 0 } },
       "GET /api/v1/vulnerabilities/f-1": {
         status: 200,
         body: { ...finding(), events: [{ kind: "opened", at: "2026-11-29T10:00:00Z" }, { kind: "resolved", at: "2026-11-29T12:00:00Z" }, { kind: "reopened", at: "2026-11-30T09:00:00Z" }] },
@@ -953,16 +966,18 @@ describe("Vulnerabilities", () => {
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
       ...SHELL,
       "GET /api/v1/vulnerabilities": { status: 200, body: { items: [finding()], total: 1, open } },
-      "GET /api/v1/vulnerabilities/by-package": { status: 200, body: { items: [group()], total: 1 } },
+      "GET /api/v1/vulnerabilities?limit=50": { status: 200, body: { items: [finding()], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package?limit=50": { status: 200, body: { items: [group()], total: 1 } },
       "GET /api/v1/vulnerabilities?status=reopened": { status: 200, body: { items: [], total: 0, open } },
-      "GET /api/v1/vulnerabilities/by-package?status=reopened": { status: 200, body: { items: [], total: 0 } },
+      "GET /api/v1/vulnerabilities?status=reopened&limit=50": { status: 200, body: { items: [], total: 0, open } },
+      "GET /api/v1/vulnerabilities/by-package?status=reopened&limit=50": { status: 200, body: { items: [], total: 0 } },
     });
     const user = userEvent.setup();
     at("/vulnerabilities");
     await screen.findByText("openssl");
     await user.selectOptions(screen.getByLabelText("Status"), "reopened");
     expect(await screen.findByText("No vulnerabilities match these filters.")).toBeInTheDocument();
-    expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities/by-package?status=reopened");
+    expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities/by-package?status=reopened&limit=50");
   });
 
   it("says how findings arrive when there are none", async () => {
@@ -970,7 +985,8 @@ describe("Vulnerabilities", () => {
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("ADMINISTRATOR") },
       ...SHELL,
       "GET /api/v1/vulnerabilities": { status: 200, body: { items: [], total: 0, open: { ...open, critical: 0, high: 0, unscored: 0, opened_last_7_days: 0 } } },
-      "GET /api/v1/vulnerabilities/by-package": { status: 200, body: { items: [], total: 0 } },
+      "GET /api/v1/vulnerabilities?limit=50": { status: 200, body: { items: [], total: 0, open: { ...open, critical: 0, high: 0, unscored: 0, opened_last_7_days: 0 } } },
+      "GET /api/v1/vulnerabilities/by-package?limit=50": { status: 200, body: { items: [], total: 0 } },
     });
     at("/vulnerabilities");
     expect(await screen.findByText(/No vulnerabilities yet/)).toBeInTheDocument();

@@ -162,6 +162,10 @@ Command Overview became a dashboard in the same pass: headline figures (open fin
 
 The charts are drawn as SVG from the theme's tokens rather than with a chart library: nothing new in the supply chain, nothing inline for the strict CSP to refuse, and every colour follows the two themes. Each chart also says what it shows in words, through an accessible name, a legend with the numbers, or a table for screen readers, so shape and colour are never the only way to read it. Chart marks that carry no words use a true yellow for medium and a light gray for low; text keeps the darker shades it needs to be read on white.
 
+The list pages followed: Vulnerabilities (both views), Assets and Detections each gained a toolbar and paging. Paging uses the API's own `limit` and `offset`, so a list of thousands loads a page at a time instead of the first 200 alone; the remediation groups gained an `offset` to match. A page of 25, 50, 100 or 200 rows starts again at page one whenever a search or filter changes, so a narrower list never opens on a page that no longer exists. A Columns menu hides optional columns (the ones that identify a row, such as the CVE, the host or the alert, always show), and an export downloads the rows on screen, with the columns on screen, as CSV.
+
+The export treats every cell as data from a monitored system, because it is. A host, package or alert title beginning with `=`, `+`, `-`, `@`, a tab or a carriage return would run as a formula when the file is opened in Excel or Sheets (CSV injection, in OWASP's terms), so such a cell is written with a leading apostrophe; a test exports a host named `=cmd|' /C calc'!A0` and checks it arrives as text. Page size and column choices last for the visit: nothing goes into browser storage (ADR-0007). Each column checkbox is named "Show the … column", so a screen reader never hears two controls called "Severity" or "Source" on one page; the tests caught that clash.
+
 # 10 · The Phase 1 exit review {#ch-10}
 
 <p class="lede">Every gate re-run on <code>main</code> for the review, not carried over from the slices (2026-11-27).</p>
