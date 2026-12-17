@@ -51,6 +51,12 @@ On 16 December the frontend suite failed on a change that touched only the book.
 
 The fix pins the clock rather than moving the date. Every frontend test now runs at a fixed moment, 1 December 2026 (`frontend/src/test/clock.ts`), with only `Date` faked so user events and timers behave as before. Code that runs while a test file is loaded, outside a test, still sees the real clock, so the Manager Report tests pass that fixed moment to `periodFor` themselves. A fixture date can no longer go stale, because "now" no longer moves.
 
+## One less pull from Docker Hub
+
+The lab-storage change (#47) failed CI three times in a row before a fourth run passed, and the code was never the cause. Each time, the local-stack and database-upgrade jobs stopped before building anything: Docker Hub's sign-in service answered 401, then 429 ("too many failed login attempts"), for `docker/dockerfile:1.7`. That image is the Dockerfile parser named by the `# syntax=` line at the top of each Dockerfile. BuildKit fetches it from Docker Hub on every build, before the base image, so every job that built the stack depended on one extra Docker Hub sign-in.
+
+Nothing in Palisade's Dockerfiles needs it. They use multi-stage builds, `ARG` before `FROM`, `COPY --chown`, `COPY --chmod` and a named build context, all of which the parser built into Docker Engine 23 and later already understands. The `# syntax=` lines are gone, and a build now goes straight to its pinned base images. Those base images still come from Docker Hub by digest. If their pulls start failing too, the next step is a registry mirror for CI, chosen so the same digests still verify.
+
 ## Open gaps
 
 | Gap | Why it matters | Planned answer |
