@@ -56,13 +56,11 @@ def next_totp_step() -> None:
 
 
 def fedramp_errors(kind: str, document: object) -> list[str] | None:
-    """FedRAMP's schema check, when the schemas are vendored and jsonschema is installed."""
+    """FedRAMP's schema check, when the backend's development tools are installed here."""
     sys.path.insert(0, str(ROOT / "backend"))
     try:
         from tests import fedramp_schemas  # optional: needs jsonschema
     except ImportError:
-        return None
-    if not fedramp_schemas.available():
         return None
     return fedramp_schemas.errors(kind, document)  # type: ignore[arg-type]
 
@@ -295,9 +293,7 @@ def main() -> int:
               status == 200 and bool(entries) and marked, str(status))  # fmt: skip
         problems = fedramp_errors(kind, report)
         if problems is None:
-            print(
-                "  NOTE  FedRAMP schema check skipped: the schemas are not vendored yet"
-            )
+            print("  NOTE  FedRAMP schema check skipped: jsonschema is not installed here")
         else:
             check(f"valid against FedRAMP's {kind.upper()} schema", not problems,
                   "; ".join(problems[:3]))  # fmt: skip

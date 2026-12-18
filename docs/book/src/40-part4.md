@@ -521,7 +521,7 @@ When a GRC tool, an assessor or a customer asks for the plan of action and miles
 | "No findings are in scope, and an OSCAL POA&M needs at least one item." | Nothing open or recently closed from live tools | Expected on a new tenant. For a demo, tick Include simulated data |
 | Title ends "(includes SIMULATED data)" | Simulated findings were asked for | Never send that file as real evidence |
 | No POA&M section | Your role does not hold `reports:export` | Ask a Vulnerability Manager or Auditor |
-| `NOTE NIST schema check skipped` | `make demo-poam` ran outside the backend's virtual environment | Activate it (`make install` first, if needed) and run it again |
+| `NOTE NIST schema check skipped` or `NOTE FedRAMP schema check skipped` | `make demo-poam` ran outside the backend's virtual environment | Activate it (`make install` first, if needed) and run it again |
 | A closed item missing | Its finding resolved before the window you chose | Choose a longer window |
 {: .caption="Table R17.1 · The POA&M export"}
 
