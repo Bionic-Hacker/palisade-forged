@@ -65,7 +65,8 @@ a host scanned clean would be missing and its fixed findings would never resolve
 against a real Greenbone (gvmd 26.43) found this; the stand-in now behaves the same way.
 
 ## Decision: results without a CVE wait
-Weak TLS settings, default logins and other results without a CVE are counted on every sync
+(Superseded by ADR-0020, Phase 3 Slice 2: they are now imported, with a deadline policy of their
+own.) Weak TLS settings, default logins and other results without a CVE are counted on every sync
 ("N without a CVE not imported") but not imported in this slice. BOD 26-04's deadlines are built
 around CVEs and CISA's data about them; findings without one need their own deadline policy,
 which a later slice brings.

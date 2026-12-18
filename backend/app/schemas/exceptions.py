@@ -40,7 +40,8 @@ class ExceptionSummary(BaseModel):
 
 class ExceptionOut(ExceptionSummary):
     finding_id: uuid.UUID
-    cve: str
+    cve: str | None  # None for a network result without a CVE (ADR-0020)
+    title: str | None = None  # the finding's title: what names a result without a CVE
     package_name: str | None  # a package vulnerability's
     port: str | None = None  # a network vulnerability's, e.g. 443/tcp (ADR-0017)
     host_name: str | None

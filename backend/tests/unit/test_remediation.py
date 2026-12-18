@@ -7,7 +7,16 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.core.remediation import TABLE, Exposure, Facts, Tier, decide
+from app.core.remediation import (
+    NON_CVE_TABLE,
+    TABLE,
+    Exposure,
+    Facts,
+    Policy,
+    Tier,
+    decide,
+    decide_non_cve,
+)
 
 OPENED = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
 
@@ -103,3 +112,62 @@ def test_the_upgrade_tier_has_no_deadline() -> None:
     )
     assert (d.tier, d.due_at) == (Tier.UPGRADE, None)
     assert Tier.UPGRADE.label == "at the next system upgrade"
+
+
+# --- results without a CVE (ADR-0020) --------------------------------------------------------
+
+
+def test_the_bod_table_never_uses_the_non_cve_tiers() -> None:
+    assert not {Tier.DAYS_30, Tier.DAYS_90} & set(TABLE.values())
+
+
+@pytest.mark.parametrize(
+    ("score", "exposure", "tier"),
+    [
+        (9.8, Exposure.EXPOSED, Tier.DAYS_14),
+        (9.8, Exposure.INTERNAL, Tier.DAYS_30),
+        (7.5, Exposure.EXPOSED, Tier.DAYS_14),
+        (7.0, Exposure.INTERNAL, Tier.DAYS_30),
+        (6.9, Exposure.EXPOSED, Tier.DAYS_60),
+        (4.0, Exposure.INTERNAL, Tier.DAYS_90),
+        (3.9, Exposure.EXPOSED, Tier.UPGRADE),
+        (0.1, Exposure.INTERNAL, Tier.UPGRADE),
+    ],
+)
+def test_a_result_without_a_cve_follows_its_score_and_exposure(
+    score: float, exposure: Exposure, tier: Tier
+) -> None:
+    deadline = decide_non_cve(exposure, score, OPENED)
+    assert deadline.tier is tier
+    assert deadline.policy is Policy.NON_CVE
+    assert deadline.due_at == (None if tier.days is None else OPENED + timedelta(days=tier.days))
+    assert not tier.forensic_triage
+    assert deadline.basis.startswith("no CVE · ")
+
+
+def test_unknown_exposure_counts_as_internal_and_says_so() -> None:
+    # The opposite of the BOD 26-04 rule, on purpose: no 14-day deadline on a guess (ADR-0020).
+    deadline = decide_non_cve(Exposure.UNKNOWN, 9.0, OPENED)
+    assert deadline.tier is Tier.DAYS_30
+    assert "internal (assumed: exposure not set)" in deadline.basis
+    assert decide(Facts(Exposure.UNKNOWN, in_kev=False), OPENED).basis.startswith(
+        "publicly exposed (assumed"
+    )
+
+
+def test_a_result_without_a_score_counts_as_high() -> None:
+    deadline = decide_non_cve(Exposure.EXPOSED, None, OPENED)
+    assert deadline.tier is Tier.DAYS_14
+    assert "high (assumed: not scored)" in deadline.basis
+
+
+def test_the_non_cve_table_covers_every_band_and_exposure() -> None:
+    assert set(NON_CVE_TABLE) == {
+        (band, exposed)
+        for band in ("critical", "high", "medium", "low")
+        for exposed in (True, False)
+    }
+
+
+def test_every_bod_deadline_is_stamped_with_its_policy() -> None:
+    assert decide(Facts(Exposure.INTERNAL, in_kev=True), OPENED).policy is Policy.BOD_26_04

@@ -552,7 +552,13 @@ export const isDetectionPage: Validator<DetectionPage> = (
 
 export type FindingStatus = "open" | "resolved";
 
-export type FindingKind = "package_vulnerability" | "network_vulnerability";
+/** A CVE in a package (Wazuh), a CVE a network scan found, or a network scan result that names
+ * no CVE: a weak cipher, a default login, an exposed management page (ADR-0020). */
+export type FindingKind =
+  "package_vulnerability" | "network_vulnerability" | "network_weakness";
+
+/** Which rule gave a deadline: BOD 26-04 for a CVE, ADR-0020 for a result without one. */
+export type DeadlinePolicy = "bod-26-04" | "adr-0020";
 
 /** Where a network scan found it (ADR-0017). */
 export interface NetworkLocation {
@@ -573,9 +579,9 @@ export interface NetworkLocation {
 
 export interface Vulnerability {
   id: string;
-  /** A CVE in a package (Wazuh), or one a network scan found (Greenbone). */
   kind: FindingKind;
-  cve: string;
+  /** null for a network result without a CVE (ADR-0020). */
+  cve: string | null;
   /** null while the tool has not scored it. */
   severity: Severity | null;
   score: number | null;
@@ -607,11 +613,13 @@ export interface Vulnerability {
   integration_id: string;
   integration_name: string;
   source_ref: string;
-  /** The BOD 26-04 deadline (ADR-0013); null until worked out. due_at null: next upgrade. */
+  /** The deadline; null until worked out. due_at null: next upgrade. */
   remediation_tier: Tier | null;
   due_at: string | null;
   forensic_triage: boolean;
   remediation_basis: string | null;
+  /** Which rule gave the deadline. */
+  remediation_policy?: DeadlinePolicy | null;
   kev: boolean;
   kev_date_added: string | null;
   kev_ransomware: boolean | null;
@@ -656,7 +664,9 @@ const isExceptionSummary = (v: unknown): v is ExceptionSummary =>
     v["status"] === "revoked");
 export interface RiskException extends ExceptionSummary {
   finding_id: string;
-  cve: string;
+  /** null for a network result without a CVE: its title names it (ADR-0020). */
+  cve: string | null;
+  title?: string | null;
   package_name: string | null;
   /** A network vulnerability's port, e.g. 443/tcp. */
   port?: string | null;
@@ -679,7 +689,7 @@ const isRiskException = (v: unknown): v is RiskException =>
   isExceptionSummary(v) &&
   has(v, {
     finding_id: str,
-    cve: str,
+    cve: strOrNull,
     package_name: strOrNull,
     host_name: strOrNull,
     finding_status: str,
@@ -704,8 +714,18 @@ export const isExceptionPage: Validator<ExceptionPage> = (
 export const isRiskExceptionRecord: Validator<RiskException> = (
   b,
 ): b is RiskException => isRiskException(b);
-export type Tier = "3d_triage" | "3d" | "14d" | "60d" | "upgrade";
-export const TIERS: Tier[] = ["3d_triage", "3d", "14d", "60d", "upgrade"];
+/** 30d and 90d come only from ADR-0020's policy for results without a CVE. */
+export type Tier =
+  "3d_triage" | "3d" | "14d" | "30d" | "60d" | "90d" | "upgrade";
+export const TIERS: Tier[] = [
+  "3d_triage",
+  "3d",
+  "14d",
+  "30d",
+  "60d",
+  "90d",
+  "upgrade",
+];
 const isTierOrNull = (v: unknown): v is Tier | null =>
   v === null || (str(v) && (TIERS as string[]).includes(v));
 const numOrNull = (v: unknown): v is number | null => v === null || num(v);
@@ -716,7 +736,7 @@ const isVulnerability = (b: unknown): b is Vulnerability =>
   obj(b) &&
   has(b, {
     id: str,
-    cve: str,
+    cve: strOrNull,
     severity: isSeverityOrNull,
     under_evaluation: bool,
     package_name: strOrNull,

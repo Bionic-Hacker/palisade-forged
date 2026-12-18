@@ -467,7 +467,8 @@ To scan the lab's hosts from the network (Chapter 20, `docs/runbooks/greenbone-l
 | Health: `TLS verification failed: ... pin it` | Not pinned yet | Read the certificate and pin it |
 | Health: `Greenbone refused the login` | Wrong password | `make greenbone-login`; update the credential |
 | Sync: `incomplete read, nothing resolved` | A scan is still running, or a report was cut short | Sync again when the scan is Done |
-| `N without a CVE not imported` | Results that name no CVE | Expected in this slice |
+| `N without a CVE` | Results that name no CVE, imported with ADR-0020 deadlines | Expected; set each host's exposure on Assets |
+| Results that should have CVEs show as **No CVE** | gvmd's cache of tests predates the feed load, so it sends them without CVE references | `make greenbone-wait` (it restarts gvmd once); the next sync opens the CVE findings, and the No CVE ones resolve |
 {: .caption="Table R14.1 · The Greenbone lab"}
 
 # R15 · Docker's data without copy-on-write (btrfs machines) {#r-15}

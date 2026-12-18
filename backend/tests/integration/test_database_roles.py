@@ -108,11 +108,13 @@ EXPECTED_APP_COLUMN_PRIVILEGES: dict[tuple[str, str], set[str]] = {
             "tool_detected_at",
             "last_sync_run",
             "observed_at",
-            # The BOD 26-04 deadline, worked out from the inputs (ADR-0013).
+            # The deadline, worked out from the inputs (ADR-0013), and the policy that gave it
+            # (BOD 26-04, or ADR-0020 for a result without a CVE).
             "remediation_tier",
             "due_at",
             "forensic_triage",
             "remediation_basis",
+            "remediation_policy",
         )
     },
     **{

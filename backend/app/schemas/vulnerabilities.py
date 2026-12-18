@@ -8,7 +8,7 @@ from datetime import date, datetime
 from pydantic import BaseModel
 
 from app.core.provenance import Provenance
-from app.core.remediation import Tier
+from app.core.remediation import Policy, Tier
 from app.models.detection import Severity
 from app.models.finding import FindingEventKind, FindingKind, FindingStatus
 from app.schemas.exceptions import ExceptionSummary
@@ -30,8 +30,10 @@ class NetworkOut(BaseModel):
 
 class VulnerabilityOut(BaseModel):
     id: uuid.UUID  # the finding
-    kind: FindingKind  # a CVE in a package (Wazuh), or found by a network scan (Greenbone)
-    cve: str
+    # A CVE in a package (Wazuh), a CVE a network scan found (Greenbone), or a network scan
+    # result that names no CVE (network_weakness, ADR-0020).
+    kind: FindingKind
+    cve: str | None  # None for a network result without a CVE
     severity: Severity | None  # None while the tool has not scored it
     score: float | None
     score_version: str | None
@@ -59,11 +61,13 @@ class VulnerabilityOut(BaseModel):
     integration_id: uuid.UUID
     integration_name: str
     source_ref: str
-    # The BOD 26-04 deadline (ADR-0013): None until worked out. due_at None in the upgrade tier.
+    # The deadline: None until worked out. due_at None in the upgrade tier. remediation_policy
+    # says which rule gave it: BOD 26-04 for a CVE (ADR-0013), ADR-0020 for a result without one.
     remediation_tier: Tier | None
     due_at: datetime | None
     forensic_triage: bool
     remediation_basis: str | None
+    remediation_policy: Policy | None = None
     # What CISA and FIRST say about the CVE (None: not known yet).
     kev: bool
     kev_date_added: date | None

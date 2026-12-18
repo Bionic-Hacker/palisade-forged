@@ -77,9 +77,12 @@ make greenbone-status
 When it shows `Done`, use **Sync scan results** on the integration (the worker also syncs every
 few minutes). *Expected:* `1 tasks, 1 reports, N hosts scanned, N results (QoD 70%+); ...`.
 
-The lab's hosts are patched images, so a scan may find few or no CVEs, and the results it does
-find without a CVE are counted, not imported (`N without a CVE not imported`). To see the full
-lifecycle with a known CVE, run the smoke test.
+The lab's hosts are patched images, so a scan may find few or no CVEs. Results without a CVE (a
+weak cipher, an old TLS version, a default login) are imported too, as findings marked **No CVE**,
+with deadlines from ADR-0020: the score and the host's exposure, with exposure not set counted as
+internal (`N without a CVE` in the sync line). On **Vulnerabilities**, choose Source
+**Network scans, no CVE** to see only them. To see the full lifecycle with a known CVE, run the
+smoke test.
 
 ## Smoke test
 
@@ -113,12 +116,12 @@ imports a clean rescan of that host (the finding resolves), and deletes the fixt
 | Health: `does not match the pinned one` | The relay's certificate changed (after `make greenbone-destroy`) | Unpin, read, compare with `make greenbone-login`, pin again |
 | Health: `Greenbone refused the login` | Wrong password | `make greenbone-login`, then update the integration's credential |
 | Sync: `incomplete read, nothing resolved: ... is running` | A scan is still running | Sync again when `make greenbone-status` shows Done |
-| `N without a CVE not imported` | Results Greenbone found that name no CVE | Expected; they arrive in a later slice |
+| `N without a CVE` | Results Greenbone found that name no CVE, imported with ADR-0020 deadlines | Expected. Set each host's exposure on **Assets**: until then they count as internal |
 | `the palisade user has the role '...', not Observer` | Someone changed its role in Greenbone | Delete the user in Greenbone's web interface, then `make greenbone` |
 | `the palisade user could not sign in to Greenbone; it answered: ...` | Its password was refused | `make greenbone` again (it resets the password); `docker logs palisade-greenbone-gvmd-1` |
 | `only about N MB of disk is left where Docker keeps its data` | The disk is nearly full (the feed stops loading: `0 tests so far`) | `make greenbone-down` at once; `docker builder prune -f` and `docker image prune -f` (never `docker volume prune`); if still under 50 GB free, move Docker's data to a larger disk |
 | `endpoint with name palisade-greenbone-... already exists in network palisade-greenbone_default` | A container was removed mid-setup and left its network entry behind | `make greenbone-down`, then `make greenbone` (both now clear it); by hand: `docker network disconnect -f palisade-greenbone_default <name>` |
 | `Greenbone's manager is not running (make greenbone did not finish)` | `make greenbone` stopped with an error, so there is nothing to wait for | Read the error from `make greenbone`, fix it, run it again |
-| `Greenbone sends its tests without their CVE references (a stale cache after a first load)`, or syncs report `N without a CVE not imported` for results that should have CVEs | gvmd's in-memory cache of tests predates the feed load | `make greenbone-wait` restarts gvmd once to rebuild it; by hand: `docker restart palisade-greenbone-gvmd-1` |
+| `Greenbone sends its tests without their CVE references (a stale cache after a first load)`, or results that should have CVEs show as **No CVE** findings | gvmd's in-memory cache of tests predates the feed load | `make greenbone-wait` restarts gvmd once to rebuild it; by hand: `docker restart palisade-greenbone-gvmd-1` |
 | `Greenbone's manager gave no answer when asked for a test (did it abort?)` | A gvmd request handler aborted (`Received Aborted signal` in its log) | `docker logs palisade-greenbone-gvmd-1`; on gvmd 26.43, `get_info type="cve" details="1"` is known to abort |
 | `Greenbone's feed is still loading (no test for CVE-2021-44228 yet)` | The smoke test ran before the feed loaded | `make greenbone-wait`, then `make smoke-greenbone` |

@@ -13,6 +13,11 @@ only the hosts its task targets, so a network finding resolves only when **its h
 in one of the reports read, the read was complete, and the finding was not reported again. A
 host that drops out of every scan keeps its findings open, with the date they were last seen:
 not being looked at is not the same as being fixed.
+
+A result that names no CVE (a weak cipher, a default login, an exposed management page) is a
+finding of kind ``network_weakness`` (ADR-0020): one per host, port and test, with the same
+``finding_network`` details and the same rule for resolving, but no ``finding_vulnerability``
+row, since it has no CVE, and a deadline from ADR-0020's policy instead of BOD 26-04.
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ from app.integrations.gmp import NetworkSnapshot, NetworkVulnerability
 from app.models.asset import Asset
 from app.models.detection import Severity
 from app.models.finding import (
+    NETWORK_KINDS,
     Finding,
     FindingEvent,
     FindingEventKind,
@@ -40,7 +46,9 @@ from app.models.finding import (
 from app.models.integration import Integration
 from app.services.findings import VulnerabilityTally
 
-KIND = FindingKind.NETWORK_VULNERABILITY
+
+def kind_of(item: NetworkVulnerability) -> FindingKind:
+    return FindingKind.NETWORK_VULNERABILITY if item.cve else FindingKind.NETWORK_WEAKNESS
 
 
 def assets_by_ip(db: Session) -> dict[str, uuid.UUID]:
@@ -95,7 +103,7 @@ def apply_network_snapshot(
         for f, n in db.execute(
             select(Finding, FindingNetwork)
             .join(FindingNetwork, FindingNetwork.finding_id == Finding.id)
-            .where(Finding.integration_id == integration.id, Finding.kind == KIND)
+            .where(Finding.integration_id == integration.id, Finding.kind.in_(NETWORK_KINDS))
         ).all()
     }
 
@@ -128,7 +136,7 @@ def apply_network_snapshot(
                     id=finding_id,
                     tenant_id=integration.tenant_id,
                     integration_id=integration.id,
-                    kind=KIND,
+                    kind=kind_of(item),
                     agent_id=None,
                     asset_id=asset_id,
                     status=FindingStatus.OPEN,
@@ -144,16 +152,17 @@ def apply_network_snapshot(
                 )
             )
             db.flush()  # the details' foreign keys, and their kind trigger, need the finding
-            db.add(
-                FindingVulnerability(
-                    finding_id=finding_id,
-                    tenant_id=integration.tenant_id,
-                    cve=item.cve,
-                    package_name=None,
-                    under_evaluation=item.score is None,
-                    category="Network",
+            if item.cve:
+                db.add(
+                    FindingVulnerability(
+                        finding_id=finding_id,
+                        tenant_id=integration.tenant_id,
+                        cve=item.cve,
+                        package_name=None,
+                        under_evaluation=item.score is None,
+                        category="Network",
+                    )
                 )
-            )
             db.add(
                 FindingNetwork(
                     finding_id=finding_id,
@@ -207,7 +216,7 @@ def apply_network_snapshot(
         db.scalar(
             select(func.count()).where(
                 Finding.integration_id == integration.id,
-                Finding.kind == KIND,
+                Finding.kind.in_(NETWORK_KINDS),
                 Finding.status == FindingStatus.OPEN,
             )
         )

@@ -29,11 +29,12 @@ from sqlalchemy.orm import Session
 from app.core.clock import utcnow
 from app.core.errors import ApiError
 from app.core.provenance import Provenance
-from app.core.remediation import Tier
+from app.core.remediation import Policy, Tier
 from app.integrations.wazuh_indexer import VulnerabilitySnapshot, WazuhVulnerability
 from app.models.detection import Severity
 from app.models.finding import (
-    VULNERABILITY_KINDS,
+    LISTED_KINDS,
+    NETWORK_KINDS,
     Finding,
     FindingEvent,
     FindingEventKind,
@@ -247,7 +248,7 @@ def apply_snapshot(
 
 def to_out(
     f: Finding,
-    v: FindingVulnerability,
+    v: FindingVulnerability | None,  # None: a network result without a CVE (ADR-0020)
     integration: Integration,
     intel: CveIntel | None,
     exception: RiskException | None = None,
@@ -256,21 +257,21 @@ def to_out(
     return VulnerabilityOut(
         id=f.id,
         kind=f.kind,
-        cve=v.cve,
+        cve=v.cve if v is not None else None,
         severity=f.severity,
         score=f.score,
-        score_version=v.score_version,
-        under_evaluation=v.under_evaluation,
-        category=v.category,
-        package_name=v.package_name,
-        package_version=v.package_version,
-        package_arch=v.package_arch,
-        package_path=v.package_path,
-        condition=v.condition,
-        fixed_version=v.fixed_version,
+        score_version=v.score_version if v is not None else None,
+        under_evaluation=v.under_evaluation if v is not None else f.score is None,
+        category=v.category if v is not None else "Network",
+        package_name=v.package_name if v is not None else None,
+        package_version=v.package_version if v is not None else None,
+        package_arch=v.package_arch if v is not None else None,
+        package_path=v.package_path if v is not None else None,
+        condition=v.condition if v is not None else None,
+        fixed_version=v.fixed_version if v is not None else None,
         title=f.title,
-        reference=v.reference,
-        published_at=v.published_at,
+        reference=v.reference if v is not None else None,
+        published_at=v.published_at if v is not None else None,
         tool_detected_at=f.tool_detected_at,
         agent_id=f.agent_id,
         host_name=f.host_name,
@@ -288,6 +289,7 @@ def to_out(
         due_at=f.due_at,
         forensic_triage=f.forensic_triage,
         remediation_basis=f.remediation_basis,
+        remediation_policy=Policy(f.remediation_policy) if f.remediation_policy else None,
         kev=bool(intel is not None and intel.kev),
         kev_date_added=intel.kev_date_added if intel is not None else None,
         kev_ransomware=intel.kev_ransomware if intel is not None else None,
@@ -341,11 +343,12 @@ _reopened = (
 def _vulnerabilities() -> Any:
     return (
         select(Finding, FindingVulnerability, Integration, CveIntel, FindingNetwork)
-        .join(FindingVulnerability, FindingVulnerability.finding_id == Finding.id)
+        # Outer: a network result without a CVE has no vulnerability details (ADR-0020).
+        .outerjoin(FindingVulnerability, FindingVulnerability.finding_id == Finding.id)
         .join(Integration, Integration.id == Finding.integration_id)
         .outerjoin(CveIntel, CveIntel.cve == FindingVulnerability.cve)
         .outerjoin(FindingNetwork, FindingNetwork.finding_id == Finding.id)
-        .where(Finding.kind.in_(VULNERABILITY_KINDS))
+        .where(Finding.kind.in_(LISTED_KINDS))
     )
 
 
@@ -359,7 +362,7 @@ class Filters:
     opened_within_hours: int | None = None
     cve: str | None = None
     package: str | None = None
-    kind: FindingKind | None = None  # package or network (ADR-0017)
+    kind: FindingKind | None = None  # package, network, or network without a CVE (ADR-0020)
     nvt: str | None = None  # a Greenbone test: every query filtered here outer-joins it
     tier: list[Tier] | None = None
     overdue: bool = False  # open, past its deadline, and no risk exception in force
@@ -374,6 +377,7 @@ class Filters:
                     FindingVulnerability.cve.ilike(pattern, escape="\\"),
                     FindingVulnerability.package_name.ilike(pattern, escape="\\"),
                     Finding.host_name.ilike(pattern, escape="\\"),
+                    Finding.title.ilike(pattern, escape="\\"),
                 )
             )
         if self.severity:
@@ -418,7 +422,7 @@ class VulnerabilityService:
         rows = self.db.execute(
             select(Finding.severity, func.count())
             .where(
-                Finding.kind.in_(VULNERABILITY_KINDS),
+                Finding.kind.in_(LISTED_KINDS),
                 Finding.status == FindingStatus.OPEN,
             )
             .group_by(Finding.severity)
@@ -429,7 +433,7 @@ class VulnerabilityService:
         week = (
             self.db.scalar(
                 select(func.count()).where(
-                    Finding.kind.in_(VULNERABILITY_KINDS),
+                    Finding.kind.in_(LISTED_KINDS),
                     Finding.status == FindingStatus.OPEN,
                     Finding.opened_at >= utcnow() - timedelta(days=7),
                 )
@@ -443,10 +447,10 @@ class VulnerabilityService:
                 self.db.scalar(
                     select(func.count())
                     .select_from(Finding)
-                    .join(FindingVulnerability, FindingVulnerability.finding_id == Finding.id)
+                    .outerjoin(FindingVulnerability, FindingVulnerability.finding_id == Finding.id)
                     .outerjoin(CveIntel, CveIntel.cve == FindingVulnerability.cve)
                     .where(
-                        Finding.kind.in_(VULNERABILITY_KINDS),
+                        Finding.kind.in_(LISTED_KINDS),
                         Finding.status == FindingStatus.OPEN,
                         *where,
                     )
@@ -517,10 +521,10 @@ class VulnerabilityService:
                     Finding.forensic_triage,
                     CveIntel.kev,
                 )
-                .join(FindingVulnerability, FindingVulnerability.finding_id == Finding.id)
+                .outerjoin(FindingVulnerability, FindingVulnerability.finding_id == Finding.id)
                 .outerjoin(FindingNetwork, FindingNetwork.finding_id == Finding.id)
                 .outerjoin(CveIntel, CveIntel.cve == FindingVulnerability.cve)
-                .where(Finding.kind.in_(VULNERABILITY_KINDS))
+                .where(Finding.kind.in_(LISTED_KINDS))
             ).limit(GROUP_ROW_LIMIT)
         ).all()
         groups: dict[tuple[str, str, str | None], dict[str, Any]] = {}
@@ -544,7 +548,7 @@ class VulnerabilityService:
             triage,
             kev,
         ) in rows:
-            network = FindingKind(kind) is FindingKind.NETWORK_VULNERABILITY
+            network = FindingKind(kind) in NETWORK_KINDS
             key = ("network", oid or "", None) if network else ("package", package or "", condition)
             g = groups.setdefault(
                 key,
@@ -578,7 +582,8 @@ class VulnerabilityService:
                 g["versions"].add(shown)
             g["hosts"].add(host or agent or "unknown host")
             rank = RANK.get(severity or "", 0)
-            g["cves"][cve] = max(g["cves"].get(cve, (0, -1.0)), (rank, score or -1.0))
+            if cve:  # a result without a CVE adds none (ADR-0020)
+                g["cves"][cve] = max(g["cves"].get(cve, (0, -1.0)), (rank, score or -1.0))
             g["rank"] = max(g["rank"], rank)
             if score is not None and (g["score"] is None or score > g["score"]):
                 g["score"] = score
@@ -650,7 +655,7 @@ class VulnerabilityService:
         rows = self.db.execute(
             select(Finding.asset_id, Finding.severity, func.count())
             .where(
-                Finding.kind.in_(VULNERABILITY_KINDS),
+                Finding.kind.in_(LISTED_KINDS),
                 Finding.asset_id.in_(asset_ids),
                 Finding.status == FindingStatus.OPEN,
             )

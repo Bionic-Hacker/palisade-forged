@@ -193,8 +193,18 @@ def test_a_snapshot_reads_every_finished_report_completely(gvmd: FakeGmp) -> Non
     assert snap.reason is None
     assert (snap.tasks, snap.reports, snap.results, snap.without_cve) == (1, 1, 3, 1)
     assert snap.scanned_hosts == {"10.0.0.5", "10.0.0.6"}
-    by_cve = {f.cve: f for f in snap.findings}
+    by_cve = {f.cve: f for f in snap.findings if f.cve}
     assert sorted(by_cve) == [LOG4SHELL, "CVE-2023-44487", "CVE-2023-45802"]
+    # The result without a CVE is one finding of its own, per host, port and test (ADR-0020).
+    (weak,) = [f for f in snap.findings if f.cve is None]
+    assert (weak.host_ip, weak.port_label, weak.nvt_name) == (
+        "10.0.0.6",
+        "22/tcp",
+        "Weak SSH ciphers",
+    )
+    assert (weak.severity, weak.score) == ("medium", 5.0)
+    assert weak.finding_id == f"10.0.0.6|22/tcp|{weak.nvt_oid}"
+    assert len(snap.findings) == 4
     log4 = by_cve[LOG4SHELL]
     assert (log4.host_ip, log4.host_name, log4.port, log4.protocol) == (
         "10.0.0.5",
@@ -213,7 +223,7 @@ def test_a_snapshot_reads_every_finished_report_completely(gvmd: FakeGmp) -> Non
     # One result naming two CVEs is two findings, each with its own deadline later.
     assert by_cve["CVE-2023-44487"].nvt_oid == by_cve["CVE-2023-45802"].nvt_oid
     assert f"min_qod={MIN_QOD}" in b"".join(gvmd.received).decode()
-    assert describe(snap).endswith("1 without a CVE not imported")
+    assert describe(snap).endswith("1 without a CVE")
     assert not gvmd.sent_password() or gvmd.commands[0] == "authenticate"
 
 

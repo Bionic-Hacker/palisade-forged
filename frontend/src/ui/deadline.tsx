@@ -1,11 +1,14 @@
 import type { ExceptionSummary, Tier } from "../lib/api/schemas";
 
-/** The five BOD 26-04 outcomes, most urgent first (ADR-0013). */
+/** Every deadline tier, most urgent first: BOD 26-04's five (ADR-0013), plus the 30 and 90 days
+ * that only results without a CVE get (ADR-0020). */
 export const TIER_LABELS: Record<Tier, string> = {
   "3d_triage": "3 days + forensic triage",
   "3d": "3 days",
   "14d": "14 days",
+  "30d": "30 days",
   "60d": "60 days",
+  "90d": "90 days",
   upgrade: "Next system upgrade",
 };
 

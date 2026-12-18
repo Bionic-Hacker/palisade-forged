@@ -153,9 +153,12 @@ function PackageRows({
               >
                 {g.package_name}
               </button>
-              {g.kind === "network_vulnerability" ? (
+              {g.kind !== "package_vulnerability" ? (
                 <div className="flex flex-wrap items-center gap-1 text-xs text-ink-faint">
                   <Label tone="muted">NETWORK</Label>
+                  {g.kind === "network_weakness" && (
+                    <Label tone="muted">NO CVE</Label>
+                  )}
                   <span className="font-mono">
                     {g.versions.join(", ") || "host-level"}
                   </span>
@@ -173,6 +176,9 @@ function PackageRows({
               <div className="flex flex-wrap items-center gap-1">
                 {g.kev && <Exploitation kev epss={null} />}
                 {g.cves.slice(0, 4).map(nvd)}
+                {g.cve_count === 0 && (
+                  <span className="text-xs text-ink-faint">None</span>
+                )}
               </div>
               {g.cve_count > 4 && (
                 <div className="text-xs text-ink-faint">
@@ -364,7 +370,7 @@ function HostRow({
             aria-expanded={open}
             onClick={onToggle}
           >
-            {v.cve}
+            {v.cve ?? "No CVE"}
           </button>
           <Exploitation kev={v.kev} epss={v.epss} />
           {v.status === "resolved" && (
@@ -452,6 +458,16 @@ function HostRow({
               </dd>
               <dt className="text-ink-faint">Why</dt>
               <dd>{v.remediation_basis ?? "Not worked out yet"}</dd>
+              {v.remediation_policy && (
+                <>
+                  <dt className="text-ink-faint">Policy</dt>
+                  <dd>
+                    {v.remediation_policy === "adr-0020"
+                      ? "Results without a CVE (ADR-0020): the scanner's score and the host's exposure"
+                      : "CISA BOD 26-04"}
+                  </dd>
+                </>
+              )}
               {v.kev && (
                 <>
                   <dt className="text-ink-faint">CISA KEV</dt>
@@ -464,17 +480,25 @@ function HostRow({
                   </dd>
                 </>
               )}
-              <dt className="text-ink-faint">EPSS</dt>
-              <dd>
-                {v.epss !== null && v.epss_percentile !== null
-                  ? `${(v.epss * 100).toFixed(1)}% chance of exploitation in 30 days (higher than ${(v.epss_percentile * 100).toFixed(0)}% of CVEs)`
-                  : "Not scored yet"}
-              </dd>
+              {v.cve !== null && (
+                <>
+                  <dt className="text-ink-faint">EPSS</dt>
+                  <dd>
+                    {v.epss !== null && v.epss_percentile !== null
+                      ? `${(v.epss * 100).toFixed(1)}% chance of exploitation in 30 days (higher than ${(v.epss_percentile * 100).toFixed(0)}% of CVEs)`
+                      : "Not scored yet"}
+                  </dd>
+                </>
+              )}
               <dt className="text-ink-faint">Description</dt>
               {/* Text from the tool's feed: rendered as text, never as markup. */}
               <dd className="whitespace-pre-wrap">{v.title ?? "None"}</dd>
-              <dt className="text-ink-faint">Reference</dt>
-              <dd>{nvd(v.cve)}</dd>
+              {v.cve !== null && (
+                <>
+                  <dt className="text-ink-faint">Reference</dt>
+                  <dd>{nvd(v.cve)}</dd>
+                </>
+              )}
               {v.network ? (
                 <>
                   {/* Text from the scanner: rendered as text, never as markup. */}
@@ -511,7 +535,11 @@ function HostRow({
               <dt className="text-ink-faint">Score</dt>
               <dd>
                 {v.score !== null
-                  ? `${v.score.toFixed(1)} (CVSS ${v.score_version ?? "?"})`
+                  ? v.score_version
+                    ? `${v.score.toFixed(1)} (CVSS ${v.score_version})`
+                    : v.network
+                      ? `${v.score.toFixed(1)} (Greenbone)`
+                      : `${v.score.toFixed(1)} (CVSS version not stated)`
                   : v.under_evaluation
                     ? "Under evaluation"
                     : "Not scored"}
@@ -583,7 +611,10 @@ function Intelligence({
             )
           </>
         ) : null}
-        . Severity and score are the tool&apos;s.
+        . Severity and score are the tool&apos;s. A scan result without a CVE (a
+        weak cipher, a default login) has no KEV entry to look up, so its
+        deadline follows ADR-0020 instead: the score and the host&apos;s
+        exposure, with exposure not set counted as internal.
       </p>
       {read ? (
         <p>
@@ -694,7 +725,7 @@ export function Vulnerabilities() {
     next.delete("package");
     next.delete("nvt");
     next.delete("test");
-    if (g.kind === "network_vulnerability" && g.nvt_oid) {
+    if (g.kind !== "package_vulnerability" && g.nvt_oid) {
       next.set("nvt", g.nvt_oid);
       next.set("test", g.package_name);
     } else {
@@ -742,7 +773,7 @@ export function Vulnerabilities() {
       <PageHeader
         crumb="02 EXPOSURE / VULNERABILITIES"
         title="Vulnerabilities"
-        description="CVEs in the packages your agents report and on the services your network scans find, grouped into the fixes that remove them, most urgent first. Each deadline follows CISA BOD 26-04; a finding resolves only on proof: a complete read from the tool, or a finished scan of its host, no longer reports it."
+        description="CVEs in the packages your agents report, and what your network scans find on your services, with or without a CVE, grouped into the fixes that remove them, most urgent first. A CVE's deadline follows CISA BOD 26-04, a result without one ADR-0020; a finding resolves only on proof: a complete read from the tool, or a finished scan of its host, no longer reports it."
       />
       {page.state === "ready" && <Tiles open={page.data.open} />}
       <Section
@@ -792,7 +823,7 @@ export function Vulnerabilities() {
         <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-6">
           <TextField
             label="Search"
-            placeholder="CVE, package or host"
+            placeholder="CVE, package, host or test"
             maxLength={100}
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -819,7 +850,8 @@ export function Vulnerabilities() {
           >
             <option value="">Packages and network</option>
             <option value="package_vulnerability">Packages (agents)</option>
-            <option value="network_vulnerability">Network scans</option>
+            <option value="network_vulnerability">Network scans (CVEs)</option>
+            <option value="network_weakness">Network scans, no CVE</option>
           </SelectField>
           <SelectField
             label="Severity"
@@ -933,7 +965,7 @@ export function Vulnerabilities() {
                       (v) => v.severity ?? severityForScore(v.score),
                     ],
                     ["severity", "Score", (v) => v.score],
-                    ["cve", "CVE", (v) => v.cve],
+                    ["cve", "CVE", (v) => v.cve ?? ""],
                     ["cve", "In CISA KEV", (v) => (v.kev ? "yes" : "no")],
                     ["cve", "Status", (v) => v.status],
                     [
