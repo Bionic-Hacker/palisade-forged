@@ -164,3 +164,47 @@ It is not a FedRAMP POA&M. FedRAMP's template asks for fields Palisade does not 
 
 The first export of the demo tenant had two package findings for the same CVE on the same host with the same title; item titles now name the package. A test expected the resolution to be the last entry in a risk log, and failed: a resolution is dated by the scan report that proved it, which can be earlier than an exception approved in between, so the log is in time order and the test now looks for the entry itself. The first run against the database also wrote times in the database session's time zone; OSCAL needs a zone, and Palisade now writes every time in UTC.
 
+# 23 · FedRAMP's vulnerability reports {#ch-23}
+
+<p class="lede">FedRAMP's 2026 rules report vulnerabilities by the provider's own evaluation. Engineers now record it on each finding, every evaluation kept, and Palisade produces FedRAMP's two reports in its published schemas (ADR-0022).</p>
+
+## The rules changed
+
+Building the POA&M export (Chapter 22) assumed FedRAMP still wanted a POA&M. The owner then found FedRAMP's schema page: eleven JSON Schemas dated 24 June 2026, none of them OSCAL, none of them a POA&M. FedRAMP's Consolidated Rules for 2026 split vulnerability work into detection and response (VDR) and evaluation and reporting (VER), and its FAQ says the new reporting replaces the old POA&M format once a provider adopts it. Vulnerabilities are reported in two documents: a Vulnerability Detail Report for those not accepted, and Accepted Vulnerability Info for those that are.
+
+The rules apply to cloud service providers seeking FedRAMP certification. Palisade is not one; building the reports shows a platform can produce them from data it already holds, which is what an organisation that needs them would look for.
+
+## Three judgments a tool cannot make
+
+Every vulnerability needs three answers, and the rules make them the provider's: is it likely exploitable, is it reachable from the internet, and what is its Potential Agency Impact N-rating, N0 to N5? FedRAMP's FAQ is explicit that a severity score can inform the rating but does not decide it, and that most scanner findings are not likely exploitable. So the owner chose to have an engineer evaluate, with Palisade suggesting what it knows: reachable if the host is marked exposed, likely exploitable if CISA lists the CVE as exploited, each suggestion with its reason. The rating has no default.
+
+Each finding's details gained a **FedRAMP evaluation** panel. An evaluation records the three answers, or that the finding is a false positive (with why, and no rating: FedRAMP asks providers not to invent one), how far it has been mitigated, the impact in words, notes for the report, and when the rating is planned to come down next. Every evaluation is a new record. The database refuses to edit or delete one, even for its owner, because the report must show the rating's history and every reduction in it.
+
+| A finding | In the Vulnerability Detail Report |
+|---|---|
+| Not evaluated yet | Detection, description, and "Not yet evaluated"; no rating invented |
+| Evaluated PAIN-4, likely exploitable, reachable | Rating 4, both flags, and whether it is overdue under the tenant's class |
+| Evaluated again at PAIN-2, partially mitigated | Rating 2, a reduction event, "Partially Mitigated" |
+| A false positive | "False Positive", no rating, the reason |
+| Resolved on proof | "Remediated", and kept in the report for the period |
+| A risk exception in force, or over 192 days since evaluation | Moved to Accepted Vulnerability Info, with why |
+{: .caption="Table 23.1 · What the report says about a finding"}
+
+## Two clocks, kept apart
+
+FedRAMP sets its own timeframes, per certification class, from evaluation to a lower rating: for Class C, two days for a PAIN-5 vulnerability that is likely exploitable and reachable, up to 192 days for a PAIN-2 one that is not likely exploitable. They decide only what the FedRAMP report calls overdue. Every finding keeps its BOD 26-04 or ADR-0020 deadline everywhere else in Palisade, as the owner chose: FedRAMP's own FAQ warns not to assume one clock replaces another. The three classes' tables were read from their class-specific pages, because the combined page does not say which table is which class, and they are pinned by unit tests.
+
+## Continuing from the last report
+
+The rules ask each report to cover all activity since the previous one. Palisade remembers where the last report of each kind ended, and the next one starts there; the first covers the last month. A period chosen by hand is a one-off and moves nothing. The tenant's class and the Certification Package Overview link, which every report names, are set on Manager Report by a Vulnerability Manager, under a new permission, `reports:configure`, because exporting is defined as reading.
+
+## Demo data
+
+FedRAMP reports hold live findings only. For a demo, simulated data can be asked for, and then every entry's tracking id starts `PF-SIM-` and its text starts "SIMULATED data for a demo"; such a report does not move where the next real one starts. `make demo-poam` now also records four evaluations (a critical finding rated PAIN-4, then mitigated to PAIN-2; the exposed default login at PAIN-3; a false positive), sets Class C, and saves both FedRAMP reports beside the POA&M.
+
+## What testing found
+
+The demo's first run picked the same finding twice, once as the critical one and once as the false positive, so the false positive overwrote the reduction it was meant to show; the picks are now distinct. Reading the reports showed a doubled full stop where a scanner's title already ended in one, in this report and in the POA&M; titles are trimmed first. A test that rescanned one host expected a finding on the other to stay open, and failed: the stand-in scan had put that CVE on the rescanned host.
+
+FedRAMP's site was blocked from the workspace where Palisade is built, so the feature was first finished with the schema check waiting; the owner then allowed the site and the three files were downloaded, hashed and added to the tests. Every report passed on the first try. Testing the check itself found two things. The validation library checks `uri` and `date-time` only with optional packages, so without them a report with a malformed date would have passed; the test helper now checks both formats itself, and a test feeds it bad reports to prove each one is rejected. And its first date check crashed on an impossible month instead of reporting it; it now reports it.
+

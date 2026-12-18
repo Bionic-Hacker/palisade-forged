@@ -44,6 +44,10 @@ EXPECTED_APP_PRIVILEGES: dict[str, set[str]] = {
     "finding_events": {"SELECT", "INSERT"},  # history: never edited, never deleted
     "finding_network": {"SELECT", "INSERT"},  # where a scan found it (ADR-0017)
     "risk_exceptions": {"SELECT", "INSERT"},  # granted is final; see the revocation columns
+    # FedRAMP (ADR-0022): every evaluation is kept (a trigger also refuses edits); the settings
+    # are one row per tenant, changed in place, never deleted.
+    "finding_evaluations": {"SELECT", "INSERT"},
+    "fedramp_settings": {"SELECT", "INSERT", "UPDATE"},
     # Public CVE intelligence, the same for every tenant: the worker fills and refreshes it; a
     # CVE leaving KEV is updated, never deleted (ADR-0013).
     "cve_intel": {"SELECT", "INSERT", "UPDATE"},

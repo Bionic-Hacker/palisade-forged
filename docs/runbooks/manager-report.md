@@ -68,3 +68,23 @@ needs `reports:export` and is audited (`report.exported`, resource `poam`). The 
 - **"(includes SIMULATED data)" in the title:** simulated findings were included. Never send that
   file as real evidence.
 - It is not a FedRAMP POA&M and claims compliance with no framework.
+
+## FedRAMP vulnerability reports (ADR-0022)
+
+**Manager Report → FedRAMP vulnerability reports.** A Vulnerability Manager sets the certification
+class (B, C or D) and the Certification Package Overview link once (`reports:configure`, audited
+as `fedramp.settings_changed`). Engineers evaluate findings in **Vulnerabilities → a finding →
+FedRAMP evaluation** (`vulnerabilities:triage`, audited as `finding.evaluated`); every evaluation
+is kept.
+
+- **Downloads:** the Vulnerability Detail Report (`GET /api/v1/fedramp/reports/vdt`) and Accepted
+  Vulnerability Info (`.../avi`), in FedRAMP's JSON Schemas of 2026-06-24. Each continues from the
+  last report of its kind; the first covers the last month. `from` and `to` choose a one-off
+  period that moves nothing.
+- **409 `fedramp_not_configured`:** set the package link first.
+- **"Not yet evaluated" entries:** evaluate them. Class C asks for evaluation within 5 days.
+- **Accepted without an exception:** not fully mitigated or remediated within 192 days of its first
+  evaluation (VER-TFR-MAV).
+- **`PF-SIM-` entries:** simulated data, included for a demo only. Never send that file as
+  evidence.
+- Palisade is not FedRAMP certified; these are its data in FedRAMP's format.

@@ -77,6 +77,8 @@ class AuditAction(StrEnum):
     RISK_EXCEPTION_GRANTED = "risk_exception.granted"
     RISK_EXCEPTION_REVOKED = "risk_exception.revoked"
     REPORT_EXPORTED = "report.exported"
+    FINDING_EVALUATED = "finding.evaluated"  # FedRAMP's LEV, IRV and PAIN (ADR-0022)
+    FEDRAMP_SETTINGS_CHANGED = "fedramp.settings_changed"
 
 
 @dataclass(frozen=True)

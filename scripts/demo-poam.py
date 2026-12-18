@@ -9,8 +9,13 @@ and results without a CVE). Then it does what people do:
 - an engineer marks web01 as publicly exposed, which tightens its deadlines;
 - the engineer asks to accept the risk of two findings; a Vulnerability Manager approves one,
   and the other stays waiting, so the POA&M shows both deviation states;
+- the engineer records FedRAMP evaluations on four findings: a critical one rated PAIN-4 and
+  then partially mitigated to PAIN-2, the exposed default login at PAIN-3, and a false positive;
 - the manager downloads the POA&M with simulated data included, and it is checked against
-  NIST's OSCAL 1.2.3 schema and saved to lab/demo/.
+  NIST's OSCAL 1.2.3 schema and saved to lab/demo/;
+- the manager sets FedRAMP Class C and a package link, and downloads FedRAMP's Vulnerability
+  Detail Report and Accepted Vulnerability Info with simulated data included, each entry marked
+  SIMULATED, checked against FedRAMP's schemas when they are vendored, and saved to lab/demo/.
 
 Everything is labelled SIMULATED, in Palisade and in the document's title. Nothing touches a
 network or a real tool. At the end it prints three sign-ins for the demo tenant (each needs an
@@ -29,6 +34,7 @@ import json
 import secrets
 import sys
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -47,6 +53,16 @@ WEB01 = "web01.corp.example"
 def next_totp_step() -> None:
     """Each sign-in needs a code from a new 30-second step: a code is never accepted twice."""
     time.sleep(30 - time.time() % 30 + 1)
+
+
+def fedramp_errors(kind: str, document: object) -> list[str] | None:
+    """FedRAMP's schema check, when the backend's development tools are installed here."""
+    sys.path.insert(0, str(ROOT / "backend"))
+    try:
+        from tests import fedramp_schemas  # optional: needs jsonschema
+    except ImportError:
+        return None
+    return fedramp_schemas.errors(kind, document)  # type: ignore[arg-type]
 
 
 def schema_errors(document: dict[str, object]) -> list[str] | None:
@@ -172,6 +188,39 @@ def main() -> int:
         )
         asked.append(request)
 
+    # 3b. FedRAMP evaluations (ADR-0022): the engineer's judgments on three findings.
+    soon = (datetime.now(UTC) + timedelta(days=3)).isoformat()
+    critical = pick(lambda v: v["severity"] == "critical" and v["status"] == "open")
+    default_login = pick(lambda v: str(v["title"]).startswith("Default credentials"))
+    other_package = pick(
+        lambda v: (
+            v["kind"] == "package_vulnerability"
+            and v["id"] not in (package["id"], critical["id"])
+        )
+    )
+    for finding, body, what in (
+        (critical, {"internet_reachable": True, "likely_exploitable": True, "pain": 4,
+                    "potential_agency_impact": "Code execution on a shared host could expose "
+                    "several agencies' data.", "next_reduction_at": soon,
+                    "next_reduction_target": 2}, "PAIN-4, likely exploitable, reachable"),
+        (critical, {"internet_reachable": True, "likely_exploitable": True, "pain": 2,
+                    "mitigation": "partial", "notes": "WAF rule blocks the known payloads."},
+         "then partially mitigated to PAIN-2"),
+        (default_login, {"internet_reachable": True, "likely_exploitable": True, "pain": 3},
+         "PAIN-3 on the exposed console"),
+        (other_package, {"internet_reachable": False, "likely_exploitable": False,
+                         "false_positive": True, "notes": "The vulnerable module is not loaded."},
+         "a false positive"),
+    ):  # fmt: skip
+        status, saved = engineer.call(
+            "POST", f"/api/v1/vulnerabilities/{finding['id']}/evaluations", body, token
+        )
+        check(
+            f"engineer evaluates {str(finding['title'])[:40]}: {what}",
+            status == 201,
+            str(saved),
+        )
+
     manager, manager_creds = people["manager"]
     next_totp_step()
     manager_token = smoke.mfa_sign_in(manager, manager_creds, tenant)
@@ -217,6 +266,40 @@ def main() -> int:
     path = OUT / f"poam-{tenant}.json"
     path.write_text(json.dumps(document, indent=2))
     print(f"\nSaved: {path.relative_to(ROOT)}")
+
+    # 5. FedRAMP's two vulnerability reports (ADR-0022), simulated entries marked.
+    status, _ = manager.call(
+        "PUT",
+        "/api/v1/fedramp/settings",
+        {
+            "certification_class": "C",
+            "package_uri": f"https://trust.example.com/{tenant}.json",
+        },
+        manager_token,
+    )
+    check(
+        "manager sets FedRAMP Class C and the package link", status == 200, str(status)
+    )
+    for kind, key in (("vdt", "vulnerabilities"), ("avi", "acceptedVulnerabilities")):
+        status, report = manager.call(
+            "GET",
+            f"/api/v1/fedramp/reports/{kind}?include_simulated=true",
+            token=manager_token,
+        )
+        entries = report.get(key, []) if isinstance(report, dict) else []
+        marked = all(str(e.get("providerTrackingId", e.get("vulnerabilityDetail", {}).get(
+            "providerTrackingId", ""))).startswith("PF-SIM-") for e in entries)  # fmt: skip
+        check(f"FedRAMP {kind.upper()}: {len(entries)} entries, all marked SIMULATED",
+              status == 200 and bool(entries) and marked, str(status))  # fmt: skip
+        problems = fedramp_errors(kind, report)
+        if problems is None:
+            print("  NOTE  FedRAMP schema check skipped: jsonschema is not installed here")
+        else:
+            check(f"valid against FedRAMP's {kind.upper()} schema", not problems,
+                  "; ".join(problems[:3]))  # fmt: skip
+        out = OUT / f"fedramp-{kind}-{tenant}.json"
+        out.write_text(json.dumps(report, indent=2))
+        print(f"Saved: {out.relative_to(ROOT)}")
 
     print(f"\nTo browse it, sign in at {smoke.WEB} to the tenant {tenant}:")
     for label, creds in (

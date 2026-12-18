@@ -90,6 +90,12 @@ EXPECTED_ACCESS: dict[str, str] = {
     "GET /api/v1/reports/vulnerabilities": "reports:read",
     "GET /api/v1/reports/vulnerabilities/export": "reports:export",
     "GET /api/v1/reports/poam": "reports:export",
+    # FedRAMP (ADR-0022)
+    "GET /api/v1/vulnerabilities/{finding_id}/evaluations": "vulnerabilities:read",
+    "POST /api/v1/vulnerabilities/{finding_id}/evaluations": "vulnerabilities:triage",
+    "GET /api/v1/fedramp/settings": "reports:read",
+    "PUT /api/v1/fedramp/settings": "reports:configure",
+    "GET /api/v1/fedramp/reports/{kind}": "reports:export",
     "GET /api/v1/vulnerabilities/{vulnerability_id}": "vulnerabilities:read",
 }
 
