@@ -72,26 +72,26 @@ The platform is one FastAPI service split into domain modules, one worker for ba
 <figure>
 <div class="diagram" markdown="0">
 <svg viewBox="0 0 640 304" xmlns="http://www.w3.org/2000/svg" font-family="Inter" font-size="11">
-<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3B5B80"/></marker></defs>
-<rect x="10" y="20" width="110" height="44" rx="6" fill="#EEF2F7" stroke="#2A3550"/><text x="65" y="46" text-anchor="middle">Browser</text>
-<rect x="160" y="20" width="120" height="44" rx="6" fill="#EEF2F7" stroke="#2A3550"/><text x="220" y="40" text-anchor="middle">web (nginx)</text><text x="220" y="54" text-anchor="middle" fill="#475569" font-size="9">127.0.0.1:8080</text>
-<rect x="320" y="20" width="130" height="44" rx="6" fill="#DCE8FF" stroke="#1E5FD9"/><text x="385" y="40" text-anchor="middle" font-weight="600">api (FastAPI)</text><text x="385" y="54" text-anchor="middle" fill="#475569" font-size="9">palisade_app role</text>
-<rect x="320" y="120" width="130" height="44" rx="6" fill="#DCE8FF" stroke="#1E5FD9"/><text x="385" y="140" text-anchor="middle" font-weight="600">worker</text><text x="385" y="154" text-anchor="middle" fill="#475569" font-size="9">no JWT key, no port</text>
-<rect x="160" y="220" width="130" height="44" rx="6" fill="#EEF2F7" stroke="#2A3550"/><text x="225" y="240" text-anchor="middle">db (PostgreSQL 18)</text><text x="225" y="254" text-anchor="middle" fill="#475569" font-size="9">internal network only</text>
-<rect x="490" y="70" width="140" height="44" rx="6" fill="#FFF4E0" stroke="#B26B00"/><text x="560" y="90" text-anchor="middle">Wazuh manager</text><text x="560" y="104" text-anchor="middle" fill="#475569" font-size="9">API :55000</text>
-<rect x="490" y="150" width="140" height="44" rx="6" fill="#FFF4E0" stroke="#B26B00"/><text x="560" y="170" text-anchor="middle">Wazuh indexer</text><text x="560" y="184" text-anchor="middle" fill="#475569" font-size="9">alerts :9200</text>
-<rect x="490" y="232" width="140" height="44" rx="6" fill="#FFF4E0" stroke="#B26B00"/><text x="560" y="252" text-anchor="middle">palisade-forged agent</text><text x="560" y="266" text-anchor="middle" fill="#475569" font-size="9">ships audit export to manager</text>
-<line x1="120" y1="42" x2="158" y2="42" stroke="#3B5B80" marker-end="url(#a)"/>
-<line x1="280" y1="42" x2="318" y2="42" stroke="#3B5B80" marker-end="url(#a)"/>
-<line x1="350" y1="64" x2="270" y2="218" stroke="#3B5B80" marker-end="url(#a)"/>
-<line x1="350" y1="164" x2="280" y2="218" stroke="#3B5B80" marker-end="url(#a)"/>
-<line x1="450" y1="50" x2="488" y2="86" stroke="#3B5B80" marker-end="url(#a)"/>
-<line x1="450" y1="135" x2="488" y2="100" stroke="#3B5B80" marker-end="url(#a)"/>
-<line x1="450" y1="150" x2="488" y2="168" stroke="#3B5B80" marker-end="url(#a)"/>
-<line x1="450" y1="160" x2="488" y2="248" stroke="#B26B00" stroke-dasharray="4 3" marker-end="url(#a)"/>
-<text x="428" y="222" text-anchor="middle" fill="#B26B00" font-size="9">audit.jsonl</text>
-<rect x="470" y="8" width="168" height="276" rx="8" fill="none" stroke="#B26B00" stroke-dasharray="2 3"/>
-<text x="554" y="297" text-anchor="middle" fill="#B26B00" font-size="9">palisade-tools network (internal)</text>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#26383a"/></marker></defs>
+<rect x="10" y="20" width="110" height="44" rx="6" fill="#eef3f2" stroke="#0f3436"/><text x="65" y="46" text-anchor="middle">Browser</text>
+<rect x="160" y="20" width="120" height="44" rx="6" fill="#eef3f2" stroke="#0f3436"/><text x="220" y="40" text-anchor="middle">web (nginx)</text><text x="220" y="54" text-anchor="middle" fill="#4a5659" font-size="9">127.0.0.1:8080</text>
+<rect x="320" y="20" width="130" height="44" rx="6" fill="#e1ebe9" stroke="#0f3436"/><text x="385" y="40" text-anchor="middle" font-weight="600">api (FastAPI)</text><text x="385" y="54" text-anchor="middle" fill="#4a5659" font-size="9">palisade_app role</text>
+<rect x="320" y="120" width="130" height="44" rx="6" fill="#e1ebe9" stroke="#0f3436"/><text x="385" y="140" text-anchor="middle" font-weight="600">worker</text><text x="385" y="154" text-anchor="middle" fill="#4a5659" font-size="9">no JWT key, no port</text>
+<rect x="160" y="220" width="130" height="44" rx="6" fill="#eef3f2" stroke="#0f3436"/><text x="225" y="240" text-anchor="middle">db (PostgreSQL 18)</text><text x="225" y="254" text-anchor="middle" fill="#4a5659" font-size="9">internal network only</text>
+<rect x="490" y="70" width="140" height="44" rx="6" fill="#fbf4dc" stroke="#b8863b"/><text x="560" y="90" text-anchor="middle">Wazuh manager</text><text x="560" y="104" text-anchor="middle" fill="#4a5659" font-size="9">API :55000</text>
+<rect x="490" y="150" width="140" height="44" rx="6" fill="#fbf4dc" stroke="#b8863b"/><text x="560" y="170" text-anchor="middle">Wazuh indexer</text><text x="560" y="184" text-anchor="middle" fill="#4a5659" font-size="9">alerts :9200</text>
+<rect x="490" y="232" width="140" height="44" rx="6" fill="#fbf4dc" stroke="#b8863b"/><text x="560" y="252" text-anchor="middle">palisade-forged agent</text><text x="560" y="266" text-anchor="middle" fill="#4a5659" font-size="9">ships audit export to manager</text>
+<line x1="120" y1="42" x2="158" y2="42" stroke="#5f686b" marker-end="url(#a)"/>
+<line x1="280" y1="42" x2="318" y2="42" stroke="#5f686b" marker-end="url(#a)"/>
+<line x1="350" y1="64" x2="270" y2="218" stroke="#5f686b" marker-end="url(#a)"/>
+<line x1="350" y1="164" x2="280" y2="218" stroke="#5f686b" marker-end="url(#a)"/>
+<line x1="450" y1="50" x2="488" y2="86" stroke="#5f686b" marker-end="url(#a)"/>
+<line x1="450" y1="135" x2="488" y2="100" stroke="#5f686b" marker-end="url(#a)"/>
+<line x1="450" y1="150" x2="488" y2="168" stroke="#5f686b" marker-end="url(#a)"/>
+<line x1="450" y1="160" x2="488" y2="248" stroke="#b8863b" stroke-dasharray="4 3" marker-end="url(#a)"/>
+<text x="428" y="222" text-anchor="middle" fill="#7a5a1e" font-size="9">audit.jsonl</text>
+<rect x="470" y="8" width="168" height="276" rx="8" fill="none" stroke="#b8863b" stroke-dasharray="2 3"/>
+<text x="554" y="297" text-anchor="middle" fill="#7a5a1e" font-size="9">palisade-tools network (internal)</text>
 </svg>
 </div>
 <figcaption>Figure 2.1 · The lab as built at the end of Phase 2, Slice 4. Solid arrows are requests; dashed lines are the audit export path.</figcaption>
