@@ -107,19 +107,19 @@ The audit log is tamper-evident, but only someone who runs `verify-audit` finds 
 <figure>
 <div class="diagram" markdown="0">
 <svg viewBox="0 0 640 120" xmlns="http://www.w3.org/2000/svg" font-family="Inter" font-size="10.5">
-<defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3B5B80"/></marker></defs>
+<defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#26383a"/></marker></defs>
 <g>
-<rect x="4" y="34" width="92" height="48" rx="6" fill="#DCE8FF" stroke="#1E5FD9"/><text x="50" y="55" text-anchor="middle">audit_log</text><text x="50" y="70" text-anchor="middle" font-size="9" fill="#475569">hash chain</text>
-<rect x="120" y="34" width="100" height="48" rx="6" fill="#DCE8FF" stroke="#1E5FD9"/><text x="170" y="55" text-anchor="middle">worker</text><text x="170" y="70" text-anchor="middle" font-size="9" fill="#475569">checks each link</text>
-<rect x="244" y="34" width="100" height="48" rx="6" fill="#EEF2F7" stroke="#2A3550"/><text x="294" y="55" text-anchor="middle">audit.jsonl</text><text x="294" y="70" text-anchor="middle" font-size="9" fill="#475569">0640, own volume</text>
-<rect x="368" y="34" width="110" height="48" rx="6" fill="#FFF4E0" stroke="#B26B00"/><text x="423" y="55" text-anchor="middle">Wazuh agent</text><text x="423" y="70" text-anchor="middle" font-size="9" fill="#475569">read-only mount</text>
-<rect x="502" y="34" width="134" height="48" rx="6" fill="#FFF4E0" stroke="#B26B00"/><text x="569" y="55" text-anchor="middle">manager + rules</text><text x="569" y="70" text-anchor="middle" font-size="9" fill="#475569">100195–100299</text>
-<line x1="96" y1="58" x2="118" y2="58" stroke="#3B5B80" marker-end="url(#b)"/>
-<line x1="220" y1="58" x2="242" y2="58" stroke="#3B5B80" marker-end="url(#b)"/>
-<line x1="344" y1="58" x2="366" y2="58" stroke="#3B5B80" marker-end="url(#b)"/>
-<line x1="478" y1="58" x2="500" y2="58" stroke="#3B5B80" marker-end="url(#b)"/>
-<path d="M569 82 C569 112, 50 112, 50 84" fill="none" stroke="#B26B00" stroke-dasharray="4 3" marker-end="url(#b)"/>
-<text x="310" y="114" text-anchor="middle" font-size="9" fill="#B26B00">alerts return through the indexer integration as LIVE detections</text>
+<rect x="4" y="34" width="92" height="48" rx="6" fill="#e1ebe9" stroke="#0f3436"/><text x="50" y="55" text-anchor="middle">audit_log</text><text x="50" y="70" text-anchor="middle" font-size="9" fill="#4a5659">hash chain</text>
+<rect x="120" y="34" width="100" height="48" rx="6" fill="#e1ebe9" stroke="#0f3436"/><text x="170" y="55" text-anchor="middle">worker</text><text x="170" y="70" text-anchor="middle" font-size="9" fill="#4a5659">checks each link</text>
+<rect x="244" y="34" width="100" height="48" rx="6" fill="#eef3f2" stroke="#0f3436"/><text x="294" y="55" text-anchor="middle">audit.jsonl</text><text x="294" y="70" text-anchor="middle" font-size="9" fill="#4a5659">0640, own volume</text>
+<rect x="368" y="34" width="110" height="48" rx="6" fill="#fbf4dc" stroke="#b8863b"/><text x="423" y="55" text-anchor="middle">Wazuh agent</text><text x="423" y="70" text-anchor="middle" font-size="9" fill="#4a5659">read-only mount</text>
+<rect x="502" y="34" width="134" height="48" rx="6" fill="#fbf4dc" stroke="#b8863b"/><text x="569" y="55" text-anchor="middle">manager + rules</text><text x="569" y="70" text-anchor="middle" font-size="9" fill="#4a5659">100195–100299</text>
+<line x1="96" y1="58" x2="118" y2="58" stroke="#5f686b" marker-end="url(#b)"/>
+<line x1="220" y1="58" x2="242" y2="58" stroke="#5f686b" marker-end="url(#b)"/>
+<line x1="344" y1="58" x2="366" y2="58" stroke="#5f686b" marker-end="url(#b)"/>
+<line x1="478" y1="58" x2="500" y2="58" stroke="#5f686b" marker-end="url(#b)"/>
+<path d="M569 82 C569 112, 50 112, 50 84" fill="none" stroke="#b8863b" stroke-dasharray="4 3" marker-end="url(#b)"/>
+<text x="310" y="114" text-anchor="middle" font-size="9" fill="#7a5a1e">alerts return through the indexer integration as LIVE detections</text>
 </g>
 </svg>
 </div>

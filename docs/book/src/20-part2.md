@@ -166,6 +166,8 @@ The list pages followed: Vulnerabilities (both views), Assets and Detections eac
 
 The export treats every cell as data from a monitored system, because it is. A host, package or alert title beginning with `=`, `+`, `-`, `@`, a tab or a carriage return would run as a formula when the file is opened in Excel or Sheets (CSV injection, in OWASP's terms), so such a cell is written with a leading apostrophe; a test exports a host named `=cmd|' /C calc'!A0` and checks it arrives as text. Page size and column choices last for the visit: nothing goes into browser storage (ADR-0007). Each column checkbox is named "Show the … column", so a screen reader never hears two controls called "Severity" or "Source" on one page; the tests caught that clash.
 
+The book followed the interface a week later. Its cover is the dark canvas with a verdigris band, the part pages are the sidebar's verdigris with gold kickers, the shield is gold, and the printed pages take the light theme's values: verdigris headings, a bronze rule under each chapter title and the contents, deep bronze for links, page numbers and third-level headings, nickel running heads, and verdigris-tinted tables, code and callouts. The two architecture diagrams were recoloured to match. The same rule applies as on screen: gold is never text on white. Every text colour in the book was checked against its background and passes WCAG AA, the lowest being nickel running heads at 5.7:1 (`docs/book/book.css` lists the palette and where each value comes from).
+
 # 10 · The Phase 1 exit review {#ch-10}
 
 <p class="lede">Every gate re-run on <code>main</code> for the review, not carried over from the slices (2026-11-27).</p>
