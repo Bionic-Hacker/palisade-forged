@@ -1,10 +1,13 @@
 """A stand-in Greenbone manager (gvmd) speaking GMP over real TLS, with a self-signed
 certificate like a lab Greenbone's.
 
-It answers the four commands Palisade Forged's connector sends (authenticate, get_version,
-get_tasks, get_reports), in the XML shapes of GMP 22.x, records every byte it receives (so a test
-can prove a login was or was not sent), and can be changed mid-test: tasks and results added or
-removed, the login rotated, a report left unfinished or cut short.
+It answers the commands Palisade Forged's connector sends (authenticate, get_version, get_tasks,
+get_reports) and, for the scan-only account, the ones that start scans (create_target,
+create_task, modify_task, start_task, stop_task; ADR-0023), in the XML shapes of GMP 22.x. Each
+account may send only its role's commands, and sees only its own tasks and those it observes,
+like gvmd. It records every byte it receives (so a test can prove a login was or was not sent),
+and can be changed mid-test: tasks and results added or removed, the login rotated, a report left
+unfinished or cut short. A scan advances one step each time its task is read.
 
 It imports nothing from Palisade Forged, so CI can also run it on its own as the Greenbone the
 smoke test talks to:
@@ -17,6 +20,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import hashlib
+import ipaddress
 import json
 import socket
 import ssl
@@ -120,6 +124,27 @@ class Task:
     name: str
     report: Report | None
     status: str = "Done"
+    owner: str | None = None  # None: a task arranged by the test, visible to every account
+    observers: set[str] = field(default_factory=set)
+    target_id: str | None = None
+    progress: int = -1
+    steps_left: int = 0
+
+
+@dataclass
+class Target:
+    target_id: str
+    name: str
+    hosts: list[str]
+    exclude: list[str]
+    owner: str
+
+
+OBSERVER_COMMANDS = frozenset({"get_tasks", "get_reports"})
+SCANNER_COMMANDS = frozenset(
+    {"get_tasks", "create_target", "create_task", "modify_task", "start_task", "stop_task"}
+)
+ROLE_COMMANDS = {"Observer": OBSERVER_COMMANDS, "Palisade Scanner": SCANNER_COMMANDS}
 
 
 @dataclass
@@ -127,8 +152,25 @@ class FakeGmp:
     host: str
     port: int
     sha256: str
-    users: dict[str, str] = field(default_factory=lambda: {"palisade": "observer-secret"})
+    users: dict[str, str] = field(
+        default_factory=lambda: {
+            "palisade": "observer-secret",
+            "palisade-scanner": "scanner-secret",
+            "admin": "admin-secret",
+        }
+    )
+    roles: dict[str, str] = field(
+        default_factory=lambda: {
+            "palisade": "Observer",
+            "palisade-scanner": "Palisade Scanner",
+            "admin": "Admin",
+        }
+    )
     tasks: list[Task] = field(default_factory=list)
+    targets: dict[str, Target] = field(default_factory=dict)
+    # What a scan finds, per host address; a scanned host with nothing here is clean.
+    scan_results: dict[str, list[Result]] = field(default_factory=dict)
+    scan_steps: int = 2  # reads of a running task before it is Done
     received: list[bytes] = field(default_factory=list)
     commands: list[str] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -154,6 +196,10 @@ class FakeGmp:
         """A new finished report replaces the task's last one, as a new scan would."""
         with self.lock:
             task.report = Report(str(uuid.uuid4()), hosts, results)
+
+    def scanner_tasks(self) -> list[Task]:
+        with self.lock:
+            return [t for t in self.tasks if t.owner is not None]
 
     def sent_password(self) -> bool:
         return any(b"<password>" in chunk for chunk in self.received)
@@ -220,13 +266,26 @@ def answer(state: FakeGmp, xml: bytes, session: dict[str, Any]) -> bytes:
         password = text.split("<password>", 1)[-1].split("</password>", 1)[0]
         if state.users.get(user) == password:
             session["user"] = user
-            return _ok(command, "<role>Observer</role><timezone>UTC</timezone>")
+            role = state.roles.get(user, "Observer")
+            return _ok(command, f"<role>{escape(role)}</role><timezone>UTC</timezone>")
         return _ok(command, status="400", text="Authentication failed")
     if "user" not in session:
         return _ok(command, status="401", text="Authenticate first")
+    user = session["user"]
+    allowed = ROLE_COMMANDS.get(state.roles.get(user, "Observer"))
+    if allowed is not None and command not in allowed:
+        return _ok(command, status="400", text="Permission denied")
+    if command in SCANNER_COMMANDS - {"get_tasks"}:
+        return _scan_command(state, command, text, user)
     if command == "get_tasks":
+        wanted = _attr(text, "task_id")
         with state.lock:
-            tasks = list(state.tasks)
+            tasks = [t for t in state.tasks if _visible(t, user)]
+            if wanted is not None:
+                tasks = [t for t in tasks if t.task_id == wanted]
+                if not tasks:
+                    return _ok(command, status="404", text="Failed to find task")
+                _advance(state, tasks[0])
         body = ""
         for t in tasks:
             last = (
@@ -239,7 +298,8 @@ def answer(state: FakeGmp, xml: bytes, session: dict[str, Any]) -> bytes:
             )
             body += (
                 f'<task id="{t.task_id}"><name>{escape(t.name)}</name>'
-                f"<status>{t.status}</status><report_count>1</report_count>{last}</task>"
+                f"<status>{t.status}</status><progress>{t.progress}</progress>"
+                f"<report_count>1</report_count>{last}</task>"
             )
         return _ok(command, body)
     if command == "get_reports":
@@ -250,7 +310,9 @@ def answer(state: FakeGmp, xml: bytes, session: dict[str, Any]) -> bytes:
                 (
                     t.report
                     for t in state.tasks
-                    if t.report is not None and t.report.report_id == report_id
+                    if t.report is not None
+                    and t.report.report_id == report_id
+                    and _visible(t, session["user"])
                 ),
                 None,
             )
@@ -276,6 +338,93 @@ def answer(state: FakeGmp, xml: bytes, session: dict[str, Any]) -> bytes:
         )
         return _ok(command, f'<report id="{report.report_id}" format_id="xml">{inner}</report>')
     return _ok(command, status="400", text="Bogus command name")
+
+
+def _attr(text: str, name: str) -> str | None:
+    marker = f'{name}="'
+    if marker not in text:
+        return None
+    return text.split(marker, 1)[1].split('"', 1)[0]
+
+
+def _element(text: str, tag: str) -> str | None:
+    if f"<{tag}>" not in text:
+        return None
+    return text.split(f"<{tag}>", 1)[1].split(f"</{tag}>", 1)[0]
+
+
+def _visible(task: Task, user: str) -> bool:
+    return task.owner is None or task.owner == user or user in task.observers
+
+
+def _expand(hosts: list[str], exclude: list[str]) -> list[str]:
+    out: list[str] = []
+    skip = {str(a) for e in exclude for a in ipaddress.ip_network(e, strict=False)}
+    for h in hosts:
+        net = ipaddress.ip_network(h, strict=False)
+        addresses = [net.network_address] if net.num_addresses == 1 else list(net.hosts())[:256]
+        out += [str(a) for a in addresses if str(a) not in skip]
+    return out
+
+
+def _advance(state: FakeGmp, task: Task) -> None:
+    """A read of a running scan moves it on, until it is Done with a report of what it found."""
+    if task.status not in {"Requested", "Running"}:
+        return
+    if task.steps_left > 0:
+        task.steps_left -= 1
+        task.status = "Running"
+        task.progress = 100 - 100 * task.steps_left // (state.scan_steps + 1)
+        return
+    target = state.targets[task.target_id or ""]
+    hosts = _expand(target.hosts, target.exclude)
+    found = [r for h in hosts for r in state.scan_results.get(h, [])]
+    task.report = Report(str(uuid.uuid4()), hosts, found)
+    task.status, task.progress = "Done", -1
+
+
+def _scan_command(state: FakeGmp, command: str, text: str, user: str) -> bytes:
+    with state.lock:
+        if command == "create_target":
+            hosts = (_element(text, "hosts") or "").split(",")
+            exclude = [h for h in (_element(text, "exclude_hosts") or "").split(",") if h]
+            target = Target(str(uuid.uuid4()), _element(text, "name") or "", hosts, exclude, user)
+            state.targets[target.target_id] = target
+            return _ok(command, status="201", text="OK, resource created").replace(
+                b"<create_target_response ",
+                f'<create_target_response id="{target.target_id}" '.encode(),
+            )
+        if command == "create_task":
+            target_id = text.split('<target id="', 1)[-1].split('"', 1)[0]
+            if target_id not in state.targets or state.targets[target_id].owner != user:
+                return _ok(command, status="404", text="Failed to find target")
+            # Like gvmd 26.43: <observers> inside create_task is ignored.
+            task = Task(
+                str(uuid.uuid4()), _element(text, "name") or "", None, "New", owner=user,
+                target_id=target_id,
+            )  # fmt: skip
+            state.tasks.append(task)
+            return _ok(command, status="201", text="OK, resource created").replace(
+                b"<create_task_response ", f'<create_task_response id="{task.task_id}" '.encode()
+            )
+        task_id = _attr(text, "task_id")
+        task = next((t for t in state.tasks if t.task_id == task_id and t.owner == user), None)
+        if task is None:
+            return _ok(command, status="404", text="Failed to find task")
+        if command == "modify_task":
+            names = (_element(text, "observers") or "").replace(",", " ").split()
+            task.observers = {n for n in names if n in state.users}
+            return _ok(command)
+        if command == "start_task":
+            if task.status in {"Requested", "Running"}:
+                return _ok(command, status="400", text="Task is active already")
+            task.status, task.progress, task.steps_left = "Requested", 0, state.scan_steps
+            report_id = str(uuid.uuid4())
+            return _ok(command, f"<report_id>{report_id}</report_id>", status="202")
+        # stop_task
+        if task.status in {"Requested", "Running"}:
+            task.status, task.progress = "Stopped", -1
+        return _ok(command, status="202")
 
 
 def _serve(conn: ssl.SSLSocket, state: FakeGmp) -> None:
@@ -364,7 +513,16 @@ def _control(state: FakeGmp) -> type[BaseHTTPRequestHandler]:
             self.wfile.write(data)
 
         def do_GET(self) -> None:
-            self._reply({"sha256": state.sha256, "tasks": len(state.tasks)})
+            self._reply(
+                {
+                    "sha256": state.sha256,
+                    "tasks": len(state.tasks),
+                    "scans": [
+                        {"name": t.name, "status": t.status, "observers": sorted(t.observers)}
+                        for t in state.scanner_tasks()
+                    ],
+                }
+            )
 
         def do_POST(self) -> None:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
@@ -372,6 +530,12 @@ def _control(state: FakeGmp) -> type[BaseHTTPRequestHandler]:
                 results = [result(**r) for r in body["results"]]
                 task = state.add_task(body["name"], body["hosts"], results)
                 self._reply({"task_id": task.task_id})
+            elif self.path == "/scan-results":
+                state.scan_results = {
+                    host: [result(**r) for r in results]
+                    for host, results in body["results"].items()
+                }
+                self._reply({"ok": True})
             elif self.path == "/rescan":
                 task = next(t for t in state.tasks if t.task_id == body["task_id"])
                 state.rescan(task, body["hosts"], [result(**r) for r in body["results"]])
@@ -387,12 +551,15 @@ def main() -> None:  # pragma: no cover - CI's stand-in process
     parser.add_argument("--listen", default="0.0.0.0:9390")  # nosec B104
     parser.add_argument("--control", default="127.0.0.1:9391")
     parser.add_argument("--user", default="palisade:observer-secret")
+    parser.add_argument("--scanner", default="palisade-scanner:scanner-secret")
     parser.add_argument("--common-name", default="gvmd")
     args = parser.parse_args()
     host, port = args.listen.rsplit(":", 1)
     user, password = args.user.split(":", 1)
     with running_fake_gmp(common_name=args.common_name, host=host, port=int(port)) as state:
-        state.users = {user: password}
+        scanner, scanner_password = args.scanner.split(":", 1)
+        state.users = {user: password, scanner: scanner_password}
+        state.roles = {user: "Observer", scanner: "Palisade Scanner"}
         chost, cport = args.control.rsplit(":", 1)
         server = ThreadingHTTPServer((chost, int(cport)), _control(state))
         print(f"stand-in gvmd on {args.listen}, sha256 {state.sha256}", flush=True)

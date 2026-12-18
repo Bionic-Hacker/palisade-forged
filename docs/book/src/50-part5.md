@@ -4,14 +4,13 @@
 <p class="part-lede">What comes next, and the limits this volume leaves open.</p>
 </div>
 
-# 24 · Next slices and open gaps {#ch-24}
+# 25 · Next slices and open gaps {#ch-25}
 
-## Phase 3, after Slice 2
+## Phase 3, after scans under approval
 
-Phase 2 ended with findings that carry deadlines, an accountable way to carry risk, and a monthly report; the evidence for each control is in `docs/phase-2-exit-review.md`. Phase 3's first slice (Chapter 20) adds Greenbone's scans as a second source of vulnerability findings, read-only, CVE by CVE. Its second (Chapter 21) imports the results without a CVE, with a deadline policy of their own (ADR-0020), Chapter 22 exports the whole programme as a POA&M in NIST OSCAL (ADR-0021), and Chapter 23 adds FedRAMP's 2026 evaluation and its two vulnerability reports (ADR-0022). The slices after it:
+Phase 2 ended with findings that carry deadlines, an accountable way to carry risk, and a monthly report; the evidence for each control is in `docs/phase-2-exit-review.md`. Phase 3's first slice (Chapter 20) adds Greenbone's scans as a second source of vulnerability findings, read-only, CVE by CVE. Its second (Chapter 21) imports the results without a CVE, with a deadline policy of their own (ADR-0020), Chapter 22 exports the whole programme as a POA&M in NIST OSCAL (ADR-0021), Chapter 23 adds FedRAMP's 2026 evaluation and its two vulnerability reports (ADR-0022), and Chapter 24 lets Palisade start scans inside approved scopes (ADR-0023). The slice after it:
 
-- **Scans under approval.** An approved scan scope (which networks, which hours), and Palisade starting and scheduling scans within it, with four eyes on any change to the scope.
-- **Rescan to verify.** After a fix, a rescan of just that host, so a finding can be closed on proof the same day rather than at the next scheduled scan.
+- **Rescan to verify.** After a fix, a rescan of just that host inside its scope, offered on the finding itself, so a finding can be closed on proof the same day rather than at the next scheduled scan.
 
 In a cloud deployment the platform runs in AWS, but a network scanner has to sit where it can reach the hosts it scans, so the design keeps Greenbone's scanner separable from its manager: a sensor in each network, connecting back over a pinned link, as commercial scanners do. The connector does not change.
 
@@ -28,7 +27,7 @@ The design follows how remediation is done in practice. In an enterprise, the vu
 - **Verification.** When the ticket says done, Palisade starts or waits for a rescan of those hosts and resolves the findings only on a clean result. A ticket closed while its finding is still reported is flagged, not trusted: a script or a ticket saying "fixed" is not proof.
 - **Optional execution.** Last, and off by default: a separate executor runs approved, allowlisted playbooks (Ansible on Linux, WinRM with winget or PSWindowsUpdate on Windows, or an RMM's own API), proven first in the lab on `lab-linux-01` and the Windows test VM.
 
-Execution changes the platform's most important security property. Today every tool account Palisade holds is read-only (TB4), so a compromised Palisade can read findings but change nothing on any host. An executor needs rights to change every endpoint it reaches, which would make a compromised platform a way to push commands to all of them at once, as the 2021 Kaseya VSA attack did through an RMM. ADR-0019 (Proposed) sets the boundary before any of it is built: the executor is a separate service with its own credentials that the API cannot reach, it pulls jobs rather than taking commands, every job must carry a valid approval and signature, and a job names a playbook from an allowlist with checked parameters, never a command. Scanning and fixing keep separate accounts, so the scanning accounts stay read-only.
+Execution changes the platform's most important security property. Today every tool account the API can use is read-only (TB4; the worker's one scan-only account can only start scans inside approved scopes, Chapter 24), so a compromised Palisade can read findings but change nothing on any host. An executor needs rights to change every endpoint it reaches, which would make a compromised platform a way to push commands to all of them at once, as the 2021 Kaseya VSA attack did through an RMM. ADR-0019 (Proposed) sets the boundary before any of it is built: the executor is a separate service with its own credentials that the API cannot reach, it pulls jobs rather than taking commands, every job must carry a valid approval and signature, and a job names a playbook from an allowlist with checked parameters, never a command. Scanning and fixing keep separate accounts, so the scanning accounts stay read-only.
 
 Rollback is a snapshot or backup taken before the change where one is possible, because many package upgrades cannot be cleanly reversed. Containment (isolating a host, blocking an address) belongs to incident response in Phase 5, not here.
 
@@ -73,10 +72,11 @@ Nothing in Palisade's Dockerfiles needs it. They use multi-stage builds, `ARG` b
 | The POA&M names no controls | A GRC tool cannot link a weakness to the NIST SP 800-53 control it affects | A later slice: an OSCAL component definition mapping Palisade's findings and safeguards to controls (ADR-0021) |
 | A stale gvmd cache turns CVE results into No CVE findings | Until the cache is rebuilt, real CVEs get ADR-0020 deadlines, then resolve as their CVE findings open | `make greenbone-wait` restarts gvmd once; detect it in the connector when a real sample of the fault is captured |
 | Exposure not set means internal for results without a CVE | A weakness on an unclassified internet-facing host gets 30 or 90 days, not 14 or 60 | Set every host's exposure on Assets; the reason on each deadline names the assumption (ADR-0020) |
-| Palisade does not start scans | A scan runs only when someone starts it in Greenbone | Phase 3: scans within an approved scope |
+| Greenbone keeps every task Palisade created | Its task list grows with each scan | By design: deleting them would need delete rights the scan account deliberately lacks; clean up as an administrator in Greenbone if needed (ADR-0023) |
+| The scan key has no rotation slot | Rotating it means storing the scan login again | `make scan-key` on a new key, then `make scan-login` (ADR-0023) |
 | Palisade tracks a fix but cannot hand it over | The team that patches works in its own ticketing or RMM tool, so Palisade's deadline is retyped by hand | Phase 4: remediation plans and ticket hand-off |
 | Restore re-sends exported audit records | Wazuh may see records twice after a restore | Accepted: the chain check is unaffected and nothing is lost |
-{: .caption="Table 24.1 · Gaps carried into the next volume"}
+{: .caption="Table 25.1 · Gaps carried into the next volume"}
 
 ## How this book grows
 

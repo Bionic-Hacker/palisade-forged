@@ -48,6 +48,8 @@ EXPECTED_APP_PRIVILEGES: dict[str, set[str]] = {
     # are one row per tenant, changed in place, never deleted.
     "finding_evaluations": {"SELECT", "INSERT"},
     "fedramp_settings": {"SELECT", "INSERT", "UPDATE"},
+    "scan_scopes": {"SELECT", "INSERT", "UPDATE"},
+    "scan_runs": {"SELECT", "INSERT", "UPDATE"},
     # Public CVE intelligence, the same for every tenant: the worker fills and refreshes it; a
     # CVE leaving KEV is updated, never deleted (ADR-0013).
     "cve_intel": {"SELECT", "INSERT", "UPDATE"},

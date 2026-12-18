@@ -512,7 +512,7 @@ When a GRC tool, an assessor or a customer asks for the plan of action and miles
 
 1. **Download** (Vulnerability Manager or Auditor): **Overview → Manager Report**, the **Plan of Action and Milestones (OSCAL)** section. Choose how long closed findings stay in (left out, 30 days, 90 days, a year), and tick **Include simulated data** only for a demo. *Expected:* `poam-<date>.json`, a `report.exported` audit record naming `poam`, and in the file one POA&M item per finding.
 
-2. **Try it without a lab**: `make dev`, then `make demo-poam`. It creates a throwaway tenant, `demo-poam-<run>`, fills it from the SIMULATED Wazuh, Wazuh indexer and Greenbone, marks web01 exposed, asks for two risk exceptions and approves one, then downloads the POA&M with simulated data, checks it against NIST's schema and saves it to `lab/demo/`. *Expected:* every line `PASS`, ending with three sign-ins for the demo tenant. To browse it, add the printed TOTP secret to an authenticator app by hand. Run it inside the backend's virtual environment (`source backend/.venv/bin/activate.fish`) so the schema check runs; without it, the check is skipped and says so.
+2. **Try it without a lab**: `make dev`, then `make demo-poam`. It creates a throwaway tenant, `demo-poam-<run>`, fills it from the SIMULATED Wazuh, Wazuh indexer and Greenbone, marks web01 exposed, asks for two risk exceptions and approves one, then downloads the POA&M with simulated data, checks it against NIST's schema and saves it to `lab/demo/`. *Expected:* every line `PASS`, ending with four sign-ins for the demo tenant (a second engineer approves the demo scan scope). To browse it, add the printed TOTP secret to an authenticator app by hand. Run it inside the backend's virtual environment (`source backend/.venv/bin/activate.fish`) so the schema check runs; without it, the check is skipped and says so.
 
 3. **Check a file by hand**: from the backend's virtual environment, `python -c "import json,sys; sys.path.insert(0,'backend'); from tests.oscal import errors; print(errors(json.load(open('lab/demo/<file>.json'))) or 'valid')"`.
 
@@ -548,3 +548,29 @@ When findings need FedRAMP's evaluation, or a FedRAMP vulnerability report is du
 | "Evaluate" missing | Your role does not hold `vulnerabilities:triage`, or the finding is resolved | Ask an engineer |
 {: .caption="Table R18.1 · FedRAMP evaluation and reports"}
 
+
+# R19 · Scans under approval {#r-19}
+
+When Palisade should scan with Greenbone on its own, inside agreed networks and hours (Chapter 24, ADR-0023).
+
+1. **Give the worker its scan account, once** (an owner, on the host): `make greenbone` (creates `palisade-scanner`; on a lab set up before this slice, run it again), then `make scan-key`, restart the worker (`docker compose up -d worker`), then `make scan-login INTEGRATION="<the Greenbone integration's name>"`. *Expected:* `the palisade-scanner user can start and stop its own scans, nothing else`, then `Scan login for … set (hmac:…)`, and an `integration.scan_login_set` audit record. The login never passes through the web interface.
+
+2. **Propose a scope** (Security Engineer): **Scans → Propose a scope**. Name it, list the networks (one per line) and anything to leave out, choose the days and hours (an end before the start runs overnight) and the time zone, optionally a regular scan every N days, and say why. *Expected:* "waiting on Approvals"; nothing is scanned yet.
+
+3. **Approve it** (a second Security Engineer): **Approvals**, read the networks, exclusions and hours, **Approve and run**. *Expected:* the scope on Scans as Active, with who proposed and who approved it, and a `scan.scope_activated` audit record.
+
+4. **Scan** (Security Engineer or Vulnerability Manager): **Scans → Scan** on the scope, optionally naming only some addresses. *Expected:* the scan Waiting, then Running with its progress once the worker's next pass falls inside the scope's hours, then Done; the Greenbone integration's next sync reads what it found into Vulnerabilities.
+
+5. **Stop** (anyone who can scan): **Stop** on a running scan, or **Retire** the scope (engineers; immediate, no second person). *Expected:* Stopped on the worker's next pass, in Greenbone too.
+
+| What you see | Meaning | Do |
+|---|---|---|
+| "waiting: this worker holds no scan key" | `PALISADE_SCAN_CREDENTIAL_KEY` is not set in the worker | Step 1: `make scan-key`, restart the worker |
+| "waiting: no scan login is set" | The login was not stored for this integration | Step 1: `make scan-login` |
+| "waiting for the scope's hours" | It is outside the scope's days and hours | Wait, or propose a change to the hours |
+| "waiting: another scan is running on this Greenbone" | One scan at a time per Greenbone | Wait for it, or stop it |
+| Failed: "… is a Greenbone administrator" | The stored scan login is an admin account | Store `palisade-scanner`'s login instead |
+| Failed: "Greenbone refused create_task (400: Permission denied)" | The scan account's role is missing a permission | `make greenbone` again: it recreates and checks the role |
+| A public range refused | Public addresses are off in this deployment | Scan only what you own; an owner sets `PALISADE_SCAN_ALLOW_PUBLIC=true` if that is truly intended |
+| "That is the reading (Observer) account" from `make scan-login` | The Observer's login was given as the scan login | Use `palisade-scanner` |
+{: .caption="Table R19.1 · Scans under approval"}

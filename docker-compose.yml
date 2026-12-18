@@ -98,6 +98,9 @@ services:
       # Optional egress allow-list for integration health probes (ADR-0006), e.g. your tool
       # subnet "10.20.0.0/16". Empty: any address except link-local, metadata and reserved ones.
       PALISADE_INTEGRATION_EGRESS_CIDRS: ${PALISADE_INTEGRATION_EGRESS_CIDRS:-}
+      # Scan scopes refuse public addresses unless this is true (ADR-0023). The API is never given
+      # the scan key: only the worker can open Greenbone's scan-only login.
+      PALISADE_SCAN_ALLOW_PUBLIC: ${PALISADE_SCAN_ALLOW_PUBLIC:-false}
     tmpfs: [/tmp]
     depends_on:
       migrate:
@@ -110,7 +113,7 @@ services:
   worker:
     # Syncs every active integration on a schedule (ADR-0010): the API's image and database role,
     # none of its web surface. It holds the key that opens stored tool logins, and no JWT key: it
-    # never signs anyone in.
+    # never signs anyone in. It alone holds the scan key that opens Greenbone's scan-only login.
     <<: *hardening
     build: ./backend
     command: ["python", "-m", "app.worker"]
@@ -121,6 +124,9 @@ services:
       PALISADE_MFA_PREVIOUS_ENCRYPTION_KEY: ${PALISADE_MFA_PREVIOUS_ENCRYPTION_KEY:-}
       PALISADE_INTEGRATION_EGRESS_CIDRS: ${PALISADE_INTEGRATION_EGRESS_CIDRS:-}
       PALISADE_SYNC_INTERVAL_SECONDS: ${PALISADE_SYNC_INTERVAL_SECONDS:-300}
+      # Opens Greenbone's scan-only login (ADR-0023; make scan-key). The worker alone holds it.
+      PALISADE_SCAN_CREDENTIAL_KEY: ${PALISADE_SCAN_CREDENTIAL_KEY:-}
+      PALISADE_SCAN_ALLOW_PUBLIC: ${PALISADE_SCAN_ALLOW_PUBLIC:-false}
       # The audit log, appended as JSON lines for a SIEM collector (ADR-0011; make wazuh ships it).
       PALISADE_AUDIT_EXPORT_DIR: /var/lib/palisade/audit-export
     volumes:

@@ -208,3 +208,40 @@ The demo's first run picked the same finding twice, once as the critical one and
 
 FedRAMP's site was blocked from the workspace where Palisade is built, so the feature was first finished with the schema check waiting; the owner then allowed the site and the three files were downloaded, hashed and added to the tests. Every report passed on the first try. Testing the check itself found two things. The validation library checks `uri` and `date-time` only with optional packages, so without them a report with a malformed date would have passed; the test helper now checks both formats itself, and a test feeds it bad reports to prove each one is rejected. And its first date check crashed on an impossible month instead of reporting it; it now reports it.
 
+
+# 24 · Scans under approval {#ch-24}
+
+<p class="lede">Palisade now starts Greenbone scans itself, but only inside a scope a second person approved, at the scope's hours, with a scan-only account that the web-facing API cannot use (ADR-0023).</p>
+
+## The property at stake
+
+Until this slice every tool account Palisade held was read-only (TB4): a stolen Palisade could read findings and change nothing. Starting a scan is an action on the network. It sends traffic to every address in its target, can upset a fragile device, and aimed at the wrong range it scans machines the organisation does not own. So the design starts from what has to stay true: nothing scans without two people agreeing on where and when, and the part of Palisade that faces the internet cannot start a scan in Greenbone by itself.
+
+## Scopes, and four eyes on every one
+
+A **scan scope** names the networks Palisade may scan with one Greenbone, the addresses to leave out, the hours scans may run (days of the week, a start and an end, a time zone; an end before the start runs overnight), and optionally how often to scan all of it. An engineer proposes one; it takes effect only when a second person with `scans:configure` approves it on Approvals, which shows the approver every network, exclusion and hour in words. Nobody approves their own.
+
+The service checks this, and so does the database: a scope row can only exist with an approval of exactly that scope, decided by someone other than its requester. A deferred constraint trigger checks it when the transaction commits, so not even the application's own database role can insert a scope nobody approved. A scope is never edited; a change is a new scope that replaces the old one, through the same approval. Retiring one is immediate, because reducing what Palisade may scan should never wait: an engineer whose scan is hurting a network must be able to stop it now.
+
+| Rule | Why |
+|---|---|
+| At most 65,536 addresses in a scope | A typo like `/8` is refused, not scanned |
+| Never loopback, link-local, multicast or reserved | Link-local includes cloud metadata services |
+| Public addresses only when the deployment allows them | Scanning hosts you do not own can be unlawful |
+| A scan's targets lie inside its scope | Checked by the service and again by a trigger with PostgreSQL's `<<=` |
+| One scan at a time per Greenbone | The others wait their turn |
+{: .caption="Table 24.1 · What a scope allows"}
+
+## The worker scans, with an account of its own
+
+People with `scans:run` (engineers and Vulnerability Managers) queue a scan of a scope, or of part of it. The API only records the request. The worker, on each pass, starts queued scans whose scope's hours are open, follows running ones, and stops a scan when its hours end, its scope is retired, or someone asks.
+
+It signs in to Greenbone as a second account, `palisade-scanner`, whose Greenbone role allows only what a scan needs: create a target and a task, start, stop and read its own tasks, and name the Observer on them. It cannot delete anything, see other people's tasks or manage users. `make greenbone` creates the role and the account, then signs in as it to prove a command outside the role is refused. Palisade itself refuses to scan with a Greenbone administrator.
+
+The login is sealed under a key only the worker is given, and it is set from the command line inside the worker's container (`make scan-key`, then `make scan-login`), never through the web interface. The API stores the sealed bytes with the integration but cannot open them. A stolen API can queue a scan inside an approved scope, which is what `scans:run` already allows; it cannot sign in to Greenbone as the scanner. The reading account stays an Observer, and a finished scan's report is read by the ordinary sync, so nothing about how findings open or resolve changed. TB4 now reads: every tool account the API can use is read-only; the worker holds one scan-only account, for scans inside an approved scope.
+
+A simulated Greenbone scans too: a scan starts at once and finishes on the next pass, touching no network, so demos and the interface work without a lab. `make demo-poam` proposes a scope, has a second engineer approve it, and queues a scan of web01 inside it.
+
+## What testing found
+
+Real gvmd ignores observers named inside `create_task` (measured on 26.43 in an earlier slice), so the stand-in Greenbone now does the same, and the worker names the Observer afterwards with `modify_task`; a test proves the next sync reads the report through the Observer. The stand-in also gives each account only its role's commands, which let a test prove the Observer's login cannot start a scan. The proposal form's first browser run showed the simulated Greenbone's name followed by "(SIMULATED)" twice; the label now adds it only when the name does not already say so. Against a real Greenbone, the role's permissions are created by `make greenbone` and checked by signing in; the owner's lab run is the proof that gvmd accepts them.

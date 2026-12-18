@@ -18,6 +18,7 @@ from app.services.approvals import POLICIES, ApprovalAction
 from app.services.audit import AuditAction
 from app.services.exceptions import ExceptionService
 from app.services.integrations import IntegrationService
+from app.services.scans import ScanService
 from app.services.users import UserService
 from tests.conftest import make_settings
 from tests.helpers import audit_entries, bearer, create_tenant, create_user, get_user, session_token
@@ -349,9 +350,14 @@ def test_every_policy_has_exactly_one_executor() -> None:
         settings=settings,
         ctx=None,  # type: ignore[arg-type]
     ).approval_executors()
-    assert not set(users) & set(integrations)
-    assert not (set(users) | set(integrations)) & set(exceptions)
-    assert set(users) | set(integrations) | set(exceptions) == set(POLICIES) == set(ApprovalAction)
+    scans = ScanService(
+        db=None,  # type: ignore[arg-type]
+        settings=settings,
+        ctx=None,  # type: ignore[arg-type]
+    ).approval_executors()
+    owners = [set(users), set(integrations), set(exceptions), set(scans)]
+    assert sum(len(o) for o in owners) == len(set().union(*owners))  # no action twice
+    assert set().union(*owners) == set(POLICIES) == set(ApprovalAction)
 
 
 # --- The database holds the line too ---------------------------------------------------------

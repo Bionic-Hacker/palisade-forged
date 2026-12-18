@@ -2,7 +2,9 @@
 
 Greenbone Community Edition scans hosts from the network. Palisade Forged reads its finished scan
 reports as a read-only Observer and turns each CVE it found into a network finding with a BOD
-26-04 deadline (ADR-0017).
+26-04 deadline (ADR-0017). It can also start scans itself, inside a scope a second person
+approved, with a separate scan-only account only its worker holds (ADR-0023; see "Scans from
+Palisade" below).
 
 ## Before you start
 
@@ -19,7 +21,8 @@ make greenbone
 ```
 
 *Expected:* the containers start, then `Waiting for Greenbone's manager`, then
-`the palisade user is an Observer`, then the login to enter in Palisade Forged:
+`the palisade user is an Observer`, then `the palisade-scanner user can start and stop its own
+scans, nothing else`, then the login to enter in Palisade Forged:
 
 ```
 In Palisade Forged: Integrations > Register a tool
@@ -125,3 +128,23 @@ imports a clean rescan of that host (the finding resolves), and deletes the fixt
 | `Greenbone sends its tests without their CVE references (a stale cache after a first load)`, or results that should have CVEs show as **No CVE** findings | gvmd's in-memory cache of tests predates the feed load | `make greenbone-wait` restarts gvmd once to rebuild it; by hand: `docker restart palisade-greenbone-gvmd-1` |
 | `Greenbone's manager gave no answer when asked for a test (did it abort?)` | A gvmd request handler aborted (`Received Aborted signal` in its log) | `docker logs palisade-greenbone-gvmd-1`; on gvmd 26.43, `get_info type="cve" details="1"` is known to abort |
 | `Greenbone's feed is still loading (no test for CVE-2021-44228 yet)` | The smoke test ran before the feed loaded | `make greenbone-wait`, then `make smoke-greenbone` |
+
+## Scans from Palisade (ADR-0023)
+
+`make greenbone` also creates `palisade-scanner`, with a Greenbone role, "Palisade Scanner",
+that can only create targets and tasks, start, stop and read its own tasks, and name the Observer
+on them. Its password is in `lab/greenbone/state/greenbone.env` (`PALISADE_SCANNER_PASSWORD`).
+Store it for Palisade's worker, never through the web interface:
+
+```bash
+make scan-key                                   # once: the worker's own key, added to .env
+docker compose up -d worker                     # the worker picks the key up
+make scan-login INTEGRATION="Greenbone lab"     # the name you gave the integration
+```
+
+*Expected:* `Scan login for Greenbone lab set (hmac:…)`. Then on **Scans**, an engineer proposes a
+scope (for the lab, the tools network `172.30.90.0/24`), a second engineer approves it on
+**Approvals**, and anyone with scan rights queues a scan. The worker starts it within one sync
+interval (5 minutes by default) when the scope's hours are open; Greenbone shows the task as
+`Palisade <scope>: <id>`. When it is Done, the next sync reads its findings. Runbook R19 in the
+book lists what each waiting or failed state means.

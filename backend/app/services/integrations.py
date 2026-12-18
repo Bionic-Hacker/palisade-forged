@@ -164,6 +164,8 @@ def to_out(integration: Integration) -> IntegrationOut:
         credential_set=integration.credential_sealed is not None,
         credential_fingerprint=integration.credential_fingerprint,
         credential_set_at=integration.credential_set_at,
+        scan_login_set=integration.scan_credential_sealed is not None,
+        scan_login_set_at=integration.scan_credential_set_at,
         health=integration.health,
         health_detail=integration.health_detail,
         last_checked_at=integration.last_checked_at,
@@ -311,6 +313,10 @@ class IntegrationService:
         integration.credential_sealed = None
         integration.credential_fingerprint = None
         integration.credential_set_at = None
+        # The scan-only login goes with it (ADR-0023): it belongs to the same server.
+        integration.scan_credential_sealed = None
+        integration.scan_credential_fingerprint = None
+        integration.scan_credential_set_at = None
 
     def _net(self, *, signed_in: bool = False) -> dict[str, object]:
         """The outbound-connection rules every call to a tool follows."""
