@@ -153,8 +153,9 @@ Installed by `make wazuh` from `lab/wazuh/palisade/palisade_rules.xml`. Rules 10
 | 0016 | PostgreSQL 18, and a tested path between major versions | 19 |
 | 0017 | Network vulnerability findings from Greenbone (OpenVAS) | 20 |
 | 0018 | The labs' data on another disk; Palisade Forged's stays internal | R16 |
-| 0019 | Remediation orchestration, and the executor's boundary (Proposed) | 22 |
+| 0019 | Remediation orchestration, and the executor's boundary (Proposed) | 23 |
 | 0020 | Network scan results without a CVE, and their deadlines | 21 |
+| 0021 | The POA&M, exported in NIST OSCAL | 22 |
 {: .caption="Table E.1 · Decision records in docs/adr/"}
 
 # F · Glossary {#app-f}

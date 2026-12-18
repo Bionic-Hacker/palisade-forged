@@ -5,7 +5,7 @@ Detections page can be shown without a lab (ADR-0010), and a small set of vulner
 those hosts for the Vulnerabilities page (ADR-0012).
 
 A simulated Greenbone reports a few network vulnerabilities on the same hosts' addresses, the
-way a scan of them would (ADR-0017).
+way a scan of them would (ADR-0017), and a few results that name no CVE (ADR-0020).
 
 A simulated Wazuh lets a demo or a training session show the Assets page working without a lab.
 Everything it produces is labelled SIMULATED, so it can never pass for a real tool and never
@@ -336,11 +336,19 @@ _NETWORK = (
      "Update the web server to a release that limits stream resets."),
     (1, "445/tcp", "Netlogon 'Zerologon' privilege escalation", "CVE-2020-1472", 10.0,
      "Install the August 2020 security update and enforce secure RPC."),
+    # Results without a CVE (ADR-0020): configuration, not a known flaw in a product.
+    (3, "443/tcp", "TLS 1.0 and TLS 1.1 still accepted", None, 4.3,
+     "Disable TLS 1.0 and 1.1; allow TLS 1.2 and later only."),
+    (1, "3389/tcp", "RDP without Network Level Authentication", None, 4.8,
+     "Require Network Level Authentication for Remote Desktop."),
+    (3, "8443/tcp", "Default credentials on the management console", None, 9.8,
+     "Change the default administrator password and restrict the console to the admin network."),
 )  # fmt: skip
 
 
 def simulated_greenbone_snapshot(now: datetime) -> NetworkSnapshot:
-    """A complete scan of the simulated hosts that have an address, with a few CVE findings."""
+    """A complete scan of the simulated hosts that have an address: a few CVE findings, and a few
+    results without a CVE."""
     snapshot = NetworkSnapshot(tasks=1, reports=1)
     snapshot.scanned_hosts = {h[2] for h in _HOSTS if h[2] is not None and h[0] != "000"}
     for index, (host, port_label, name, cve, score, fix) in enumerate(_NETWORK):
@@ -351,7 +359,7 @@ def simulated_greenbone_snapshot(now: datetime) -> NetworkSnapshot:
         oid = f"1.3.6.1.4.1.25623.1.0.999{index:03d}"  # simulated
         snapshot.findings.append(
             NetworkVulnerability(
-                finding_id=f"{ip}|{port_label}|{oid}|{cve}",
+                finding_id=f"{ip}|{port_label}|{oid}|{cve}" if cve else f"{ip}|{port_label}|{oid}",
                 host_ip=ip,
                 host_name=hostname,
                 port=int(port),
@@ -363,7 +371,7 @@ def simulated_greenbone_snapshot(now: datetime) -> NetworkSnapshot:
                 severity=severity_for_score(score),
                 score=score,
                 qod=80,
-                solution_type="VendorFix",
+                solution_type="VendorFix" if cve else "Mitigation",
                 solution=fix,
                 detected_at=now.replace(minute=0, second=0, microsecond=0),
                 task_id="00000000-0000-4000-8000-00000000517a",
@@ -371,4 +379,5 @@ def simulated_greenbone_snapshot(now: datetime) -> NetworkSnapshot:
             )
         )
     snapshot.results = len(snapshot.findings)
+    snapshot.without_cve = sum(f.cve is None for f in snapshot.findings)
     return snapshot

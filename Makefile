@@ -8,7 +8,7 @@ GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79
         wazuh wazuh-login wazuh-status wazuh-down wazuh-destroy smoke-wazuh book \
         greenbone greenbone-login greenbone-wait greenbone-scan greenbone-status greenbone-down \
         labs-storage labs-storage-internal labs-storage-status ssd-check ssd-eject ssd-mount ssd-stable-mode \
-        greenbone-destroy smoke-greenbone \
+        greenbone-destroy smoke-greenbone demo-poam \
         test-backend test-frontend lint typecheck security secrets-scan lock-backend precommit check
 
 help: ## Show available targets
@@ -151,6 +151,9 @@ ssd-mount: ## Mount the labs' disk again after plugging it back in
 
 ssd-stable-mode: ## Put the labs' USB disk adapter in the stable mode (disk unmounted; docs/runbooks/lab-storage.md)
 	./scripts/lab-storage.sh stable
+
+demo-poam: ## Mock data for the OSCAL POA&M: a throwaway tenant filled from SIMULATED tools, with exceptions; saves a POA&M to lab/demo/ (make dev first)
+	python3 scripts/demo-poam.py
 
 smoke-greenbone: ## End to end against Greenbone: register, pin, sign in as the Observer, sync, resolve (make dev and make greenbone first)
 	python3 scripts/smoke-greenbone.py

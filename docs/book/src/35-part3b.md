@@ -121,3 +121,46 @@ The first browser walk-through showed the score as *9.0 (CVSS ?)*. Greenbone's s
 
 Running the backend suite needed a database the workspace could not pull from Docker Hub, so it ran against a throwaway PostgreSQL started from the workspace's own packages, with the project's role bootstrap: 754 tests, 97% coverage, and the migration taken down to Slice 1's schema and back up with `alembic check` clean on both sides. The smoke test against the stand-in Greenbone then failed twice, and the code was not the cause: the stand-in had kept tasks from an earlier, interrupted run, so an old task still reported the finding a clean rescan should resolve. Started fresh, it passed.
 
+# 22 · The POA&M, in NIST OSCAL {#ch-22}
+
+<p class="lede">Open findings, their deadlines, the fixes and the risk accepted, exported as a Plan of Action and Milestones that other tools can read and check against NIST's own schema (ADR-0021).</p>
+
+## Why a POA&M
+
+Federal programs, and the private ones that copy them, track known weaknesses in a Plan of Action and Milestones: what was found, by when it must be fixed, what is being done about it, and what risk someone has accepted. FedRAMP requires one from cloud providers, and publishes guidance for writing it in OSCAL, NIST's machine-readable format for security documents. Palisade already held the content: every finding's deadline and the rule behind it (Chapters 16 and 21), the fix the tool names, the exceptions of Chapter 17 with who asked and who approved, and each finding's history. What it lacked was a way to hand that to a tool, an assessor or a customer without retyping it into a spreadsheet.
+
+## The shape of the document
+
+OSCAL's POA&M model is a set of linked records. Palisade writes one POA&M item per finding, and links each to an **observation** (what was seen, by which tool, on which host, when) and a **risk** (how severe, what is known about exploitation, the deadline, the status, the remediation and a log). The tools appear once as components and the hosts once as inventory items, and every observation points to both.
+
+| Palisade | In the POA&M |
+|---|---|
+| An open finding | A risk with status `open`, its deadline, and the fix as a planned remediation with the deadline as a milestone |
+| A risk exception waiting for approval | `deviation-requested` |
+| A risk exception in force | `deviation-approved`, with who asked, who approved, why, and until when in the risk log |
+| A finding resolved on proof | `closed`, the remediation `completed`, and the resolution in the risk log |
+| Opened, resolved, reopened | Risk log entries, in time order |
+| The CVE | A threat id pointing at its CVE record; none for a result without a CVE |
+| Deadline tier and policy, provenance, overdue | Properties in Palisade's own namespace |
+{: .caption="Table 22.1 · How a finding becomes a POA&M item"}
+
+The same finding keeps the same item, risk and observation identifiers in every export, because they are derived from Palisade's own ids, so a tool importing the file monthly can follow an item over time. The document's own identifier changes each time, as OSCAL asks.
+
+## Valid, not just well-formed
+
+Writing JSON that looks like OSCAL is easy; writing JSON that OSCAL tools accept is the point. NIST publishes a JSON Schema for each model with every release. The schema for release 1.2.3, the latest when this was built, is kept in the repository with its hash, and every POA&M the tests produce is checked against it: items, risks, observations, statuses, dates, identifiers. One adjustment was needed, in memory: NIST's pattern for tokens uses Unicode classes that Python's regular expressions cannot read, so the test helper rewrites them to equivalents before validating.
+
+The schema also settled a design question. OSCAL requires at least one POA&M item, so a tenant with nothing open cannot produce a valid POA&M. Rather than invent a placeholder row, Palisade answers that there is nothing to export, and says why.
+
+## Demo data, clearly labelled
+
+To try the export without a lab, `make demo-poam` builds a throwaway tenant the way a real one fills: through the API, from Palisade's built-in simulated Wazuh, Wazuh indexer and Greenbone, which now also report three results without a CVE. It marks a host exposed, asks for two risk exceptions and approves one, downloads the POA&M, checks it against the schema and saves it. A POA&M includes simulated findings only when asked, and then its title says so. Simulated tools never stop reporting what they report, so the demo has no closed items; the integration tests prove closing against the stand-in Greenbone.
+
+## What it is not
+
+It is not a FedRAMP POA&M. FedRAMP's template asks for fields Palisade does not hold (the controls each weakness affects, vendor dependencies, an owner per item), and the export uses none of FedRAMP's OSCAL extensions. It is the vulnerability part of a POA&M, in a standard format. Like everything in this book, it claims compliance with no framework.
+
+## What testing found
+
+The first export of the demo tenant had two package findings for the same CVE on the same host with the same title; item titles now name the package. A test expected the resolution to be the last entry in a risk log, and failed: a resolution is dated by the scan report that proved it, which can be earlier than an exception approved in between, so the log is in time order and the test now looks for the entry itself. The first run against the database also wrote times in the database session's time zone; OSCAL needs a zone, and Palisade now writes every time in UTC.
+

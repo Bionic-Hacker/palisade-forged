@@ -1223,6 +1223,60 @@ describe("Manager Report", () => {
     expect(sent.map((r) => r.path)).toContain(csvPath);
   });
 
+  it("downloads the POA&M in OSCAL, with simulated data only when ticked", async () => {
+    const created: string[] = [];
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      writable: true,
+      value: () => {
+        created.push("blob");
+        return "blob:poam";
+      },
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      writable: true,
+      value: () => undefined,
+    });
+    const live = "/api/v1/reports/poam?closed_days=90&include_simulated=false";
+    const withSimulated = "/api/v1/reports/poam?closed_days=0&include_simulated=true";
+    const nothing = "No findings are in scope, and an OSCAL POA&M needs at least one item.";
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("VULNERABILITY_MANAGER") },
+      ...SHELL,
+      [`GET ${reportPath}`]: { status: 200, body: report() },
+      [`GET ${live}`]: { status: 200, body: { "plan-of-action-and-milestones": {} } },
+      [`GET ${withSimulated}`]: {
+        status: 409,
+        body: { error: { code: "nothing_to_export", message: nothing } },
+      },
+    });
+    const user = userEvent.setup();
+    at("/report");
+    const section = await screen.findByRole("region", {
+      name: "Plan of Action and Milestones (OSCAL)",
+    });
+    expect(within(section).getByText(/claims compliance with no framework/)).toBeInTheDocument();
+    const download = within(section).getByRole("button", {
+      name: "Download the POA&M (OSCAL JSON)",
+    });
+    await user.click(download);
+    await waitFor(() => expect(created).toHaveLength(1));
+    expect(sent.map((r) => r.path)).toContain(live);
+    expect(
+      within(section).getByText(/^Downloaded poam-\d{4}-\d{2}-\d{2}\.json\.$/),
+    ).toBeInTheDocument();
+    // Simulated data only when asked; nothing in scope is said plainly, not downloaded empty.
+    await user.selectOptions(
+      within(section).getByRole("combobox", { name: "Closed findings" }),
+      "0",
+    );
+    await user.click(within(section).getByRole("checkbox", { name: /Include simulated data/ }));
+    await user.click(download);
+    expect(await within(section).findByRole("alert")).toHaveTextContent("needs at least one item");
+    expect(created).toHaveLength(1);
+  });
+
   it("gives an executive the numbers, without hosts or an export", async () => {
     fakeApi({
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("EXECUTIVE") },
@@ -1234,5 +1288,6 @@ describe("Manager Report", () => {
     expect(within(tiles).getByText("33%")).toBeInTheDocument();
     expect(screen.queryByText("db01.corp.example")).toBeNull();
     expect(screen.queryByRole("button", { name: /Export/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /POA&M/ })).toBeNull();
   });
 });

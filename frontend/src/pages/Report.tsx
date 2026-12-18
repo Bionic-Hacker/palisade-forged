@@ -19,6 +19,7 @@ import {
   type Figure,
 } from "../ui/primitives";
 import { TIER_LABELS } from "../ui/deadline";
+import { PoamExport } from "./PoamExport";
 import { errorText, useResource } from "./useResource";
 
 const DAY = 86_400_000;
@@ -337,6 +338,7 @@ export function Report() {
           </p>
         </>
       )}
+      <PoamExport />
     </>
   );
 }
