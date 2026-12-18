@@ -59,6 +59,7 @@ class Permission(StrEnum):
     # Reporting
     REPORTS_READ = "reports:read"
     REPORTS_EXPORT = "reports:export"
+    REPORTS_CONFIGURE = "reports:configure"
 
     @property
     def domain(self) -> str:
@@ -90,7 +91,9 @@ DESCRIPTIONS: Mapping[Permission, str] = MappingProxyType(
         Permission.SCANS_RUN: "Launch a scan within an approved scope",
         Permission.SCANS_CONFIGURE: "Define scan scopes, schedules and credentials",
         Permission.VULNERABILITIES_READ: "View vulnerabilities and their evidence",
-        Permission.VULNERABILITIES_TRIAGE: "Prioritize, assign, set due dates and close findings",
+        Permission.VULNERABILITIES_TRIAGE: (
+            "Evaluate findings (FedRAMP's exploitability, reachability and agency impact)"
+        ),
         Permission.EXCEPTIONS_READ: "View risk exceptions and their expiry",
         Permission.EXCEPTIONS_REQUEST: "Request a risk exception for a finding",
         Permission.EXCEPTIONS_APPROVE: "Approve or reject a risk exception",
@@ -101,6 +104,9 @@ DESCRIPTIONS: Mapping[Permission, str] = MappingProxyType(
         Permission.RESPONSE_EXECUTE: "Run a response action on an endpoint (isolate, collect)",
         Permission.REPORTS_READ: "View dashboards and reports",
         Permission.REPORTS_EXPORT: "Export reports and evidence packages",
+        Permission.REPORTS_CONFIGURE: (
+            "Set how reports are produced: the FedRAMP certification class and package link"
+        ),
     }
 )
 
@@ -176,6 +182,7 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = MappingProxyType(
                 _P.EXCEPTIONS_APPROVE,
                 _P.REPORTS_READ,
                 _P.REPORTS_EXPORT,
+                _P.REPORTS_CONFIGURE,
             }
         ),
         # Independent assurance: can see everything that is evidence, change nothing.

@@ -525,3 +525,26 @@ When a GRC tool, an assessor or a customer asks for the plan of action and miles
 | A closed item missing | Its finding resolved before the window you chose | Choose a longer window |
 {: .caption="Table R17.1 · The POA&M export"}
 
+# R18 · FedRAMP evaluation and reports {#r-18}
+
+When findings need FedRAMP's evaluation, or a FedRAMP vulnerability report is due (Chapter 23, ADR-0022).
+
+1. **Configure once** (Vulnerability Manager): **Manager Report → FedRAMP vulnerability reports → Change FedRAMP settings**. Choose the certification class (B, C or D) and paste the Certification Package Overview link (https). *Expected:* the class and link shown, and a `fedramp.settings_changed` audit record.
+
+2. **Evaluate** (Security Engineer or Vulnerability Manager): **Vulnerabilities → By host**, open a finding, **FedRAMP evaluation → Evaluate**. Check the suggested answers against what you know, choose the PAIN rating, and save. To lower a rating later, evaluate again: earlier evaluations stay. For a false positive, tick it and say why. *Expected:* the current evaluation and the earlier ones in the panel; the "Awaiting evaluation" count on Manager Report goes down. Class C asks for evaluation within 5 days of detection.
+
+3. **Report** (monthly at least; Vulnerability Manager or Auditor): **Download the Vulnerability Detail Report (JSON)** and **Download the Accepted Vulnerability Info (JSON)**. *Expected:* `fedramp-vdt-<date>.json` and `fedramp-avi-<date>.json`, each starting where the previous one ended, and `report.exported` audit records naming `fedramp-vdt` and `fedramp-avi`.
+
+4. **Demo without a lab**: `make demo-poam` (R17) also evaluates four simulated findings and saves both FedRAMP reports to `lab/demo/`, every entry marked SIMULATED.
+
+| What you see | Meaning | Do |
+|---|---|---|
+| Download buttons greyed out | No package link is set | Step 1 |
+| "Set the Certification Package Overview link first" (409) | The same, from the API | Step 1 |
+| An entry says "Not yet evaluated" | Nobody has evaluated that finding | Step 2 |
+| `overdueStatus` true with an explanation | The rating was not lowered within the class's timeframe, or the planned reduction is later than it | Mitigate, then evaluate again with the lower rating |
+| A finding in Accepted Vulnerability Info without an exception | It was not fully mitigated or remediated within 192 days of its first evaluation | Expected (VER-TFR-MAV); fix it, or record full mitigation |
+| Entries starting `PF-SIM-` | Simulated data was included for a demo | Never send that file as real evidence |
+| "Evaluate" missing | Your role does not hold `vulnerabilities:triage`, or the finding is resolved | Ask an engineer |
+{: .caption="Table R18.1 · FedRAMP evaluation and reports"}
+

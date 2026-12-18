@@ -782,6 +782,154 @@ describe("Vulnerabilities", () => {
     await waitFor(() => expect(sent.map((r) => r.path)).toContain("/api/v1/vulnerabilities?kind=network_vulnerability&limit=50"));
   });
 
+  it("records a FedRAMP evaluation on a finding, starting from Palisade's suggestion", async () => {
+    const evaluation = {
+      id: "e-1",
+      evaluated_at: "2026-11-30T10:00:00Z",
+      evaluated_by: "Erin Engineer",
+      internet_reachable: true,
+      likely_exploitable: true,
+      pain: 4,
+      false_positive: false,
+      mitigation: "none",
+      potential_agency_impact: null,
+      notes: null,
+      next_reduction_at: null,
+      next_reduction_target: null,
+    };
+    const suggestion = {
+      internet_reachable: true,
+      internet_reachable_why: "The host is marked publicly exposed on Assets.",
+      likely_exploitable: true,
+      likely_exploitable_why: "The CVE is in CISA's Known Exploited Vulnerabilities catalog.",
+    };
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/vulnerabilities": { status: 200, body: { items: [finding()], total: 1, open } },
+      "GET /api/v1/vulnerabilities?limit=50": { status: 200, body: { items: [finding()], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package?limit=50": { status: 200, body: { items: [], total: 0 } },
+      "GET /api/v1/vulnerabilities/f-1/evaluations": { status: 200, body: { items: [], suggestion } },
+      "POST /api/v1/vulnerabilities/f-1/evaluations": { status: 201, body: evaluation },
+    });
+    const user = userEvent.setup();
+    at("/vulnerabilities");
+    await user.click(await screen.findByRole("button", { name: "By host" }));
+    await user.click(await screen.findByRole("button", { name: "CVE-2024-6387" }));
+    const panel = await screen.findByRole("region", { name: "FedRAMP evaluation" });
+    expect(within(panel).getByText(/Not evaluated yet/)).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Evaluate" }));
+    // Pre-filled from what Palisade knows, with the reason shown; the engineer decides.
+    const lev = within(panel).getByRole("group", { name: "Likely exploitable (LEV)?" });
+    expect(within(lev).getByRole("radio", { name: "Yes" })).toBeChecked();
+    expect(within(panel).getByText(/in CISA's Known Exploited Vulnerabilities catalog/)).toBeInTheDocument();
+    const save = within(panel).getByRole("button", { name: "Save the evaluation" });
+    expect(save).toBeDisabled(); // a rating is the engineer's to choose
+    await user.selectOptions(
+      within(panel).getByRole("combobox", { name: "Potential Agency Impact N-rating (PAIN)" }),
+      "4",
+    );
+    await user.click(save);
+    const post = sent.find((r) => r.method === "POST" && r.path.endsWith("/evaluations"));
+    expect(post?.body).toMatchObject({
+      internet_reachable: true,
+      likely_exploitable: true,
+      pain: 4,
+      false_positive: false,
+      mitigation: "none",
+      next_reduction_at: null,
+    });
+  });
+
+  it("asks why a finding is a false positive and sends no rating for it", async () => {
+    const suggestion = {
+      internet_reachable: false,
+      internet_reachable_why: "The host's exposure is not set on Assets: decide from what you know.",
+      likely_exploitable: false,
+      likely_exploitable_why: "Not known to be exploited.",
+    };
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/vulnerabilities": { status: 200, body: { items: [finding()], total: 1, open } },
+      "GET /api/v1/vulnerabilities?limit=50": { status: 200, body: { items: [finding()], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package?limit=50": { status: 200, body: { items: [], total: 0 } },
+      "GET /api/v1/vulnerabilities/f-1/evaluations": { status: 200, body: { items: [], suggestion } },
+      "POST /api/v1/vulnerabilities/f-1/evaluations": {
+        status: 422,
+        body: { error: { code: "x", message: "Refused for the test." } },
+      },
+    });
+    const user = userEvent.setup();
+    at("/vulnerabilities");
+    await user.click(await screen.findByRole("button", { name: "By host" }));
+    await user.click(await screen.findByRole("button", { name: "CVE-2024-6387" }));
+    const panel = await screen.findByRole("region", { name: "FedRAMP evaluation" });
+    await user.click(within(panel).getByRole("button", { name: "Evaluate" }));
+    await user.click(within(panel).getByRole("checkbox", { name: /False positive/ }));
+    expect(within(panel).queryByRole("combobox", { name: /PAIN/ })).toBeNull();
+    const save = within(panel).getByRole("button", { name: "Save the evaluation" });
+    expect(save).toBeDisabled(); // the reason is required
+    await user.type(within(panel).getByLabelText("Why it is a false positive"), "Not loaded.");
+    await user.click(save);
+    expect(await within(panel).findByRole("alert")).toHaveTextContent("Refused for the test.");
+    const post = sent.find((r) => r.method === "POST" && r.path.endsWith("/evaluations"));
+    expect(post?.body).toMatchObject({ false_positive: true, pain: null, notes: "Not loaded." });
+  });
+
+  it("shows the current evaluation and the earlier ones, read-only for an auditor", async () => {
+    const base = {
+      evaluated_by: "Erin Engineer",
+      internet_reachable: true,
+      likely_exploitable: true,
+      false_positive: false,
+      potential_agency_impact: null,
+      notes: null,
+      next_reduction_at: null,
+      next_reduction_target: null,
+    };
+    const items = [
+      { ...base, id: "e-1", evaluated_at: "2026-11-20T10:00:00Z", pain: 5, mitigation: "none" },
+      {
+        ...base,
+        id: "e-2",
+        evaluated_at: "2026-11-28T10:00:00Z",
+        pain: 3,
+        mitigation: "partial",
+        potential_agency_impact: "Session data on the web tier.",
+        next_reduction_at: "2026-12-10T12:00:00Z",
+        next_reduction_target: 1,
+      },
+    ];
+    const suggestion = {
+      internet_reachable: true,
+      internet_reachable_why: "x",
+      likely_exploitable: true,
+      likely_exploitable_why: "y",
+    };
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("AUDITOR") },
+      ...SHELL,
+      "GET /api/v1/vulnerabilities": { status: 200, body: { items: [finding()], total: 1, open } },
+      "GET /api/v1/vulnerabilities?limit=50": { status: 200, body: { items: [finding()], total: 1, open } },
+      "GET /api/v1/vulnerabilities/by-package?limit=50": { status: 200, body: { items: [], total: 0 } },
+      "GET /api/v1/vulnerabilities/f-1/evaluations": { status: 200, body: { items, suggestion } },
+    });
+    const user = userEvent.setup();
+    at("/vulnerabilities");
+    await user.click(await screen.findByRole("button", { name: "By host" }));
+    await user.click(await screen.findByRole("button", { name: "CVE-2024-6387" }));
+    const panel = await screen.findByRole("region", { name: "FedRAMP evaluation" });
+    expect(
+      within(panel).getByText(/PAIN-3 · likely exploitable · internet-reachable · Partially mitigated, by Erin Engineer/),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText("Agency impact: Session data on the web tier.")).toBeInTheDocument();
+    expect(within(panel).getByText(/Next: down to PAIN-1 by/)).toBeInTheDocument();
+    const earlier = within(panel).getByRole("list", { name: "Earlier evaluations" });
+    expect(within(earlier).getByText(/PAIN-5 · likely exploitable/)).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: /Evaluate/ })).toBeNull();
+  });
+
   it("shows a network result without a CVE by its test, with its own deadline policy", async () => {
     const oid = "1.3.6.1.4.1.25623.1.0.105611";
     const weak = finding({
@@ -1221,6 +1369,107 @@ describe("Manager Report", () => {
     await waitFor(() => expect(created).toHaveLength(1));
     expect(from).toMatch(/^\d{4}-\d{2}-01$/);
     expect(sent.map((r) => r.path)).toContain(csvPath);
+  });
+
+  it("sets FedRAMP's class and package link, then downloads each report", async () => {
+    const created: string[] = [];
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      writable: true,
+      value: () => {
+        created.push("blob");
+        return "blob:fedramp";
+      },
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      writable: true,
+      value: () => undefined,
+    });
+    const settings = {
+      configured: false,
+      certification_class: "C",
+      package_uri: null,
+      vdt_reported_to: null,
+      avi_reported_to: null,
+      updated_at: null,
+      updated_by: null,
+      unevaluated: 3,
+    };
+    const configured = {
+      ...settings,
+      configured: true,
+      certification_class: "D",
+      package_uri: "https://trust.example.com/package.json",
+      updated_at: "2026-11-30T12:00:00Z",
+      updated_by: "Maya Manager",
+    };
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("VULNERABILITY_MANAGER") },
+      ...SHELL,
+      [`GET ${reportPath}`]: { status: 200, body: report() },
+      "GET /api/v1/fedramp/settings": [
+        { status: 200, body: settings },
+        { status: 200, body: configured },
+      ],
+      "PUT /api/v1/fedramp/settings": { status: 200, body: configured },
+      "GET /api/v1/fedramp/reports/vdt": { status: 200, body: { vulnerabilities: [] } },
+    });
+    const user = userEvent.setup();
+    at("/report");
+    const section = await screen.findByRole("region", { name: "FedRAMP vulnerability reports" });
+    expect(within(section).getByText(/3 open findings/)).toBeInTheDocument();
+    expect(within(section).getByText(/claims compliance with no framework/)).toBeInTheDocument();
+    const vdt = within(section).getByRole("button", {
+      name: "Download the Vulnerability Detail Report (JSON)",
+    });
+    expect(vdt).toBeDisabled(); // no package link yet
+    await user.click(within(section).getByRole("button", { name: "Change FedRAMP settings" }));
+    await user.selectOptions(within(section).getByRole("combobox", { name: "Certification class" }), "D");
+    await user.type(
+      within(section).getByLabelText("Certification Package Overview link (https)"),
+      "https://trust.example.com/package.json",
+    );
+    await user.click(within(section).getByRole("button", { name: "Save" }));
+    const put = sent.find((r) => r.method === "PUT");
+    expect(put?.body).toEqual({
+      certification_class: "D",
+      package_uri: "https://trust.example.com/package.json",
+    });
+    expect(await within(section).findByText("https://trust.example.com/package.json")).toBeInTheDocument();
+    expect(within(section).getByText(/Class D timeframes/)).toBeInTheDocument();
+    await user.click(
+      within(section).getByRole("button", { name: "Download the Vulnerability Detail Report (JSON)" }),
+    );
+    await waitFor(() => expect(created).toHaveLength(1));
+    expect(sent.map((r) => r.path)).toContain("/api/v1/fedramp/reports/vdt");
+  });
+
+  it("shows FedRAMP reports to an auditor without the settings form", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("AUDITOR") },
+      ...SHELL,
+      [`GET ${reportPath}`]: { status: 200, body: report() },
+      "GET /api/v1/fedramp/settings": {
+        status: 200,
+        body: {
+          configured: true,
+          certification_class: "C",
+          package_uri: "https://trust.example.com/package.json",
+          vdt_reported_to: "2026-11-30T12:00:00Z",
+          avi_reported_to: null,
+          updated_at: null,
+          updated_by: null,
+          unevaluated: 0,
+        },
+      },
+    });
+    at("/report");
+    const section = await screen.findByRole("region", { name: "FedRAMP vulnerability reports" });
+    expect(within(section).getByText("Every open finding is evaluated")).toBeInTheDocument();
+    expect(within(section).queryByRole("button", { name: "Change FedRAMP settings" })).toBeNull();
+    expect(within(section).getByText(/Continues from/)).toBeInTheDocument();
+    expect(within(section).getByText(/The first covers the last month/)).toBeInTheDocument();
   });
 
   it("downloads the POA&M in OSCAL, with simulated data only when ticked", async () => {

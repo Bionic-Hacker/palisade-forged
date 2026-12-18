@@ -19,6 +19,7 @@ import {
   type Figure,
 } from "../ui/primitives";
 import { TIER_LABELS } from "../ui/deadline";
+import { FedrampReports } from "./FedrampReports";
 import { PoamExport } from "./PoamExport";
 import { errorText, useResource } from "./useResource";
 
@@ -339,6 +340,7 @@ export function Report() {
         </>
       )}
       <PoamExport />
+      <FedrampReports />
     </>
   );
 }

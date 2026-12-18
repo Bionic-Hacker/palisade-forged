@@ -1050,3 +1050,102 @@ export const isVulnerabilityReport: Validator<VulnerabilityReport> = (
         (h) =>
           obj(h) && has(h, { host: str, open: num, overdue: num, in_kev: num }),
       )));
+
+// --- FedRAMP evaluation and reports (ADR-0022) -----------------------------------------------
+
+export type Mitigation = "none" | "partial" | "full";
+const MITIGATIONS: Mitigation[] = ["none", "partial", "full"];
+export type CertificationClass = "B" | "C" | "D";
+const CLASSES: CertificationClass[] = ["B", "C", "D"];
+
+/** FedRAMP's Potential Agency Impact N-ratings (VER-EVA-EPA), in its own words. */
+export const PAIN_LABELS: Record<number, string> = {
+  0: "N0 · Exploitation is extremely unlikely to have any adverse effects on agencies",
+  1: "N1 · Minimal customer effects on one or more agencies",
+  2: "N2 · Narrow customer effects on one or more agencies",
+  3: "N3 · A disruptive customer effect on one agency",
+  4: "N4 · A debilitating effect on one agency, or a disruptive effect on more than one",
+  5: "N5 · A debilitating customer effect on more than one agency",
+};
+
+export interface Evaluation {
+  id: string;
+  evaluated_at: string;
+  evaluated_by: string;
+  internet_reachable: boolean;
+  likely_exploitable: boolean;
+  pain: number | null;
+  false_positive: boolean;
+  mitigation: Mitigation;
+  potential_agency_impact: string | null;
+  notes: string | null;
+  next_reduction_at: string | null;
+  next_reduction_target: number | null;
+}
+
+export interface EvaluationHistory {
+  items: Evaluation[];
+  suggestion: {
+    internet_reachable: boolean;
+    internet_reachable_why: string;
+    likely_exploitable: boolean;
+    likely_exploitable_why: string;
+  };
+}
+
+export const isEvaluation = (v: unknown): v is Evaluation =>
+  obj(v) &&
+  has(v, {
+    id: str,
+    evaluated_at: str,
+    evaluated_by: str,
+    internet_reachable: bool,
+    likely_exploitable: bool,
+    pain: numOrNull,
+    false_positive: bool,
+    potential_agency_impact: strOrNull,
+    notes: strOrNull,
+    next_reduction_at: strOrNull,
+    next_reduction_target: numOrNull,
+  }) &&
+  (MITIGATIONS as unknown[]).includes(v["mitigation"]);
+
+export const isEvaluationHistory: Validator<EvaluationHistory> = (
+  b,
+): b is EvaluationHistory =>
+  obj(b) &&
+  Array.isArray(b["items"]) &&
+  b["items"].every(isEvaluation) &&
+  obj(b["suggestion"]) &&
+  has(b["suggestion"], {
+    internet_reachable: bool,
+    internet_reachable_why: str,
+    likely_exploitable: bool,
+    likely_exploitable_why: str,
+  });
+
+export interface FedrampSettings {
+  configured: boolean;
+  certification_class: CertificationClass;
+  package_uri: string | null;
+  vdt_reported_to: string | null;
+  avi_reported_to: string | null;
+  updated_at: string | null;
+  updated_by: string | null;
+  unevaluated: number;
+}
+
+export const isFedrampSettings: Validator<FedrampSettings> = (
+  b,
+): b is FedrampSettings =>
+  obj(b) &&
+  has(b, {
+    configured: bool,
+    package_uri: strOrNull,
+    vdt_reported_to: strOrNull,
+    avi_reported_to: strOrNull,
+    updated_at: strOrNull,
+    updated_by: strOrNull,
+    unevaluated: num,
+  }) &&
+  (CLASSES as unknown[]).includes(b["certification_class"]);

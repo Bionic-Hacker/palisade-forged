@@ -21,7 +21,7 @@ matrix can be reviewed as a whole.
 | `scans:run` — Launch a scan within an approved scope | yes |  | ● |  | ● |  |  |
 | `scans:configure` — Define scan scopes, schedules and credentials | yes |  | ● |  |  |  |  |
 | `vulnerabilities:read` — View vulnerabilities and their evidence |  | ● | ● | ● | ● | ● |  |
-| `vulnerabilities:triage` — Prioritize, assign, set due dates and close findings | yes |  | ● |  | ● |  |  |
+| `vulnerabilities:triage` — Evaluate findings (FedRAMP's exploitability, reachability and agency impact) | yes |  | ● |  | ● |  |  |
 | `exceptions:read` — View risk exceptions and their expiry |  | ● | ● | ● | ● | ● |  |
 | `exceptions:request` — Request a risk exception for a finding | yes |  | ● | ● |  |  |  |
 | `exceptions:approve` — Approve or reject a risk exception | yes |  |  |  | ● |  |  |
@@ -32,6 +32,7 @@ matrix can be reviewed as a whole.
 | `response:execute` — Run a response action on an endpoint (isolate, collect) | yes |  | ● |  |  |  |  |
 | `reports:read` — View dashboards and reports |  | ● | ● | ● | ● | ● | ● |
 | `reports:export` — Export reports and evidence packages |  |  |  |  | ● | ● |  |
+| `reports:configure` — Set how reports are produced: the FedRAMP certification class and package link | yes |  |  |  | ● |  |  |
 
 ## Rules the tests enforce
 

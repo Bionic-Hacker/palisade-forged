@@ -351,7 +351,7 @@ class PoamService:
         risk: dict[str, Any] = {
             "uuid": _id("risk", f.id),
             "title": f"{cve}: {f.title}"[:250] if cve else f.title[:250],
-            "description": f"{f.title}. " + "; ".join(facts) + ".",
+            "description": f"{f.title.rstrip('. ')}. " + "; ".join(facts) + ".",
             "statement": self._statement(item),
             "props": self._risk_props(item),
             "status": status,
@@ -500,7 +500,7 @@ class PoamService:
         return {
             "uuid": _id("poam-item", f.id),
             "title": (f"{cve} on {where}" if cve else f"{f.title} on {where}")[:250],
-            "description": f"{f.title}. Found {_at(f.opened_at)[:10]} on {where}.",
+            "description": f"{f.title.rstrip('. ')}. Found {_at(f.opened_at)[:10]} on {where}.",
             "props": [
                 _prop("poam-id", f"PF-{str(f.id)[:8].upper()}"),
                 _prop("status", f.status.value),

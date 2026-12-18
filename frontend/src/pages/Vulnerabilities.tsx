@@ -41,6 +41,7 @@ import {
   usePaging,
   type ColumnChoice,
 } from "../ui/table";
+import { FedrampEvaluation } from "./FedrampEvaluation";
 import { errorText, useResource } from "./useResource";
 
 type View = "package" | "host";
@@ -564,6 +565,7 @@ function HostRow({
               <dd className="font-mono text-xs break-all">{v.source_ref}</dd>
             </dl>
             <RiskAcceptance v={v} />
+            <FedrampEvaluation v={v} />
           </td>
         </tr>
       )}
