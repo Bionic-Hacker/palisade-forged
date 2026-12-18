@@ -51,3 +51,20 @@ spreadsheet shows them as text. Leave the prefix in place when sharing the file.
   shows LIVE findings and that `make refresh-intel` has run (remediation-deadlines.md).
 - **A number looks wrong:** export the CSV for the same period; every count on the page is a count
   of its rows by outcome.
+
+## The POA&M in OSCAL (ADR-0021)
+
+**Manager Report → Plan of Action and Milestones (OSCAL)** downloads `poam-<date>.json`: every
+open finding as a POA&M item in NIST OSCAL 1.2.3, with closed ones for the window chosen. It
+needs `reports:export` and is audited (`report.exported`, resource `poam`). The API is
+`GET /api/v1/reports/poam?closed_days=90&include_simulated=false`.
+
+- **Demo data:** `make demo-poam` (after `make dev`, from the backend's virtual environment so the
+  schema check runs). It builds a throwaway `demo-poam-<run>` tenant from the SIMULATED tools,
+  with one approved and one waiting risk exception, saves a POA&M to `lab/demo/` and prints three
+  sign-ins for the tenant.
+- **409 `nothing_to_export`:** nothing open or recently closed from live tools. OSCAL needs at
+  least one item, so Palisade does not produce an empty file. For a demo, include simulated data.
+- **"(includes SIMULATED data)" in the title:** simulated findings were included. Never send that
+  file as real evidence.
+- It is not a FedRAMP POA&M and claims compliance with no framework.

@@ -8,6 +8,8 @@ lab/greenbone/upstream/
 lab/greenbone/state/
 # make labs-storage: where this machine keeps the labs' data (ADR-0018)
 lab/storage.env
+# make demo-poam: the demo POA&M it downloads (lab/demo/), never committed
+lab/demo/
 .env
 .env.*
 !.env.example

@@ -506,3 +506,22 @@ Three changes came of it. First, the scripts recognise a dropped disk, from the 
 
 The drop handling was tested on a real ext4 filesystem put into that same `shutdown` state through the kernel's own request. Every command reported the drop. Eject cleared the mount, and after `fsck` and a remount the data was byte-identical and the labs could start again. The original move tests were run again too, with the same identical round trip. Status also had a display bug: `du` cannot read every folder a lab's containers create as root, so it printed a size, failed, and the fallback added a stray `?` on its own line. It now says `at least` before a size it could not fully count.
 
+# R17 · The POA&M in OSCAL, and demo data to try it {#r-17}
+
+When a GRC tool, an assessor or a customer asks for the plan of action and milestones in a machine-readable form (Chapter 22, ADR-0021).
+
+1. **Download** (Vulnerability Manager or Auditor): **Overview → Manager Report**, the **Plan of Action and Milestones (OSCAL)** section. Choose how long closed findings stay in (left out, 30 days, 90 days, a year), and tick **Include simulated data** only for a demo. *Expected:* `poam-<date>.json`, a `report.exported` audit record naming `poam`, and in the file one POA&M item per finding.
+
+2. **Try it without a lab**: `make dev`, then `make demo-poam`. It creates a throwaway tenant, `demo-poam-<run>`, fills it from the SIMULATED Wazuh, Wazuh indexer and Greenbone, marks web01 exposed, asks for two risk exceptions and approves one, then downloads the POA&M with simulated data, checks it against NIST's schema and saves it to `lab/demo/`. *Expected:* every line `PASS`, ending with three sign-ins for the demo tenant. To browse it, add the printed TOTP secret to an authenticator app by hand. Run it inside the backend's virtual environment (`source backend/.venv/bin/activate.fish`) so the schema check runs; without it, the check is skipped and says so.
+
+3. **Check a file by hand**: from the backend's virtual environment, `python -c "import json,sys; sys.path.insert(0,'backend'); from tests.oscal import errors; print(errors(json.load(open('lab/demo/<file>.json'))) or 'valid')"`.
+
+| What you see | Meaning | Do |
+|---|---|---|
+| "No findings are in scope, and an OSCAL POA&M needs at least one item." | Nothing open or recently closed from live tools | Expected on a new tenant. For a demo, tick Include simulated data |
+| Title ends "(includes SIMULATED data)" | Simulated findings were asked for | Never send that file as real evidence |
+| No POA&M section | Your role does not hold `reports:export` | Ask a Vulnerability Manager or Auditor |
+| `NOTE NIST schema check skipped` | `make demo-poam` ran outside the backend's virtual environment | Activate it (`make install` first, if needed) and run it again |
+| A closed item missing | Its finding resolved before the window you chose | Choose a longer window |
+{: .caption="Table R17.1 · The POA&M export"}
+

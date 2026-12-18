@@ -7,3 +7,4 @@ mypy
 types-defusedxml
 bandit[toml]
 pip-audit
+jsonschema
