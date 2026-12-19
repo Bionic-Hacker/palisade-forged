@@ -287,12 +287,47 @@ ensure_observer() {
   say "  the $PALISADE_USER user is an Observer: it reads the scans it is named on, nothing else"
 }
 
+scanner_create() { # scanner_create <role id> : made over GMP as admin, the role attached by id
+  local out
+  # (gvmd --create-user without a built-in role would make an administrator.)
+  out=$(gmp_admin "<create_user><name>$SCANNER_USER</name><password>$PALISADE_SCANNER_PASSWORD</password><role id=\"$1\"/><comment>Palisade Forged: scans inside approved scopes (ADR-0023)</comment></create_user>")
+  gmp_ok <<<"$out" || fail "could not create the $SCANNER_USER user: $(gmp_ok <<<"$out" 2>&1)"
+}
+
+SCANNER_PROOF=""
+scanner_proven() { # scanner_proven <tries> : can it sign in, read its tasks, and not list users?
+  # gvmd's answer to a sign-in names only its built-in role types (Admin, Observer, User), so a
+  # custom role reads as empty there: the proof is what the account can do.
+  local auth="<authenticate><credentials><username>$SCANNER_USER</username><password>$PALISADE_SCANNER_PASSWORD</password></credentials></authenticate>"
+  local check answer
+  for _ in $(seq "$1"); do
+    check=$({ printf '<r>'; printf '%s<get_tasks/><get_users/>' "$auth" | compose exec -T gvmd socat -t 30 - UNIX-CONNECT:/run/gvmd/gvmd.sock; printf '</r>'; } 2>/dev/null) || check=""
+    answer=$(xml_get './authenticate_response' status <<<"$check" 2>/dev/null) || answer=""
+    if [[ "$answer" != 2* ]]; then
+      SCANNER_PROOF="it could not sign in (Greenbone answered ${answer:-nothing})"
+    elif [[ "$(xml_get './authenticate_response/role' <<<"$check" 2>/dev/null)" == *[Aa]dmin* ]]; then
+      SCANNER_PROOF="it signs in as an administrator"
+      return 1
+    elif answer=$(xml_get './get_tasks_response' status <<<"$check" 2>/dev/null) && [[ "$answer" != 2* ]]; then
+      SCANNER_PROOF="it cannot read its tasks (Greenbone answered ${answer:-nothing})"
+    elif answer=$(xml_get './get_users_response' status <<<"$check" 2>/dev/null) && [[ "$answer" == 2* ]]; then
+      SCANNER_PROOF="it can list Greenbone's users: its role allows more than scanning"
+      return 1
+    else
+      SCANNER_PROOF=""
+      return 0
+    fi
+    [[ "$1" -gt 1 ]] && sleep 5
+  done
+  return 1
+}
+
 ensure_scanner() {
   # The scan-only account (ADR-0023): a Greenbone role holding only the commands a scan needs,
   # and one user with that role. Palisade's worker alone holds its login (make scan-login).
   # shellcheck disable=SC1091
   source "$STATE/greenbone.env"
-  local role out command check answer
+  local role out command
   # Looked up by exact name over the whole list: gvmd's name filter has not matched reliably here.
   role=$(gmp_admin '<get_roles filter="rows=-1"/>' | named_id role "$SCANNER_ROLE")
   if [[ -z "$role" ]]; then
@@ -306,46 +341,17 @@ ensure_scanner() {
   fi
   if compose exec -T -u gvmd gvmd gvmd --get-users 2>/dev/null | grep -qx "$SCANNER_USER"; then
     compose exec -T -u gvmd gvmd gvmd --user="$SCANNER_USER" --new-password="$PALISADE_SCANNER_PASSWORD" >/dev/null
+    if ! scanner_proven 1; then
+      # An account from before this check (or made by hand) that cannot do what a scan needs:
+      # removed, with anything it owned handed to admin, and made again below.
+      compose exec -T -u gvmd gvmd gvmd --delete-user="$SCANNER_USER" --inheritor=admin >/dev/null
+      say "  remade the $SCANNER_USER user: it could not do what a scan needs ($SCANNER_PROOF)"
+      scanner_create "$role"
+    fi
   else
-    # Created over GMP as admin, with the role attached by its id. (gvmd --create-user without
-    # --role would make an administrator, and its --role is for Greenbone's built-in roles.)
-    out=$(gmp_admin "<create_user><name>$SCANNER_USER</name><password>$PALISADE_SCANNER_PASSWORD</password><role id=\"$role\"/><comment>Palisade Forged: scans inside approved scopes (ADR-0023)</comment></create_user>")
-    gmp_ok <<<"$out" || fail "could not create the $SCANNER_USER user: $(gmp_ok <<<"$out" 2>&1)"
+    scanner_create "$role"
   fi
-  # Its only role must be the scan-only one: read as admin, and repaired by id if not.
-  local roles user_id
-  out=$(gmp_admin '<get_users filter="rows=-1"/>')
-  user_id=$(named_id user "$SCANNER_USER" <<<"$out")
-  [[ -n "$user_id" ]] || fail "Greenbone does not list the $SCANNER_USER user"
-  roles=$(python3 -c '
-import sys
-import xml.etree.ElementTree as ET  # the local gvmd this script started
-root = ET.fromstring(sys.stdin.read())
-user = next((u for u in root.iter("user") if u.findtext("name") == sys.argv[1]), None)
-print(",".join(sorted((r.findtext("name") or "") for r in user.iterfind("role"))) if user is not None else "")
-' "$SCANNER_USER" <<<"$out")
-  if [[ "$roles" != "$SCANNER_ROLE" ]]; then
-    out=$(gmp_admin "<modify_user user_id=\"$user_id\"><name>$SCANNER_USER</name><role id=\"$role\"/></modify_user>")
-    gmp_ok <<<"$out" || fail "could not give the $SCANNER_USER user only the $SCANNER_ROLE role (it has: ${roles:-none}): $(gmp_ok <<<"$out" 2>&1)"
-    say "  gave the $SCANNER_USER user only the $SCANNER_ROLE role (it had: ${roles:-none})"
-  fi
-  # Proved by signing in as it. gvmd's answer to a sign-in names only its built-in role types
-  # (Admin, Observer, User), so a custom role reads as empty there: the proof is what the account
-  # can do. It must sign in, read its own tasks, and be refused listing Greenbone's users.
-  local auth="<authenticate><credentials><username>$SCANNER_USER</username><password>$PALISADE_SCANNER_PASSWORD</password></credentials></authenticate>"
-  for _ in $(seq 12); do
-    check=$({ printf '<r>'; printf '%s<get_tasks/><get_users/>' "$auth" | compose exec -T gvmd socat -t 30 - UNIX-CONNECT:/run/gvmd/gvmd.sock; printf '</r>'; } 2>/dev/null) || check=""
-    answer=$(xml_get './authenticate_response' status <<<"$check" 2>/dev/null) || answer=""
-    [[ "$answer" == 2* ]] && break
-    sleep 5
-  done
-  [[ "$answer" == 2* ]] || fail "the $SCANNER_USER user could not sign in to Greenbone (it answered: ${answer:-nothing}): docker logs palisade-greenbone-gvmd-1"
-  answer=$(xml_get './authenticate_response/role' <<<"$check" 2>/dev/null) || answer=""
-  [[ "${answer,,}" != *admin* ]] || fail "the $SCANNER_USER user signs in as '$answer': Palisade never scans with an administrator"
-  answer=$(xml_get './get_tasks_response' status <<<"$check" 2>/dev/null) || answer=""
-  [[ "$answer" == 2* ]] || fail "the $SCANNER_USER user cannot read its tasks (Greenbone answered ${answer:-nothing}): its role is missing permissions; delete the $SCANNER_ROLE role in Greenbone, then make greenbone"
-  answer=$(xml_get './get_users_response' status <<<"$check" 2>/dev/null) || answer=""
-  [[ "$answer" != 2* ]] || fail "the $SCANNER_USER user can list Greenbone's users: its role allows more than scanning"
+  scanner_proven 12 || fail "the $SCANNER_USER user is not ready to scan: $SCANNER_PROOF"
   say "  the $SCANNER_USER user can start and stop its own scans, nothing else (make scan-login stores it for the worker)"
 }
 
