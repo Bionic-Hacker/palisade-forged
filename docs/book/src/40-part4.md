@@ -572,5 +572,6 @@ When Palisade should scan with Greenbone on its own, inside agreed networks and 
 | Failed: "… is a Greenbone administrator" | The stored scan login is an admin account | Store `palisade-scanner`'s login instead |
 | Failed: "Greenbone refused create_task (400: Permission denied)" | The scan account's role is missing a permission | `make greenbone` again: it recreates and checks the role |
 | A public range refused | Public addresses are off in this deployment | Scan only what you own; an owner sets `PALISADE_SCAN_ALLOW_PUBLIC=true` if that is truly intended |
+| "has no Greenbone integration called …" from `make scan-login` | The name does not match | Use one of the names it lists, in quotes |
 | "That is the reading (Observer) account" from `make scan-login` | The Observer's login was given as the scan login | Use `palisade-scanner` |
 {: .caption="Table R19.1 · Scans under approval"}

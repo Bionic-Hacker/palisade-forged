@@ -306,15 +306,42 @@ ensure_scanner() {
   if compose exec -T -u gvmd gvmd gvmd --get-users 2>/dev/null | grep -qx "$SCANNER_USER"; then
     compose exec -T -u gvmd gvmd gvmd --user="$SCANNER_USER" --new-password="$PALISADE_SCANNER_PASSWORD" >/dev/null
   else
-    compose exec -T -u gvmd gvmd gvmd --create-user="$SCANNER_USER" \
-      --password="$PALISADE_SCANNER_PASSWORD" --role="$SCANNER_ROLE" >/dev/null
+    # Created over GMP as admin, with the role attached by its id. (gvmd --create-user without
+    # --role would make an administrator, and its --role is for Greenbone's built-in roles.)
+    out=$(gmp_admin "<create_user><name>$SCANNER_USER</name><password>$PALISADE_SCANNER_PASSWORD</password><role id=\"$role\"/><comment>Palisade Forged: scans inside approved scopes (ADR-0023)</comment></create_user>")
+    gmp_ok <<<"$out" || fail "could not create the $SCANNER_USER user: $(gmp_ok <<<"$out" 2>&1)"
   fi
-  # Proved by signing in as it: the role must be the scan-only one, and a command outside it
-  # (listing users) must be refused.
+  # Its only role must be the scan-only one: read as admin, and repaired by id if not.
+  local roles user_id
+  out=$(gmp_admin "<get_users filter=\"name=$SCANNER_USER rows=1\"/>")
+  user_id=$(xml_get ".//user" id <<<"$out")
+  [[ -n "$user_id" ]] || fail "Greenbone does not list the $SCANNER_USER user"
+  roles=$(python3 -c '
+import sys
+import xml.etree.ElementTree as ET  # the local gvmd this script started
+root = ET.fromstring(sys.stdin.read())
+print(",".join(sorted((r.findtext("name") or "") for r in root.iterfind(".//user/role"))))
+' <<<"$out")
+  if [[ "$roles" != "$SCANNER_ROLE" ]]; then
+    out=$(gmp_admin "<modify_user user_id=\"$user_id\"><name>$SCANNER_USER</name><role id=\"$role\"/></modify_user>")
+    gmp_ok <<<"$out" || fail "could not give the $SCANNER_USER user only the $SCANNER_ROLE role (it has: ${roles:-none}): $(gmp_ok <<<"$out" 2>&1)"
+    say "  gave the $SCANNER_USER user only the $SCANNER_ROLE role (it had: ${roles:-none})"
+  fi
+  # Proved by signing in as it. gvmd's answer to a sign-in names only its built-in role types
+  # (Admin, Observer, User), so a custom role reads as empty there: the proof is what the account
+  # can do. It must sign in, read its own tasks, and be refused listing Greenbone's users.
   local auth="<authenticate><credentials><username>$SCANNER_USER</username><password>$PALISADE_SCANNER_PASSWORD</password></credentials></authenticate>"
-  check=$({ printf '<r>'; printf '%s<get_users/>' "$auth" | compose exec -T gvmd socat -t 30 - UNIX-CONNECT:/run/gvmd/gvmd.sock; printf '</r>'; } 2>/dev/null) || check=""
+  for _ in $(seq 12); do
+    check=$({ printf '<r>'; printf '%s<get_tasks/><get_users/>' "$auth" | compose exec -T gvmd socat -t 30 - UNIX-CONNECT:/run/gvmd/gvmd.sock; printf '</r>'; } 2>/dev/null) || check=""
+    answer=$(xml_get './authenticate_response' status <<<"$check" 2>/dev/null) || answer=""
+    [[ "$answer" == 2* ]] && break
+    sleep 5
+  done
+  [[ "$answer" == 2* ]] || fail "the $SCANNER_USER user could not sign in to Greenbone (it answered: ${answer:-nothing}): docker logs palisade-greenbone-gvmd-1"
   answer=$(xml_get './authenticate_response/role' <<<"$check" 2>/dev/null) || answer=""
-  [[ "$answer" == "$SCANNER_ROLE" ]] || fail "the $SCANNER_USER user has the role '$answer', not $SCANNER_ROLE: remove it in Greenbone, then make greenbone"
+  [[ "${answer,,}" != *admin* ]] || fail "the $SCANNER_USER user signs in as '$answer': Palisade never scans with an administrator"
+  answer=$(xml_get './get_tasks_response' status <<<"$check" 2>/dev/null) || answer=""
+  [[ "$answer" == 2* ]] || fail "the $SCANNER_USER user cannot read its tasks (Greenbone answered ${answer:-nothing}): its role is missing permissions; delete the $SCANNER_ROLE role in Greenbone, then make greenbone"
   answer=$(xml_get './get_users_response' status <<<"$check" 2>/dev/null) || answer=""
   [[ "$answer" != 2* ]] || fail "the $SCANNER_USER user can list Greenbone's users: its role allows more than scanning"
   say "  the $SCANNER_USER user can start and stop its own scans, nothing else (make scan-login stores it for the worker)"

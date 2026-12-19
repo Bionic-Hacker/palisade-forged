@@ -613,3 +613,18 @@ def test_a_scan_survives_greenbone_being_unreachable_and_notes_an_interruption(
     gvmd.scanner_tasks()[0].status = "Interrupted"
     assert _tick().stopped == 1
     assert _the_run(db_client, eng, run["id"])["detail"] == "Greenbone reports the scan Interrupted"
+
+
+def test_scan_login_names_the_greenbone_integrations_when_the_name_is_wrong(
+    db_client: TestClient, eng: dict[str, str], gvmd: FakeGmp
+) -> None:
+    _live(db_client, eng, gvmd, login=False)
+    out = io.StringIO()
+    code = cli.main(
+        ["set-scan-login", "--tenant", "lab", "--integration", "Greenbone"],
+        settings=worker_settings(),
+        out=out,
+        stdin=io.StringIO(gvmd.login("palisade-scanner") + "\n"),
+    )
+    assert code == 2
+    assert "Its Greenbone integrations: 'Greenbone lab'" in out.getvalue()

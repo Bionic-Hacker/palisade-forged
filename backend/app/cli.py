@@ -279,7 +279,20 @@ def set_scan_login(
         select(Integration).where(Integration.name == name, Integration.connector == "openvas")
     )
     if integration is None:
+        names = sorted(
+            db.scalars(
+                select(Integration.name).where(
+                    Integration.connector == "openvas", Integration.disconnected_at.is_(None)
+                )
+            )
+        )
         print(f"Tenant {tenant_slug} has no Greenbone integration called {name!r}.", file=out)
+        print(
+            "Its Greenbone integrations: " + ", ".join(repr(n) for n in names)
+            if names
+            else "It has none yet: register Greenbone on Integrations first.",
+            file=out,
+        )
         return 2
     if integration.disconnected_at is not None:
         print(f"{name} is disconnected.", file=out)
