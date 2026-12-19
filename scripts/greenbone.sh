@@ -293,7 +293,8 @@ ensure_scanner() {
   # shellcheck disable=SC1091
   source "$STATE/greenbone.env"
   local role out command check answer
-  role=$(find_id "<get_roles filter=\"name=&quot;$SCANNER_ROLE&quot;\"/>" './/role')
+  # Looked up by exact name over the whole list: gvmd's name filter has not matched reliably here.
+  role=$(gmp_admin '<get_roles filter="rows=-1"/>' | named_id role "$SCANNER_ROLE")
   if [[ -z "$role" ]]; then
     out=$(gmp_admin "<create_role><name>$SCANNER_ROLE</name><comment>Palisade Forged: start scans inside an approved scope, nothing else</comment></create_role>")
     gmp_ok <<<"$out" || fail "could not create the $SCANNER_ROLE role"
@@ -313,15 +314,16 @@ ensure_scanner() {
   fi
   # Its only role must be the scan-only one: read as admin, and repaired by id if not.
   local roles user_id
-  out=$(gmp_admin "<get_users filter=\"name=$SCANNER_USER rows=1\"/>")
-  user_id=$(xml_get ".//user" id <<<"$out")
+  out=$(gmp_admin '<get_users filter="rows=-1"/>')
+  user_id=$(named_id user "$SCANNER_USER" <<<"$out")
   [[ -n "$user_id" ]] || fail "Greenbone does not list the $SCANNER_USER user"
   roles=$(python3 -c '
 import sys
 import xml.etree.ElementTree as ET  # the local gvmd this script started
 root = ET.fromstring(sys.stdin.read())
-print(",".join(sorted((r.findtext("name") or "") for r in root.iterfind(".//user/role"))))
-' <<<"$out")
+user = next((u for u in root.iter("user") if u.findtext("name") == sys.argv[1]), None)
+print(",".join(sorted((r.findtext("name") or "") for r in user.iterfind("role"))) if user is not None else "")
+' "$SCANNER_USER" <<<"$out")
   if [[ "$roles" != "$SCANNER_ROLE" ]]; then
     out=$(gmp_admin "<modify_user user_id=\"$user_id\"><name>$SCANNER_USER</name><role id=\"$role\"/></modify_user>")
     gmp_ok <<<"$out" || fail "could not give the $SCANNER_USER user only the $SCANNER_ROLE role (it has: ${roles:-none}): $(gmp_ok <<<"$out" 2>&1)"
@@ -506,6 +508,15 @@ share_with_observer() { # share_with_observer <task id> : let the Observer read 
   out=$(gmp_admin "<create_permission><name>get_tasks</name><subject id=\"$user\"><type>user</type></subject><resource id=\"$task\"><type>task</type></resource><comment>Palisade Forged: the Observer reads this task</comment></create_permission>")
   gmp_ok <<<"$out" || fail "could not let $PALISADE_USER read task $task"
   observer_sees "$task" || fail "$PALISADE_USER still cannot see task $task after it was shared: docker logs palisade-greenbone-gvmd-1"
+}
+
+named_id() { # named_id <element> <exact name> : the id of the one whose <name> is exactly that
+  python3 -c '
+import sys
+import xml.etree.ElementTree as ET  # the local gvmd this script started
+root = ET.fromstring(sys.stdin.read())
+print(next((e.get("id") or "" for e in root.iter(sys.argv[1]) if e.findtext("name") == sys.argv[2]), ""))
+' "$@"
 }
 
 find_id() { # find_id <get command> <path> : the id of the first match, or nothing
