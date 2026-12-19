@@ -78,6 +78,13 @@ class Integration(Base):
             "(credential_sealed IS NULL) = (credential_fingerprint IS NULL)",
             name="credential_fingerprint_matches",
         ),
+        # Greenbone's scan-only login (ADR-0023): sealed under the worker's key, wiped with the
+        # other credential when the integration is disconnected.
+        CheckConstraint(
+            "(scan_credential_sealed IS NULL) = (scan_credential_fingerprint IS NULL) AND "
+            "(status <> 'DISCONNECTED' OR scan_credential_sealed IS NULL)",
+            name="scan_credential_consistent",
+        ),
         CheckConstraint(
             "tls_pin_sha256 IS NULL OR tls_pin_sha256 ~ '^[0-9a-f]{64}$'", name="tls_pin_format"
         ),
@@ -108,6 +115,11 @@ class Integration(Base):
     credential_sealed: Mapped[bytes | None] = mapped_column(LargeBinary)
     credential_fingerprint: Mapped[str | None] = mapped_column(String(32))
     credential_set_at: Mapped[datetime | None] = timestamp()
+    # Greenbone's scan-only login (ADR-0023). Sealed by app.security.secrets.ScanBox under a key
+    # only the worker holds: the API stores the bytes with the row but cannot open them.
+    scan_credential_sealed: Mapped[bytes | None] = mapped_column(LargeBinary)
+    scan_credential_fingerprint: Mapped[str | None] = mapped_column(String(32))
+    scan_credential_set_at: Mapped[datetime | None] = timestamp()
     # The SHA-256 of the one certificate this server may present (ADR-0009). When set, it
     # replaces the CA check: a self-signed lab tool is trusted exactly, never "verify off".
     tls_pin_sha256: Mapped[str | None] = mapped_column(String(64))

@@ -17,6 +17,9 @@ its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 > port becomes a network finding with the same BOD 26-04 deadline, exceptions and report as any
 > other, and resolves only when its host is scanned again without it
 > ([ADR-0017](docs/adr/0017-greenbone-network-scanning.md), [runbook](docs/runbooks/greenbone-lab.md)).
+> Palisade can now start Greenbone scans itself, only inside a scope a second person approved,
+> at its hours, with a scan-only account that only the worker holds
+> ([ADR-0023](docs/adr/0023-scans-under-approval.md)).
 > The database runs PostgreSQL 18, with a tested `make upgrade-db`
 > ([ADR-0016](docs/adr/0016-postgresql-18.md)).
 >

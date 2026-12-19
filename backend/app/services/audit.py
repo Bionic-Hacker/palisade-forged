@@ -79,6 +79,16 @@ class AuditAction(StrEnum):
     REPORT_EXPORTED = "report.exported"
     FINDING_EVALUATED = "finding.evaluated"  # FedRAMP's LEV, IRV and PAIN (ADR-0022)
     FEDRAMP_SETTINGS_CHANGED = "fedramp.settings_changed"
+    # Scans under approval (ADR-0023)
+    SCAN_SCOPE_ACTIVATED = "scan.scope_activated"
+    SCAN_SCOPE_RETIRED = "scan.scope_retired"
+    SCAN_REQUESTED = "scan.requested"
+    SCAN_CANCELLED = "scan.cancelled"
+    SCAN_STARTED = "scan.started"
+    SCAN_FINISHED = "scan.finished"
+    SCAN_STOPPED = "scan.stopped"
+    SCAN_FAILED = "scan.failed"
+    SCAN_LOGIN_SET = "integration.scan_login_set"  # nosec B105
 
 
 @dataclass(frozen=True)

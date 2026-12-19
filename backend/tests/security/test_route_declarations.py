@@ -96,6 +96,11 @@ EXPECTED_ACCESS: dict[str, str] = {
     "GET /api/v1/fedramp/settings": "reports:read",
     "PUT /api/v1/fedramp/settings": "reports:configure",
     "GET /api/v1/fedramp/reports/{kind}": "reports:export",
+    "GET /api/v1/scans": "scans:read",
+    "POST /api/v1/scans/scopes": "scans:configure",
+    "POST /api/v1/scans/scopes/{scope_id}/retire": "scans:configure",
+    "POST /api/v1/scans/runs": "scans:run",
+    "POST /api/v1/scans/runs/{run_id}/cancel": "scans:run",
     "GET /api/v1/vulnerabilities/{vulnerability_id}": "vulnerabilities:read",
 }
 

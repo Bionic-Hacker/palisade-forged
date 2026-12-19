@@ -59,6 +59,9 @@ class IntegrationOut(BaseModel):
     credential_set: bool
     credential_fingerprint: str | None
     credential_set_at: datetime | None
+    # Greenbone's scan-only login (ADR-0023): set or not, never readable by the API.
+    scan_login_set: bool = False
+    scan_login_set_at: datetime | None = None
     health: Health
     health_detail: str | None
     last_checked_at: datetime | None

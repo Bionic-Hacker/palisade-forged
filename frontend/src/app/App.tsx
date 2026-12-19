@@ -12,6 +12,7 @@ import { Overview } from "../pages/Overview";
 import { Planned } from "../pages/Planned";
 import { Exceptions } from "../pages/Exceptions";
 import { Report } from "../pages/Report";
+import { Scans } from "../pages/Scans";
 import { Vulnerabilities } from "../pages/Vulnerabilities";
 import { NAVIGATION } from "../shell/navigation";
 import { Shell } from "../shell/Shell";
@@ -25,6 +26,7 @@ const BUILT: Record<string, (profile: Profile) => ReactElement> = {
   "/detections": () => <Detections />,
   "/vulnerabilities": () => <Vulnerabilities />,
   "/exceptions": () => <Exceptions />,
+  "/scans": () => <Scans />,
   "/report": () => <Report />,
   "/integrations": () => <Integrations />,
   "/audit": () => <AuditLog />,

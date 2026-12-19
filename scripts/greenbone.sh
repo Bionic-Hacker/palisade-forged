@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Greenbone Community Edition (OpenVAS) beside Palisade Forged (docs/runbooks/greenbone-lab.md).
 #
-#   make greenbone          start it, create the read-only `palisade` observer, print the login
+#   make greenbone          start it, create the read-only `palisade` observer and the scan-only
+#                           `palisade-scanner` account (ADR-0023), print the login
 #   make greenbone-login    print what to type into Palisade Forged again
 #   make greenbone-wait     wait until the feed has loaded (a first start: 30 minutes to hours)
 #   make greenbone-scan     scan Palisade's tools network (waits for the feed on a first start)
 #   make greenbone-status   what is running, and the scan's progress
 #   make greenbone-down     stop it (data kept)
 #   make greenbone-destroy  stop it and delete its data, feed, certificate and lab passwords
+#   scripts/greenbone.sh scanner-login   print the scan-only login for make scan-login
 #   scripts/greenbone.sh fixture load|rescan|delete <name>   (or: fixture purge)
 #                           the smoke test's imported report (a reserved test address only)
 #
@@ -29,6 +31,12 @@ LAB="$PWD/lab/greenbone"
 UPSTREAM="$LAB/upstream"
 STATE="$LAB/state"
 PALISADE_USER="palisade"
+SCANNER_USER="palisade-scanner"
+SCANNER_ROLE="Palisade Scanner"
+# What starting a scan needs, and nothing more (ADR-0023): no delete_*, no users, no scanners,
+# no settings. modify_task is only for naming the Observer on its own tasks (gvmd ignores
+# observers inside create_task).
+SCANNER_COMMANDS="authenticate get_tasks get_targets get_configs get_scanners get_port_lists create_target create_task modify_task start_task stop_task"
 SCAN_CONFIG="daba56c8-73ec-11df-a475-002264764cea" # Full and fast (Greenbone's feed)
 PORT_LIST="33d0cd82-57c6-11e1-8ed1-406186ea4fc5"   # All IANA assigned TCP (Greenbone's feed)
 SCANNER="08b69003-5fc2-4037-a479-93b440211c73"     # OpenVAS Default (built in)
@@ -188,6 +196,10 @@ write_state() {
     # this user's only (700), so nobody else on the machine can reach the key.
     chmod 644 "$STATE/gmp.pem"
   fi
+  # A lab set up before ADR-0023 has no scan-only account's password yet: add one.
+  if ! grep -q '^PALISADE_SCANNER_PASSWORD=' "$STATE/greenbone.env"; then
+    echo "PALISADE_SCANNER_PASSWORD=$(password)" >>"$STATE/greenbone.env"
+  fi
   # shellcheck disable=SC1091  # generated just above
   source "$STATE/greenbone.env"
 }
@@ -273,6 +285,74 @@ ensure_observer() {
     fail "the $PALISADE_USER user has the role '$role', not Observer: remove it in Greenbone, then make greenbone"
   fi
   say "  the $PALISADE_USER user is an Observer: it reads the scans it is named on, nothing else"
+}
+
+scanner_create() { # scanner_create <role id> : made over GMP as admin, the role attached by id
+  local out
+  # (gvmd --create-user without a built-in role would make an administrator.)
+  out=$(gmp_admin "<create_user><name>$SCANNER_USER</name><password>$PALISADE_SCANNER_PASSWORD</password><role id=\"$1\"/><comment>Palisade Forged: scans inside approved scopes (ADR-0023)</comment></create_user>")
+  gmp_ok <<<"$out" || fail "could not create the $SCANNER_USER user: $(gmp_ok <<<"$out" 2>&1)"
+}
+
+SCANNER_PROOF=""
+scanner_proven() { # scanner_proven <tries> : can it sign in, read its tasks, and not list users?
+  # gvmd's answer to a sign-in names only its built-in role types (Admin, Observer, User), so a
+  # custom role reads as empty there: the proof is what the account can do.
+  local auth="<authenticate><credentials><username>$SCANNER_USER</username><password>$PALISADE_SCANNER_PASSWORD</password></credentials></authenticate>"
+  local check answer
+  for _ in $(seq "$1"); do
+    check=$({ printf '<r>'; printf '%s<get_tasks/><get_users/>' "$auth" | compose exec -T gvmd socat -t 30 - UNIX-CONNECT:/run/gvmd/gvmd.sock; printf '</r>'; } 2>/dev/null) || check=""
+    answer=$(xml_get './authenticate_response' status <<<"$check" 2>/dev/null) || answer=""
+    if [[ "$answer" != 2* ]]; then
+      SCANNER_PROOF="it could not sign in (Greenbone answered ${answer:-nothing})"
+    elif [[ "$(xml_get './authenticate_response/role' <<<"$check" 2>/dev/null)" == *[Aa]dmin* ]]; then
+      SCANNER_PROOF="it signs in as an administrator"
+      return 1
+    elif answer=$(xml_get './get_tasks_response' status <<<"$check" 2>/dev/null) && [[ "$answer" != 2* ]]; then
+      SCANNER_PROOF="it cannot read its tasks (Greenbone answered ${answer:-nothing})"
+    elif answer=$(xml_get './get_users_response' status <<<"$check" 2>/dev/null) && [[ "$answer" == 2* ]]; then
+      SCANNER_PROOF="it can list Greenbone's users: its role allows more than scanning"
+      return 1
+    else
+      SCANNER_PROOF=""
+      return 0
+    fi
+    [[ "$1" -gt 1 ]] && sleep 5
+  done
+  return 1
+}
+
+ensure_scanner() {
+  # The scan-only account (ADR-0023): a Greenbone role holding only the commands a scan needs,
+  # and one user with that role. Palisade's worker alone holds its login (make scan-login).
+  # shellcheck disable=SC1091
+  source "$STATE/greenbone.env"
+  local role out command
+  # Looked up by exact name over the whole list: gvmd's name filter has not matched reliably here.
+  role=$(gmp_admin '<get_roles filter="rows=-1"/>' | named_id role "$SCANNER_ROLE")
+  if [[ -z "$role" ]]; then
+    out=$(gmp_admin "<create_role><name>$SCANNER_ROLE</name><comment>Palisade Forged: start scans inside an approved scope, nothing else</comment></create_role>")
+    gmp_ok <<<"$out" || fail "could not create the $SCANNER_ROLE role"
+    role=$(xml_get './/create_role_response' id <<<"$out")
+    for command in $SCANNER_COMMANDS; do
+      out=$(gmp_admin "<create_permission><name>$command</name><subject id=\"$role\"><type>role</type></subject><comment>Palisade Forged scan-only account</comment></create_permission>")
+      gmp_ok <<<"$out" || fail "could not give the $SCANNER_ROLE role $command"
+    done
+  fi
+  if compose exec -T -u gvmd gvmd gvmd --get-users 2>/dev/null | grep -qx "$SCANNER_USER"; then
+    compose exec -T -u gvmd gvmd gvmd --user="$SCANNER_USER" --new-password="$PALISADE_SCANNER_PASSWORD" >/dev/null
+    if ! scanner_proven 1; then
+      # An account from before this check (or made by hand) that cannot do what a scan needs:
+      # removed, with anything it owned handed to admin, and made again below.
+      compose exec -T -u gvmd gvmd gvmd --delete-user="$SCANNER_USER" --inheritor=admin >/dev/null
+      say "  remade the $SCANNER_USER user: it could not do what a scan needs ($SCANNER_PROOF)"
+      scanner_create "$role"
+    fi
+  else
+    scanner_create "$role"
+  fi
+  scanner_proven 12 || fail "the $SCANNER_USER user is not ready to scan: $SCANNER_PROOF"
+  say "  the $SCANNER_USER user can start and stop its own scans, nothing else (make scan-login stores it for the worker)"
 }
 
 feed_ready() {
@@ -434,6 +514,15 @@ share_with_observer() { # share_with_observer <task id> : let the Observer read 
   out=$(gmp_admin "<create_permission><name>get_tasks</name><subject id=\"$user\"><type>user</type></subject><resource id=\"$task\"><type>task</type></resource><comment>Palisade Forged: the Observer reads this task</comment></create_permission>")
   gmp_ok <<<"$out" || fail "could not let $PALISADE_USER read task $task"
   observer_sees "$task" || fail "$PALISADE_USER still cannot see task $task after it was shared: docker logs palisade-greenbone-gvmd-1"
+}
+
+named_id() { # named_id <element> <exact name> : the id of the one whose <name> is exactly that
+  python3 -c '
+import sys
+import xml.etree.ElementTree as ET  # the local gvmd this script started
+root = ET.fromstring(sys.stdin.read())
+print(next((e.get("id") or "" for e in root.iter(sys.argv[1]) if e.findtext("name") == sys.argv[2]), ""))
+' "$@"
 }
 
 find_id() { # find_id <get command> <path> : the id of the first match, or nothing
@@ -604,6 +693,8 @@ Then on the new integration: Certificate > Read the server's certificate.
 Trust it only if its SHA-256 is exactly:
   $(fingerprint)
 Then Check health. To have something to import, run a scan: make greenbone-scan
+To let Palisade start scans itself (ADR-0023): make scan-key, then
+  make scan-login INTEGRATION="<the integration's name>"   (the scan-only palisade-scanner)
 (a first start loads the feed for 30 minutes to several hours before the scan can begin).
 EOF
 }
@@ -617,13 +708,22 @@ case "${1:-up}" in
     clear_stale_network
     compose up -d --quiet-pull
     wait_for_gvmd
-    say "Creating the read-only observer..."
+    say "Creating the read-only observer and the scan-only account..."
     ensure_observer
+    ensure_scanner
     login
     ;;
   login)
     [[ -f "$STATE/greenbone.env" ]] || fail "Greenbone has not been set up here yet: make greenbone"
     login
+    ;;
+  scanner-login)
+    # For make scan-login: one line, username:password, on standard output only.
+    [[ -f "$STATE/greenbone.env" ]] || fail "Greenbone has not been set up here yet: make greenbone"
+    grep -q '^PALISADE_SCANNER_PASSWORD=' "$STATE/greenbone.env" || fail "this lab has no scan-only account yet: make greenbone"
+    # shellcheck disable=SC1091
+    source "$STATE/greenbone.env"
+    printf '%s:%s\n' "$SCANNER_USER" "$PALISADE_SCANNER_PASSWORD"
     ;;
   fingerprint)
     [[ -f "$STATE/gmp.crt" ]] || fail "Greenbone has not been set up here yet: make greenbone"

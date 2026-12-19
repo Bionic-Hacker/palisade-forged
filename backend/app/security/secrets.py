@@ -32,6 +32,7 @@ from pydantic import SecretStr
 from app.core.config import Settings
 
 _PURPOSE = b"palisade.integration-credentials.v1"
+_SCAN_PURPOSE = b"palisade.scan-credentials.v1"
 
 
 class CredentialError(RuntimeError):
@@ -48,9 +49,9 @@ class _Keys:
     mac: bytes
 
     @classmethod
-    def derive(cls, master: SecretStr) -> _Keys:
+    def derive(cls, master: SecretStr, purpose: bytes = _PURPOSE) -> _Keys:
         material = base64.urlsafe_b64decode(master.get_secret_value().encode())
-        derived = HKDF(algorithm=hashes.SHA256(), length=64, salt=None, info=_PURPOSE).derive(
+        derived = HKDF(algorithm=hashes.SHA256(), length=64, salt=None, info=purpose).derive(
             material
         )
         return cls(Fernet(base64.urlsafe_b64encode(derived[:32])), derived[32:])
@@ -110,4 +111,36 @@ class SecretBox:
         """A short label so people can tell which credential is set. Keyed, so a weak password
         cannot be guessed offline from it (and it changes when the key rotates)."""
         digest = hmac.new(self._current.mac, secret.encode(), hashlib.sha256).hexdigest()
+        return "hmac:" + digest[:12]
+
+
+class ScanBox:
+    """Greenbone's scan-only login at rest (ADR-0023).
+
+    Sealed under PALISADE_SCAN_CREDENTIAL_KEY, a key of its own that only the worker is given:
+    the API reads the sealed bytes with the integration row but cannot open them, so it can never
+    sign in to Greenbone as the scanner. Bound to its integration like every credential.
+    """
+
+    def __init__(self, settings: Settings) -> None:
+        key = settings.scan_credential_key
+        if key is None:
+            raise CredentialError("PALISADE_SCAN_CREDENTIAL_KEY is not set (make scan-key)")
+        self._keys = _Keys.derive(key, _SCAN_PURPOSE)
+
+    def seal(self, secret: str, *, integration_id: uuid.UUID, tenant_id: uuid.UUID) -> bytes:
+        token = self._keys.fernet.encrypt(secret.encode())
+        return self._keys.tag(_binding(integration_id, tenant_id), token) + token
+
+    def open(self, sealed: bytes, *, integration_id: uuid.UUID, tenant_id: uuid.UUID) -> str:
+        plain = self._keys.open(_binding(integration_id, tenant_id), sealed)
+        if plain is None:
+            raise CredentialError(
+                "the scan login was sealed under another key, or for another integration: "
+                "set it again (make scan-login)"
+            )
+        return plain
+
+    def fingerprint(self, secret: str) -> str:
+        digest = hmac.new(self._keys.mac, secret.encode(), hashlib.sha256).hexdigest()
         return "hmac:" + digest[:12]

@@ -25,6 +25,7 @@ from app.security.secrets import SecretBox
 from app.services.approvals import ApprovalService
 from app.services.exceptions import ExceptionService
 from app.services.integrations import IntegrationService
+from app.services.scans import ScanService
 from app.services.users import UserService
 
 router = APIRouter(prefix="/approvals", tags=["approvals"])
@@ -48,6 +49,7 @@ def get_approval_service(
             **users.approval_executors(),
             **integrations.approval_executors(),
             **ExceptionService(db=db, settings=settings, ctx=ctx).approval_executors(),
+            **ScanService(db=db, settings=settings, ctx=ctx).approval_executors(),
         },
     )
 

@@ -263,6 +263,8 @@ export interface Integration {
   tls_trusted: boolean;
   credential_set: boolean;
   credential_fingerprint: string | null;
+  /** Greenbone's scan-only login is stored for the worker (ADR-0023); never readable here. */
+  scan_login_set?: boolean;
   health: Health;
   health_detail: string | null;
   last_checked_at: string | null;
@@ -1149,3 +1151,128 @@ export const isFedrampSettings: Validator<FedrampSettings> = (
     unevaluated: num,
   }) &&
   (CLASSES as unknown[]).includes(b["certification_class"]);
+
+// --- Scans under approval (ADR-0023) ---------------------------------------------------------
+
+export type RunStatus =
+  | "QUEUED"
+  | "RUNNING"
+  | "DONE"
+  | "STOPPED"
+  | "FAILED"
+  | "CANCELLED";
+const RUN_STATUSES: RunStatus[] = ["QUEUED", "RUNNING", "DONE", "STOPPED", "FAILED", "CANCELLED"];
+
+export interface ScanScope {
+  id: string;
+  integration_id: string;
+  integration_name: string;
+  simulated: boolean;
+  name: string;
+  networks: string[];
+  excluded: string[];
+  addresses: number;
+  days: number;
+  start_minute: number;
+  end_minute: number;
+  timezone: string;
+  hours: string;
+  open_now: boolean;
+  next_open: string | null;
+  cadence_days: number | null;
+  next_run_at: string | null;
+  status: "ACTIVE" | "RETIRED";
+  proposed_by: string;
+  approved_by: string;
+  created_at: string;
+  replaces_id: string | null;
+  retired_at: string | null;
+  retired_by: string | null;
+}
+
+export interface ScanRun {
+  id: string;
+  scope_id: string;
+  scope_name: string;
+  integration_id: string;
+  targets: string[];
+  status: RunStatus;
+  requested_by: string;
+  reason: string | null;
+  requested_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  progress: number | null;
+  stop_requested: boolean;
+  stopped_by: string | null;
+  detail: string | null;
+  gmp_task_id: string | null;
+}
+
+export interface ScanOverview {
+  scopes: ScanScope[];
+  runs: ScanRun[];
+  scan_logins: Record<string, boolean>;
+}
+
+const isScanScope = (v: unknown): v is ScanScope =>
+  obj(v) &&
+  has(v, {
+    id: str,
+    integration_id: str,
+    integration_name: str,
+    simulated: bool,
+    name: str,
+    networks: strings,
+    excluded: strings,
+    addresses: num,
+    days: num,
+    start_minute: num,
+    end_minute: num,
+    timezone: str,
+    hours: str,
+    open_now: bool,
+    next_open: strOrNull,
+    cadence_days: numOrNull,
+    next_run_at: strOrNull,
+    proposed_by: str,
+    approved_by: str,
+    created_at: str,
+    replaces_id: strOrNull,
+    retired_at: strOrNull,
+    retired_by: strOrNull,
+  }) &&
+  (v["status"] === "ACTIVE" || v["status"] === "RETIRED");
+
+const isScanRun = (v: unknown): v is ScanRun =>
+  obj(v) &&
+  has(v, {
+    id: str,
+    scope_id: str,
+    scope_name: str,
+    integration_id: str,
+    targets: strings,
+    requested_by: str,
+    reason: strOrNull,
+    requested_at: str,
+    started_at: strOrNull,
+    finished_at: strOrNull,
+    progress: numOrNull,
+    stop_requested: bool,
+    stopped_by: strOrNull,
+    detail: strOrNull,
+    gmp_task_id: strOrNull,
+  }) &&
+  (RUN_STATUSES as unknown[]).includes(v["status"]);
+
+export const isScanRunRecord: Validator<ScanRun> = (b): b is ScanRun => isScanRun(b);
+export const isScanScopeRecord: Validator<ScanScope> = (b): b is ScanScope => isScanScope(b);
+
+export const isScanOverview: Validator<ScanOverview> = (b): b is ScanOverview =>
+  obj(b) &&
+  Array.isArray(b["scopes"]) &&
+  b["scopes"].every(isScanScope) &&
+  Array.isArray(b["runs"]) &&
+  b["runs"].every(isScanRun) &&
+  obj(b["scan_logins"]) &&
+  Object.values(b["scan_logins"]).every(bool);
