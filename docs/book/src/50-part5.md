@@ -44,6 +44,12 @@ The eight Dependabot pull requests open in mid-December (#49 to #56) were applie
 
 Two of the pull requests edited the same lines of `package-lock.json`, so the font update was re-resolved with npm rather than patched in. Re-resolving also moved a development-only copy of `semver` past a regular-expression denial-of-service advisory (GHSA-rfgr-cjwv-66j6), which leaves `npm audit` and `pip-audit` both reporting nothing. None of it ships to a browser: the advisory was in a lint tool's dependency.
 
+## Dependency upkeep, late December
+
+The eight Dependabot pull requests open at the end of December (#70 to #77) were applied together in one change, as before. On the backend: FastAPI 0.168.3, uvicorn 0.58.0, psycopg 3.3.10, urllib3 2.8.1, and boto3 1.45.5 with botocore 1.45.10 (the newest patch boto3 allows; Dependabot had picked 1.45.7). On the frontend: React Router 7.18.8, Vite 8.4.4, jsdom 31.3.0, typescript-eslint 8.76.0 and React's type definitions. The PostgreSQL 18 image moved to a newer build under the same tag, pinned by its new digest in the image files, in CI's test database and in `scripts/with-test-db.sh`, which Dependabot had left on the old one. Every package is still installed by hash, and `npm audit` and `pip-audit` report nothing.
+
+One of the eight, the React Router update, had failed CI's Wazuh end-to-end job: an audit record did not come back from Wazuh within the job's six-minute wait. That job never builds the interface, so the router could not cause it; it was a timing failure in the lab, and the combined change runs the job again.
+
 ## A test that expired
 
 On 16 December the frontend suite failed on a change that touched only the book. One test checks that a finding with accepted risk shows "Risk accepted" and that nothing in the table reads "overdue". The shared test finding carried a fixed deadline of 13 December, written when that date was two weeks away; once it passed, a second finding in the same table read "overdue by 4 days", and the test failed on every branch. Nothing in the product was wrong.
