@@ -17,6 +17,10 @@ its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 > port becomes a network finding with the same BOD 26-04 deadline, exceptions and report as any
 > other, and resolves only when its host is scanned again without it
 > ([ADR-0017](docs/adr/0017-greenbone-network-scanning.md), [runbook](docs/runbooks/greenbone-lab.md)).
+> AI security is designed as AI ControlPlane, a product area of the platform: an MCP gateway
+> that enforces which tools each agent may call, with human approval bound to the exact call
+> (ADRs [0024](docs/adr/0024-ai-controlplane-domain-and-agent-identity.md) to
+> [0029](docs/adr/0029-msp-delegated-access.md), Proposed).
 > The database runs PostgreSQL 18, with a tested `make upgrade-db`
 > ([ADR-0016](docs/adr/0016-postgresql-18.md)).
 >
