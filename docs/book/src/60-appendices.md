@@ -162,6 +162,12 @@ Installed by `make wazuh` from `lab/wazuh/palisade/palisade_rules.xml`. Rules 10
 | 0021 | The POA&M, exported in NIST OSCAL | 22 |
 | 0022 | FedRAMP's vulnerability evaluation and reports | 23 |
 | 0023 | Scans under approval, with a worker-only scan account | 24 |
+| 0024 | AI ControlPlane: the AI domain, agent identity and the MCP registry (Accepted) | 25 |
+| 0025 | The AI gateway, and the MCP it supports (Accepted) | 25 |
+| 0026 | The AI policy model: versioned, immutable, default deny (Accepted) | 25 |
+| 0027 | Human approval of tool calls as single-use execution grants (Accepted) | 25 |
+| 0028 | AI events in their own store, sealed into the audit chain (Accepted) | 25 |
+| 0029 | MSP delegated access across customer tenants (Accepted) | 25 |
 {: .caption="Table E.1 · Decision records in docs/adr/"}
 
 # F · Glossary {#app-f}

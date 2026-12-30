@@ -31,6 +31,23 @@ Execution changes the platform's most important security property. Today every t
 
 Rollback is a snapshot or backup taken before the change where one is possible, because many package upgrades cannot be cleanly reversed. Containment (isolating a host, blocking an address) belongs to incident response in Phase 5, not here.
 
+## AI ControlPlane: Phase 6, brought forward
+
+The owner decided at the end of December to make AI security a product area of Palisade Forged, named AI ControlPlane, beside Security Operations, Vulnerability Management and Governance and Risk, on one shared foundation of identity, tenancy, permissions, audit, integrations, policy and approvals. Phase 6 is brought forward and built as a second track beside Phases 3 and 4: nothing in them depends on it, and Phase 4's executor needs the same single-use grants it builds. Six decision records set the design before any code. They were reviewed together, which found five places where one record contradicted another or left a gap: an observe-mode rule that could have let a denied call through, a gateway database role too narrow for what the other records asked of it, content purging that broke the append-only event table, seals that could skip an event committed late, and a delegated MSP administrator who could have hidden their own access. Each was closed in the record itself, and all six were accepted on 30 December. The gateway's role now follows one rule: every write it can make records something or moves state toward deny, never toward allow.
+
+The guiding choice is to enforce on actions and observe on text. Whether a prompt is an injection can only be guessed; which tools an agent may call, with which arguments, after whose approval, can be enforced every time. So the first product is an MCP gateway, and prompt inspection comes later, described as detection and never as a guarantee.
+
+| Slice | What it adds | Decision |
+|---|---|---|
+| A1 | The AI domain; agents with Palisade-issued tokens; MCP servers as integrations; tools pinned by their definition's hash | ADR-0024 |
+| A2 | Policies as immutable versions, default deny, publication through four eyes, enforce or observe per rule | ADR-0026 |
+| A3 | `ai-gateway`: a separate process with its own database role and key; every write that role can make records something or moves state toward deny, never toward allow; MCP over Streamable HTTP; deny means the call never reaches the server | ADR-0025 |
+| A4 | Approval of a held call as a single-use grant bound to the exact call, re-checked before it runs | ADR-0027 |
+| A5 | AI events in their own append-only store, sealed into the audit chain, exported to Wazuh; the AI security dashboard | ADR-0028 |
+{: .caption="Table 25.1 · AI ControlPlane, Phase A"}
+
+Phase B adds model providers (OpenAI and Anthropic first, then Amazon Bedrock) with prompt and response inspection; Phase C adds AI application testing, RAG tenant-isolation checks and governance references to NIST AI RMF and ISO/IEC 42001, as evidence and never as compliance claims. A commercial track, Phase M, gives a managed service provider one sign-in across its customers through delegations each customer can see and revoke (ADR-0029), with single sign-on, tenant provisioning and usage counters.
+
 ## Dependency upkeep before Phase 3
 
 Before Phase 3 began, the Dependabot backlog, some of it from Phase 1, was cleared in one change, re-resolved against current releases rather than replayed from stale pull requests: 26 runtime and 25 development Python packages (FastAPI 0.165, cryptography 51, SQLAlchemy 2.1.9), React 19.3.1 and the frontend build and test tooling, and two GitHub Actions. ESLint 10 and TypeScript 7 stay held back, as Dependabot's configuration records, until the lint plugins support them. Dependabot now leaves PostgreSQL's major version alone, because that version follows Amazon RDS and moves with `make upgrade-db` (Chapter 19).
@@ -82,7 +99,7 @@ Nothing in Palisade's Dockerfiles needs it. They use multi-stage builds, `ARG` b
 | The scan key has no rotation slot | Rotating it means storing the scan login again | `make scan-key` on a new key, then `make scan-login` (ADR-0023) |
 | Palisade tracks a fix but cannot hand it over | The team that patches works in its own ticketing or RMM tool, so Palisade's deadline is retyped by hand | Phase 4: remediation plans and ticket hand-off |
 | Restore re-sends exported audit records | Wazuh may see records twice after a restore | Accepted: the chain check is unaffected and nothing is lost |
-{: .caption="Table 25.1 · Gaps carried into the next volume"}
+{: .caption="Table 25.2 · Gaps carried into the next volume"}
 
 ## How this book grows
 

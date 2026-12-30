@@ -107,7 +107,7 @@ The highest risk identified in Phase 0 is that Palisade holds credentials to the
 | TB2 | Browser → API | Session cookie, JWT, user input | Server-side authorization, CSRF header, input validation, strict CSP |
 | TB3 | API → PostgreSQL | Queries, personal data, credential ciphertext | Least-privilege roles, row-level security |
 | TB4 | API and worker → tools | Decrypted credentials, API calls | Read-only tool accounts for the API; the worker's one scan-only Greenbone account, for approved scopes only (ADR-0023); certificate pinning, SSRF-safe sessions, egress allow-list |
-| TB5–TB6 | API → AI gateway → model; model → tools | Prompts, tool calls | Planned with Phase 6 |
+| TB5–TB6 | Agents → AI gateway (TB5); AI gateway → MCP servers and model providers (TB6) | Agent tokens, tool calls, later prompts | Accepted (ADR-0025), built in slice A3: a separate gateway process with its own database role and key, default deny, fail closed |
 | TB7 | CI/CD → cloud | Deploy credentials | Planned with the AWS deployment |
 | TB8 | Platform → isolated labs | Test traffic | Labs on networks with no egress |
 | TB9 | Executor → endpoints | Approved remediation jobs | Proposed with Phase 4 (ADR-0019): a separate executor that pulls signed, approved jobs naming allowlisted playbooks |
@@ -139,7 +139,7 @@ Phase 0 laid out six phases, each ending with a tagged release, evidence and a s
 | 3 | Network vulnerability scanning with OpenVAS: import, approved scan scope and scheduling, rescan verification | Next |
 | 4 | Remediation: plans, hand-off to the fixing team's tools, verification by rescan; optional execution through a separate executor | Planned |
 | 5 | Security monitoring at depth: detection triage, incidents, endpoint response | Planned |
-| 6 | AI application security: gateway, RAG with per-user authorization, MCP tools, attack harness | Planned |
+| 6 | AI application security, now AI ControlPlane: agent and MCP inventory, an MCP gateway that enforces tool policy and human approval, AI events; later prompt inspection, RAG authorization, an attack harness | Accepted (ADR-0024 to ADR-0028); built as a track beside Phases 3 and 4 |
 | 7 | DevSecOps and governance: pipeline view, control crosswalk, risk register | Planned |
 | 8 | Deployment, hardening and validation in AWS; enterprise deployment design | Planned |
 {: .caption="Table 2.4 · Phases and status at the time of this volume"}

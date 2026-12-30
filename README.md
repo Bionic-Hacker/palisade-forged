@@ -20,6 +20,11 @@ its proven, tested security modules. SentinelEdge stays frozen at v1.0.0.
 > Palisade can now start Greenbone scans itself, only inside a scope a second person approved,
 > at its hours, with a scan-only account that only the worker holds
 > ([ADR-0023](docs/adr/0023-scans-under-approval.md)).
+>
+> AI security is designed as AI ControlPlane, a product area of the platform: an MCP gateway
+> that enforces which tools each agent may call, with human approval bound to the exact call
+> (ADRs [0024](docs/adr/0024-ai-controlplane-domain-and-agent-identity.md) to
+> [0029](docs/adr/0029-msp-delegated-access.md), Accepted).
 > The database runs PostgreSQL 18, with a tested `make upgrade-db`
 > ([ADR-0016](docs/adr/0016-postgresql-18.md)).
 >
