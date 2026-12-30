@@ -42,7 +42,7 @@ The guiding choice is to enforce on actions and observe on text. Whether a promp
 |---|---|---|
 | A1 | The AI domain; agents with Palisade-issued tokens; MCP servers as integrations; tools pinned by their definition's hash | ADR-0024 |
 | A2 | Policies as immutable versions, default deny, publication through four eyes, enforce or observe per rule | ADR-0026 |
-| A3 | `ai-gateway`: a separate process with its own database role and key; MCP over Streamable HTTP; deny means the call never reaches the server | ADR-0025 |
+| A3 | `ai-gateway`: a separate process with its own database role and key; every write that role can make records something or moves state toward deny, never toward allow; MCP over Streamable HTTP; deny means the call never reaches the server | ADR-0025 |
 | A4 | Approval of a held call as a single-use grant bound to the exact call, re-checked before it runs | ADR-0027 |
 | A5 | AI events in their own append-only store, sealed into the audit chain, exported to Wazuh; the AI security dashboard | ADR-0028 |
 {: .caption="Table 24.1 · AI ControlPlane, Phase A"}

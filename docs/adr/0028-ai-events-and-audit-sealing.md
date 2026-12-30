@@ -28,7 +28,8 @@ customer's SIEM, and their content (prompts, tool arguments, results) may hold c
 3. **What goes straight into the chain** (decisions people care about, at human volume): agent
    registration, suspension and token issue or revocation; MCP server and tool approval,
    quarantine and blocking; policy drafts and publication; approval requests and decisions; grant
-   consumption and voiding; and configuration changes.
+   consumption and voiding; and configuration changes. The gateway writes its share of these only
+   through `palisade.ai_audit_append`, whose event types are a fixed list (ADR-0025 item 2).
 4. **Content retention is off by default.** Events store hashes, sizes and classifications, not
    arguments, prompts or results. A tenant may turn on retention of tool arguments with a period
    (at most 90 days), as an audited setting; retained content is purged by the worker.

@@ -16,7 +16,7 @@ once and an agent, or someone holding its token, could repeat it or change the r
 
 ## Decision
 1. **The approval engine is unchanged.** A new action, `ai.tool_call`, is requested by the gateway
-   on the agent owner's behalf (`requested_by` is the owner, so the existing rule stops the owner
+   through `palisade.ai_request_tool_call_approval` (ADR-0025 item 2) on the agent owner's behalf (`requested_by` is the owner, so the existing rule stops the owner
    approving their own agent's call) and approved by a holder of `ai:calls_approve` (Security
    Engineer, Vulnerability Manager). Its frozen payload shows the agent, server, tool, full
    arguments, the policy version and the rule that asked for approval.
@@ -27,10 +27,11 @@ once and an agent, or someone holding its token, could repeat it or change the r
    - the policy version that required approval;
    - who approved it, and when;
    - `expires_at`, minutes ahead (default 15, at most 60);
-   - `consumed_at`, empty.
+   - `consumed_at`, empty;
+   - `voided_at` and `void_reason`, empty.
 3. **The gateway consumes it atomically.** When the same call arrives again it computes the same
-   binding and runs one UPDATE that sets `consumed_at` where the binding matches, `consumed_at` is
-   null and `expires_at` is in the future. One row updated means this call, once; none means no
+   binding and runs one UPDATE that sets `consumed_at` where the binding matches, `consumed_at` and
+   `voided_at` are null and `expires_at` is in the future. One row updated means this call, once; none means no
    grant, and the call is held or denied. Two concurrent attempts cannot both succeed.
 4. **Re-validation immediately before execution**, in the same transaction:
    - the agent is still active and its token unrevoked;
@@ -39,7 +40,9 @@ once and an agent, or someone holding its token, could repeat it or change the r
    - the currently published policy still requires approval for this call, or allows it. If it now
      denies it, the grant is void.
 
-   Any failure: deny, record an event, and mark the grant void.
+   The approver check goes through `palisade.ai_approver_still_valid`, so the gateway never reads
+   user records. Any failure: deny, record an event, and set `voided_at` with its reason. A void
+   grant can never be consumed, and a consumed one can never be voided (ADR-0025 item 2).
 5. **What the agent sees.** A held call returns an MCP tool error naming the approval and its
    expiry. Once approved, the agent sends the same call again. Agents that cannot retry are not
    supported for held calls in Phase A; MCP elicitation may replace the retry later.

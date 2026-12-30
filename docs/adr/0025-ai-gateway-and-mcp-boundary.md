@@ -24,10 +24,30 @@ The book reserved TB5 and TB6 for this boundary (Table 2.2).
 1. **`ai-gateway` is a separate process from the same codebase**: a second ASGI entry point,
    `app.gateway`, built from the backend image and run as its own container on its own network. It
    shares the `app/ai/` domain code and the database; it is not a separate product.
-2. **Its own database role**, `palisade_gateway`: SELECT on the agent, server, tool, policy and
-   grant tables; INSERT on `ai_events`; UPDATE only on the grant column that records consumption
-   (ADR-0027); nothing on users, sessions, findings or audit except through a narrow function. The
-   API's role cannot do what the gateway's can, and the reverse.
+2. **Its own database role**, `palisade_gateway`, scoped to what enforcement needs and no more.
+   The rule behind every grant: **each write the gateway can make either records something or moves
+   state toward deny; none moves anything toward allow.** A compromised gateway can refuse calls
+   and write noise, but it cannot approve a tool, publish a policy, approve a call or reach a table
+   it does not need.
+
+   | Need | How the gateway gets it | Guardrail |
+   |---|---|---|
+   | Read agents, servers, tools, policy versions, grants | SELECT on those tables, under RLS | No SELECT on users, sessions, findings, assets or audit |
+   | Record decisions | INSERT on `ai_events` | Append-only by trigger (ADR-0028); the tenant comes from the binding, never from the request |
+   | Consume a grant (ADR-0027) | UPDATE on `ai_execution_grants.consumed_at` only | Column-level grant; a trigger allows only null → now(), only before `expires_at`, and never once `voided_at` is set |
+   | Void a grant on failed re-validation (ADR-0027) | UPDATE on `voided_at` and `void_reason` only | Same trigger: null → value once, never on a consumed grant; `void_reason` is one of a fixed list |
+   | Quarantine a tool whose definition changed (item 7) | `palisade.ai_quarantine_tool(tool_id, observed_hash)` | Moves only approved → quarantined, and only when `observed_hash` differs from the pinned one; nothing in the gateway can move a tool back |
+   | Ask for approval of a held call (ADR-0027) | `palisade.ai_request_tool_call_approval(agent_id, tool_id, arguments)` | Action fixed to `ai.tool_call`; `requested_by` is looked up as the agent's owner, never passed in; the frozen payload is built inside the function from the pinned rows; one pending request per binding; at most 20 pending per agent, so an agent cannot flood approvers |
+   | Re-check the approver before executing (ADR-0027) | `palisade.ai_approver_still_valid(grant_id)` | Returns a boolean and nothing about the user |
+   | Write decisions that go straight into the audit chain (ADR-0028 item 3) | `palisade.ai_audit_append(event_type, subject_id, details)` | `event_type` from a fixed list (`ai.grant_consumed`, `ai.grant_voided`, `ai.tool_quarantined`, `ai.approval_requested`); the actor is always the agent, never a user; takes the tenant's advisory lock like every other audit write |
+
+   Every function is `SECURITY DEFINER`, owned by a dedicated non-login owner role (not the
+   migration role), with `search_path` fixed to `palisade, pg_temp`, `EXECUTE` revoked from
+   `PUBLIC` and granted only to `palisade_gateway`, and binds to the tenant already set for the
+   connection rather than taking one as an argument. A privilege test, run in CI, lists every grant
+   the role holds and fails if anything appears that this table does not name; a second test
+   proves `palisade_app` cannot execute the gateway's functions and `palisade_gateway` cannot touch
+   the API's tables.
 3. **Its own key**, `PALISADE_GATEWAY_CREDENTIAL_KEY`, seals the credentials the gateway uses
    upstream. The API is never given it; a test proves the API container lacks it. Credentials are
    set through the gateway's command line (`make gateway-login`), never through the web interface,
@@ -75,6 +95,8 @@ The book reserved TB5 and TB6 for this boundary (Table 2.2).
   the agent; logs filtered and tested for sealed values and tokens.
 - **SSRF:** registered addresses only, through the egress allow-list.
 - **Gateway outage:** fails closed; the API and the rest of Palisade keep working.
+- **A compromised gateway:** its role can only record and move state toward deny (item 2); it
+  cannot approve tools, publish policies, approve calls or read users, findings or audit.
 - New risk: a new internet-facing process holding credentials. Mitigated by a narrow database role,
   its own key, a minimal image built and scanned like the others, and the hardening checks the
   stack smoke test already runs.
