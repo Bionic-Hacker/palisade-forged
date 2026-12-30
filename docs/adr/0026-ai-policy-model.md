@@ -1,6 +1,6 @@
 # ADR-0026: The AI policy model: versioned, immutable, default deny
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-30)
 - **Date:** 2026-12-29
 - **Phase:** AI ControlPlane, Phase A (slice A2)
 
@@ -28,9 +28,13 @@ it approved (ADR-0027).
 5. **Every decision records the version and the rule** that made it, so an auditor can rebuild
    why any call was allowed, denied or held.
 6. **Enforce or observe, per rule.** A rule in observe mode records what it would have decided
-   ("would deny", "would hold") and lets the call through. Observe decisions are counted and shown
-   separately and are never reported as blocks. Observe exists for rollout: run a week in observe,
-   review, then enforce.
+   ("would deny", "would hold") and then **evaluation moves on to the next rule**, as if the observe
+   rule were absent. An observe rule never decides a call: the call gets whatever the enforcing
+   rules below it give, and if none matches, the default deny, which always enforces and cannot be
+   set to observe. An observe rule therefore cannot let through a call that would otherwise be
+   denied. Observe decisions are counted and shown separately and are never reported as blocks.
+   Observe exists for rollout: run a week in observe, review, then enforce. A table-driven test
+   proves that adding an observe rule anywhere in a version never changes any enforced decision.
 7. **Evaluation is a pure function** (`app/ai/policy.py`): inputs are the published version, the
    agent, the server, the tool and the canonical arguments; output is the decision, the rule and
    the mode. It touches no database and no network, so it is unit-tested by tables of cases,
@@ -45,6 +49,8 @@ it approved (ADR-0027).
   re-checks the current version before executing (ADR-0027).
 - **Ambiguous or unexpected matches:** explicit priorities, default deny, no free-form expressions.
 - **Observe mode mistaken for protection:** labelled everywhere; counted apart from blocks.
+- **Observe mode used as a bypass:** an observe rule only records; evaluation continues to the
+  enforcing rules and the default deny, which cannot be observed.
 
 ## Alternatives considered
 - **Open Policy Agent (Rego) or Cedar from the start.** Deferred: both are capable, but each adds a

@@ -1,6 +1,6 @@
 # ADR-0025: The AI gateway: a separate enforcement process, and the MCP it supports
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-30)
 - **Date:** 2026-12-29
 - **Phase:** AI ControlPlane, Phase A (slice A3)
 

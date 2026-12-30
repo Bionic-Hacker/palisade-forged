@@ -1,6 +1,6 @@
 # ADR-0027: Human approval of tool calls as single-use execution grants
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-30)
 - **Date:** 2026-12-29
 - **Phase:** AI ControlPlane, Phase A (slice A4); reused by Phase 4's executor (ADR-0019)
 

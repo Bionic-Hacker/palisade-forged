@@ -1,6 +1,6 @@
 # ADR-0024: AI ControlPlane: the AI security domain, agent identity and the MCP registry
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-30)
 - **Date:** 2026-12-29
 - **Phase:** AI ControlPlane, Phase A (slice A1); brings Phase 6 forward as a parallel track
 
