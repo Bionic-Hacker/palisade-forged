@@ -13,6 +13,7 @@ from app.api.v1 import (
     health,
     integrations,
     reports,
+    scans,
     users,
     vulnerabilities,
 )
@@ -30,3 +31,4 @@ api_v1.include_router(vulnerabilities.router)
 api_v1.include_router(exceptions.router)
 api_v1.include_router(reports.router)
 api_v1.include_router(fedramp.router)
+api_v1.include_router(scans.router)

@@ -54,6 +54,7 @@ class ApprovalAction(StrEnum):
     PAUSE_INTEGRATION = "integration.pause"
     DISCONNECT_INTEGRATION = "integration.disconnect"
     RISK_EXCEPTION = "finding.risk_exception"
+    SCAN_SCOPE = "scan.scope"
 
 
 @dataclass(frozen=True)
@@ -99,6 +100,13 @@ POLICIES: Mapping[ApprovalAction, ApprovalPolicy] = MappingProxyType(
             "Accept the risk of a finding for a fixed time: its deadline is paused until then",
             Permission.EXCEPTIONS_REQUEST,
             Permission.EXCEPTIONS_APPROVE,
+        ),
+        # Palisade sends scan traffic only where two people agreed it may (ADR-0023).
+        ApprovalAction.SCAN_SCOPE: ApprovalPolicy(
+            ApprovalAction.SCAN_SCOPE,
+            "Let Palisade scan these networks, at these hours, with Greenbone",
+            Permission.SCANS_CONFIGURE,
+            Permission.SCANS_CONFIGURE,
         ),
     }
 )

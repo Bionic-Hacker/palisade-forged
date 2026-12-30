@@ -8,7 +8,7 @@ GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79
         wazuh wazuh-login wazuh-status wazuh-down wazuh-destroy smoke-wazuh book \
         greenbone greenbone-login greenbone-wait greenbone-scan greenbone-status greenbone-down \
         labs-storage labs-storage-internal labs-storage-status ssd-check ssd-eject ssd-mount ssd-stable-mode \
-        greenbone-destroy smoke-greenbone demo-poam \
+        greenbone-destroy smoke-greenbone demo-poam scan-key scan-login \
         test-backend test-frontend lint typecheck security secrets-scan lock-backend precommit check
 
 help: ## Show available targets
@@ -130,6 +130,17 @@ greenbone-down: ## Stop Greenbone (its data and feed are kept)
 
 greenbone-destroy: ## Stop Greenbone and delete its data, feed, certificate and lab passwords
 	./scripts/greenbone.sh destroy
+
+scan-key: ## Give the worker its own key for Greenbone's scan-only login (adds PALISADE_SCAN_CREDENTIAL_KEY to .env; ADR-0023)
+	@test -f .env || { echo "Run make env first"; exit 2; }
+	@if grep -q '^PALISADE_SCAN_CREDENTIAL_KEY=.' .env; then echo "The worker already has a scan key."; else \
+	  umask 077; sed -i.bak '/^PALISADE_SCAN_CREDENTIAL_KEY=/d' .env && rm -f .env.bak; \
+	  echo "PALISADE_SCAN_CREDENTIAL_KEY=$$(openssl rand -base64 32 | tr '+/' '-_')" >>.env; \
+	  echo "Added the worker's scan key to .env. Restart the worker: docker compose up -d worker"; fi
+
+scan-login: ## Store Greenbone's scan-only login, for the worker only: make scan-login INTEGRATION="Greenbone" [TENANT=lab] (lab: from make greenbone)
+	@test -n "$(INTEGRATION)" || { echo 'Usage: make scan-login INTEGRATION="Greenbone" [TENANT=lab]'; exit 2; }
+	@./scripts/greenbone.sh scanner-login | docker compose exec -T worker python -m app.cli set-scan-login --tenant "$(or $(TENANT),lab)" --integration "$(INTEGRATION)"
 
 labs-storage: ## Keep the labs' data on another disk, e.g. DIR=/mnt/evo/palisade-labs (moves and checks it; docs/runbooks/lab-storage.md)
 	./scripts/lab-storage.sh use "$(DIR)"

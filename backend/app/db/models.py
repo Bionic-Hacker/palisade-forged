@@ -16,6 +16,7 @@ from app.models import (  # noqa: F401  (registers the tables)
     intel,
     rate_limit,
     risk_exception,
+    scan,
     session,
     tenant,
     user,

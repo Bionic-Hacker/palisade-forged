@@ -4,6 +4,8 @@
     python -m app.cli create-admin --email you@example.com [--name NAME] [--tenant lab]
     python -m app.cli verify-audit
     python -m app.cli refresh-intel [--force]     (CISA KEV, Vulnrichment, FIRST EPSS; ADR-0013)
+    python -m app.cli set-scan-login --tenant lab --integration NAME [--clear]
+                                  (Greenbone's scan-only login, read from standard input; ADR-0023)
 
 create-admin and verify-audit run as the application database role, so row-level security applies
 to them exactly as it does to the API: each binds the tenant it works in. create-tenant is tenant
@@ -25,16 +27,18 @@ from pydantic import EmailStr, TypeAdapter, ValidationError
 from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
+from app.core.clock import utcnow
 from app.core.config import DbRole, Settings, get_settings
 from app.db.session import build_engine, build_session_factory
 from app.db.tenancy import bind_tenant
+from app.integrations.wazuh import split_login
 from app.models.audit import AuditResult
 from app.models.integration import Integration
 from app.models.tenant import Tenant
 from app.models.user import Role, User
 from app.security.mfa import MfaService
 from app.security.passwords import PasswordHasher, generate_temporary_password
-from app.security.secrets import CredentialError, SecretBox
+from app.security.secrets import CredentialError, ScanBox, SecretBox
 from app.services import audit
 from app.services.audit import SYSTEM_CONTEXT, AuditAction, verify_chain
 from app.services.intel import IntelService
@@ -252,6 +256,99 @@ def rotate_keys(db: Session, settings: Settings, out: TextIO, *, check: bool) ->
     return 0
 
 
+def set_scan_login(
+    db: Session,
+    settings: Settings,
+    tenant_slug: str,
+    name: str,
+    login: str | None,
+    out: TextIO,
+) -> int:
+    """Store (or with ``login`` None, clear) Greenbone's scan-only login (ADR-0023).
+
+    Sealed under the scan key, which only the worker holds: run it in the worker's container
+    (make scan-login). The login arrives on standard input, never as an argument, so it stays out
+    of the process list and shell history.
+    """
+    tenant = db.scalar(select(Tenant).where(Tenant.slug == tenant_slug))
+    if tenant is None:
+        print(f"There is no tenant {tenant_slug!r}.", file=out)
+        return 2
+    bind_tenant(db, tenant.id)
+    integration = db.scalar(
+        select(Integration).where(Integration.name == name, Integration.connector == "openvas")
+    )
+    if integration is None:
+        names = sorted(
+            db.scalars(
+                select(Integration.name).where(
+                    Integration.connector == "openvas", Integration.disconnected_at.is_(None)
+                )
+            )
+        )
+        print(f"Tenant {tenant_slug} has no Greenbone integration called {name!r}.", file=out)
+        print(
+            "Its Greenbone integrations: " + ", ".join(repr(n) for n in names)
+            if names
+            else "It has none yet: register Greenbone on Integrations first.",
+            file=out,
+        )
+        return 2
+    if integration.disconnected_at is not None:
+        print(f"{name} is disconnected.", file=out)
+        return 2
+    if login is None:
+        integration.scan_credential_sealed = None
+        integration.scan_credential_fingerprint = None
+        integration.scan_credential_set_at = None
+        fingerprint = None
+    else:
+        try:
+            user, _ = split_login(login)
+            box = ScanBox(settings)
+        except ValueError:
+            print("The login must be username:password.", file=out)
+            return 2
+        except CredentialError as exc:
+            print(str(exc), file=out)
+            return 2
+        if integration.credential_sealed is not None:
+            reading = SecretBox(settings).open(
+                integration.credential_sealed,
+                integration_id=integration.id,
+                tenant_id=integration.tenant_id,
+            )
+            if split_login(reading)[0] == user:
+                print(
+                    "That is the reading (Observer) account: the scan login must be the "
+                    "separate scan-only account (make greenbone creates palisade-scanner).",
+                    file=out,
+                )
+                return 2
+        integration.scan_credential_sealed = box.seal(
+            login, integration_id=integration.id, tenant_id=integration.tenant_id
+        )
+        fingerprint = box.fingerprint(login)
+        integration.scan_credential_fingerprint = fingerprint
+        integration.scan_credential_set_at = utcnow()
+    audit.record(
+        db,
+        action=AuditAction.SCAN_LOGIN_SET,
+        result=AuditResult.SUCCESS,
+        actor=CLI_ACTOR,
+        ctx=SYSTEM_CONTEXT,
+        resource_type="integration",
+        resource_id=str(integration.id),
+        details={"name": integration.name, "cleared": login is None, "fingerprint": fingerprint},
+    )
+    db.commit()
+    print(
+        f"Scan login for {name} " + ("cleared." if login is None else f"set ({fingerprint})."),
+        file=out,
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -279,6 +376,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="read CISA KEV, CISA Vulnrichment and FIRST EPSS now, then every deadline",
     )
     intel.add_argument("--force", action="store_true", help="read every feed even if it is not due")
+    scan = commands.add_parser(
+        "set-scan-login",
+        help="store Greenbone's scan-only login (username:password on standard input)",
+    )
+    scan.add_argument("--tenant", default="lab", help="tenant slug (default: lab)")
+    scan.add_argument("--integration", required=True, help="the Greenbone integration's name")
+    scan.add_argument("--clear", action="store_true", help="remove the scan login")
     return parser
 
 
@@ -295,7 +399,10 @@ def refresh_intel(settings: Settings, out: TextIO, *, force: bool) -> int:
 
 
 def main(
-    argv: Sequence[str] | None = None, settings: Settings | None = None, out: TextIO = sys.stdout
+    argv: Sequence[str] | None = None,
+    settings: Settings | None = None,
+    out: TextIO = sys.stdout,
+    stdin: TextIO = sys.stdin,
 ) -> int:
     args = build_parser().parse_args(argv)
     settings = settings or get_settings()
@@ -311,6 +418,9 @@ def main(
                 return create_admin(db, settings, args.email, args.name, args.tenant, out)
             if args.command == "rotate-keys":
                 return rotate_keys(db, settings, out, check=args.check)
+            if args.command == "set-scan-login":
+                login = None if args.clear else stdin.readline().strip()
+                return set_scan_login(db, settings, args.tenant, args.integration, login, out)
             return verify_audit(db, out)
     finally:
         engine.dispose()

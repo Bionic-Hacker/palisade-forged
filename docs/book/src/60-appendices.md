@@ -45,6 +45,8 @@ All commands run from the repository root. `make help` prints the current list.
 | `make greenbone-status` · `make greenbone-down` | Show progress · stop the Greenbone lab (data kept) |
 | `make greenbone-destroy` | Delete Greenbone's data, feed, certificate and lab passwords |
 | `make smoke-greenbone` | End to end against Greenbone: pin, sign in, sync, resolve |
+| `make scan-key` | Give the worker its own key for Greenbone's scan-only login (adds it to `.env`) |
+| `make scan-login INTEGRATION="…" [TENANT=lab]` | Store the scan-only login for the worker only (the lab's, from `make greenbone`) |
 | `make check` | Everything CI runs locally: lint, types, tests, security scans |
 | `make test` · `make lint` · `make typecheck` · `make security` | The parts of `make check` |
 {: .caption="Table A.1 · Make targets"}
@@ -71,6 +73,8 @@ All commands run from the repository root. `make help` prints the current list.
 | `PALISADE_VULNERABILITY_SYNC_MAX` | Largest vulnerability read; beyond it the read is incomplete and resolves nothing | 200000 |
 | `PALISADE_INTEL_FEEDS_ENABLED` | Read CISA KEV, Vulnrichment and FIRST EPSS; off, deadlines use what is stored | true |
 | `PALISADE_EXCEPTION_MAX_DAYS` · `PALISADE_EXCEPTION_MAX_DAYS_KEV` | Longest risk exception · for a CVE in KEV (the database refuses over 180) | 90 · 14 |
+| `PALISADE_SCAN_CREDENTIAL_KEY` | Opens Greenbone's scan-only login; given to the worker only (`make scan-key`) | unset: scans wait |
+| `PALISADE_SCAN_ALLOW_PUBLIC` | Allow public addresses in scan scopes | false |
 | `PALISADE_INTEL_REFRESH_HOURS` · `PALISADE_INTEL_SSVC_RECHECK_DAYS` · `PALISADE_INTEL_SSVC_PER_RUN` | KEV and EPSS interval · when to ask CISA again about a CVE · CVEs asked per run | 24 · 7 · 300 |
 {: .caption="Table B.1 · Principal settings"}
 
@@ -153,10 +157,11 @@ Installed by `make wazuh` from `lab/wazuh/palisade/palisade_rules.xml`. Rules 10
 | 0016 | PostgreSQL 18, and a tested path between major versions | 19 |
 | 0017 | Network vulnerability findings from Greenbone (OpenVAS) | 20 |
 | 0018 | The labs' data on another disk; Palisade Forged's stays internal | R16 |
-| 0019 | Remediation orchestration, and the executor's boundary (Proposed) | 24 |
+| 0019 | Remediation orchestration, and the executor's boundary (Proposed) | 25 |
 | 0020 | Network scan results without a CVE, and their deadlines | 21 |
 | 0021 | The POA&M, exported in NIST OSCAL | 22 |
 | 0022 | FedRAMP's vulnerability evaluation and reports | 23 |
+| 0023 | Scans under approval, with a worker-only scan account | 24 |
 {: .caption="Table E.1 · Decision records in docs/adr/"}
 
 # F · Glossary {#app-f}

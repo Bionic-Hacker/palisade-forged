@@ -435,6 +435,7 @@ class GmpClient:
         self._conn = connection
         self._username, self._password = split_login(credential) if credential else ("", "")
         self._signed_in = False
+        self.role: str | None = None  # what gvmd's answer to the sign-in names
 
     @property
     def username(self) -> str:
@@ -463,13 +464,14 @@ class GmpClient:
             raise UntrustedServerError(
                 "the server's certificate is neither verified nor pinned: pin it first"
             )
-        self._run(
+        root = self._run(
             "authenticate",
             "<authenticate><credentials>"
             f"<username>{_escape(self._username)}</username>"
             f"<password>{_escape(self._password)}</password>"
             "</credentials></authenticate>",
         )
+        self.role = _text(root, "role", 64)
         self._signed_in = True
 
     def version(self) -> str:
@@ -561,6 +563,118 @@ class GmpClient:
             unique.setdefault(finding.finding_id, finding)
         snapshot.findings = list(unique.values())
         return snapshot
+
+
+# --- starting scans (ADR-0023) ---------------------------------------------------------------
+
+# Roles a scan login must never have: Palisade refuses to scan with an account that could do
+# anything else in Greenbone.
+ADMIN_ROLES = frozenset({"admin", "super admin"})
+
+
+@dataclass(frozen=True)
+class TaskState:
+    status: str  # gvmd's words: New, Requested, Queued, Running, Stop Requested, Stopped, Done...
+    progress: int | None
+    report_id: str | None
+
+    @property
+    def done(self) -> bool:
+        return self.status.lower() == "done"
+
+    @property
+    def ended_without_finishing(self) -> bool:
+        return self.status.lower() in {"stopped", "interrupted"}
+
+
+def _created_id(root: Element, what: str) -> str:
+    created = (root.get("id") or "").strip()
+    if not UUID_PATTERN.fullmatch(created):
+        raise GmpError(f"Greenbone created the {what} but gave no usable id")
+    return created
+
+
+class GmpScanner(GmpClient):
+    """Starts and stops scans as Greenbone's scan-only account (ADR-0023).
+
+    The commands it sends: create_target, create_task, modify_task (only to name the Observer,
+    because gvmd ignores observers inside create_task), start_task, stop_task and get_tasks for
+    one task. It never deletes, and it refuses to sign in as an administrator.
+    """
+
+    def sign_in(self) -> None:
+        super().sign_in()
+        if (self.role or "").strip().lower() in ADMIN_ROLES:
+            raise GmpAuthError(
+                f"the scan login {self.username} is a Greenbone administrator: Palisade scans "
+                "only with the scan-only account (make greenbone)"
+            )
+
+    def create_target(
+        self, name: str, hosts: Sequence[str], exclude: Sequence[str], port_list_id: str
+    ) -> str:
+        self.sign_in()
+        excluded = f"<exclude_hosts>{_escape(','.join(exclude))}</exclude_hosts>" if exclude else ""
+        root = self._run(
+            "create_target",
+            f"<create_target><name>{_escape(name)}</name>"
+            f"<hosts>{_escape(','.join(hosts))}</hosts>{excluded}"
+            f'<port_list id="{_escape(port_list_id)}"/>'
+            "<comment>Created by Palisade Forged for a scan inside an approved scope</comment>"
+            "</create_target>",
+        )
+        return _created_id(root, "target")
+
+    def create_task(self, name: str, target_id: str, config_id: str, scanner_id: str) -> str:
+        self.sign_in()
+        root = self._run(
+            "create_task",
+            f"<create_task><name>{_escape(name)}</name>"
+            "<comment>Created by Palisade Forged for a scan inside an approved scope</comment>"
+            f'<config id="{_escape(config_id)}"/><target id="{_escape(target_id)}"/>'
+            f'<scanner id="{_escape(scanner_id)}"/></create_task>',
+        )
+        return _created_id(root, "task")
+
+    def share(self, task_id: str, observer: str) -> None:
+        """Name the read-only Observer on the task, so the next sync reads its report."""
+        self.sign_in()
+        self._run(
+            "modify_task",
+            f'<modify_task task_id="{_escape(task_id)}">'
+            f"<observers>{_escape(observer)}</observers></modify_task>",
+        )
+
+    def start(self, task_id: str) -> str | None:
+        self.sign_in()
+        root = self._run("start_task", f'<start_task task_id="{_escape(task_id)}"/>')
+        report = _text(root, "report_id", 40)
+        return report if report and UUID_PATTERN.fullmatch(report) else None
+
+    def stop(self, task_id: str) -> None:
+        self.sign_in()
+        self._run("stop_task", f'<stop_task task_id="{_escape(task_id)}"/>')
+
+    def state(self, task_id: str) -> TaskState:
+        self.sign_in()
+        root = self._run("get_tasks", f'<get_tasks task_id="{_escape(task_id)}"/>')
+        task = root.find("task")
+        if task is None or (task.get("id") or "") != task_id:
+            raise GmpError("Greenbone no longer shows the scan's task")
+        progress_text = _text(task, "progress", 8)
+        try:
+            progress: int | None = max(0, min(100, int(progress_text or "")))
+        except ValueError:
+            progress = None
+        report = task.find("current_report/report")
+        if report is None:
+            report = task.find("last_report/report")
+        report_id = (report.get("id") or "").strip() if report is not None else ""
+        return TaskState(
+            status=_text(task, "status", 32) or "unknown",
+            progress=progress,
+            report_id=report_id if UUID_PATTERN.fullmatch(report_id) else None,
+        )
 
 
 def describe(snapshot: NetworkSnapshot) -> str:

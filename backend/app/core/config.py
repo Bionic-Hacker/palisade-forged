@@ -57,6 +57,7 @@ NON_DEPLOYED = frozenset({Environment.LOCAL, Environment.TEST})
 # Deployed environments must verify the server certificate, not merely encrypt.
 VERIFIED_TLS = frozenset({DbSslMode.VERIFY_CA, DbSslMode.VERIFY_FULL})
 _IDENTIFIER = r"^[a-z_][a-z0-9_]{0,62}$"
+_UUID = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 
 
 class Settings(BaseSettings):
@@ -158,6 +159,17 @@ class Settings(BaseSettings):
     # already-exported record).
     audit_verify_interval_seconds: int = Field(default=3600, ge=60, le=86_400)
     integration_egress_cidrs: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    # Scans under approval (ADR-0023). The key that seals Greenbone's scan-only login: only the
+    # worker is given it (make scan-key), so the API can store and list scans but never sign in
+    # as the scanner. Public addresses are refused in a scope unless this deployment says so:
+    # scanning hosts you do not own can be unlawful. Greenbone's built-in objects a scan uses:
+    # the "Full and fast" configuration, the "OpenVAS Default" scanner and the "All IANA assigned
+    # TCP" port list.
+    scan_credential_key: SecretStr | None = None
+    scan_allow_public: bool = False
+    scan_config_id: str = Field(default="daba56c8-73ec-11df-a475-002264764cea", pattern=_UUID)
+    scan_scanner_id: str = Field(default="08b69003-5fc2-4037-a479-93b440211c73", pattern=_UUID)
+    scan_port_list_id: str = Field(default="33d0cd82-57c6-11e1-8ed1-406186ea4fc5", pattern=_UUID)
     # Argon2id cost. Defaults follow RFC 9106's second recommended profile (64 MiB, t=3, p=4).
     password_hash_memory_kib: int = Field(default=65536, ge=1024)
     password_hash_time_cost: int = Field(default=3, ge=1)
@@ -230,6 +242,7 @@ class Settings(BaseSettings):
         "jwt_previous_signing_key",
         "mfa_encryption_key",
         "mfa_previous_encryption_key",
+        "scan_credential_key",
         mode="before",
     )
     @classmethod
@@ -246,14 +259,14 @@ class Settings(BaseSettings):
             raise ValueError("JWT signing keys must be at least 32 bytes")
         return value
 
-    @field_validator("mfa_encryption_key", "mfa_previous_encryption_key")
+    @field_validator("mfa_encryption_key", "mfa_previous_encryption_key", "scan_credential_key")
     @classmethod
     def _valid_fernet_key(cls, value: SecretStr | None) -> SecretStr | None:
         if value is not None:
             try:
                 Fernet(value.get_secret_value().encode())
             except ValueError as exc:
-                raise ValueError("mfa_encryption_key must be a urlsafe-base64 32-byte key") from exc
+                raise ValueError("encryption keys must be urlsafe-base64 32-byte keys") from exc
         return value
 
     @model_validator(mode="after")

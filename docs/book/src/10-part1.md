@@ -106,7 +106,7 @@ The highest risk identified in Phase 0 is that Palisade holds credentials to the
 | TB1 | Internet → edge | User HTTPS, bots | WAF and rate limits (AWS, planned); localhost binding in the lab |
 | TB2 | Browser → API | Session cookie, JWT, user input | Server-side authorization, CSRF header, input validation, strict CSP |
 | TB3 | API → PostgreSQL | Queries, personal data, credential ciphertext | Least-privilege roles, row-level security |
-| TB4 | API and worker → tools | Decrypted credentials, API calls | Read-only tool accounts, certificate pinning, SSRF-safe sessions, egress allow-list |
+| TB4 | API and worker → tools | Decrypted credentials, API calls | Read-only tool accounts for the API; the worker's one scan-only Greenbone account, for approved scopes only (ADR-0023); certificate pinning, SSRF-safe sessions, egress allow-list |
 | TB5–TB6 | API → AI gateway → model; model → tools | Prompts, tool calls | Planned with Phase 6 |
 | TB7 | CI/CD → cloud | Deploy credentials | Planned with the AWS deployment |
 | TB8 | Platform → isolated labs | Test traffic | Labs on networks with no egress |
