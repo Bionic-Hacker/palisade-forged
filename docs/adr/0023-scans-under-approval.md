@@ -27,7 +27,9 @@ zone), and optionally how often to scan the whole scope on its own.
 - **The database holds the line too.** A scope row can only exist with an approval request that
   was approved by someone else for exactly that scope: a deferred constraint trigger checks it
   at commit, so even the app role cannot insert a scope nobody approved. A scope is never edited:
-  a change is a new scope that replaces the old one. A scan's targets must lie inside its scope's
+  a change is a new scope that replaces the old one. A change can be proposed only while no scan
+  in the scope is queued or running, and approval checks that again, so approving a change never
+  stops or cancels a scan someone started. A scan's targets must lie inside its scope's
   networks; a trigger checks that with PostgreSQL's own `<<=`.
 - **Retiring is immediate.** Reducing what Palisade may scan never needs a second person: an
   engineer whose scan is hurting a network must be able to stop it now. Retiring a scope cancels

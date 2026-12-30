@@ -63,6 +63,7 @@ const scope = (over: Record<string, unknown> = {}) => ({
   cadence_days: 7,
   next_run_at: "2026-12-25T04:00:00Z",
   status: "ACTIVE",
+  busy: false,
   proposed_by: "erin@example.com",
   approved_by: "ezra@example.com",
   created_at: "2026-12-18T10:00:00Z",
@@ -211,6 +212,20 @@ describe("Scans", () => {
     await user.click(screen.getByRole("button", { name: "Retire now" }));
     expect(await screen.findByText(/Lab servers retired/)).toBeInTheDocument();
     expect(sent.find((r) => r.path === "/api/v1/scans/scopes/sc-1/retire")?.body).toEqual({ reason: "network is changing" });
+  });
+
+  it("offers no change to a scope while a scan in it is queued or running", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },
+      ...SHELL,
+      "GET /api/v1/scans": { status: 200, body: overview({ scopes: [scope({ busy: true })] }) },
+      "GET /api/v1/integrations": { status: 200, body: { items: [greenbone] } },
+    });
+    at("/scans");
+    const change = await screen.findByRole("button", { name: "Propose a change" });
+    expect(change).toBeDisabled();
+    expect(change).toHaveAccessibleDescription(/queued or running: cancel it or let it finish/);
+    expect(screen.getByRole("button", { name: "Retire" })).toBeEnabled();
   });
 
   it("says when a scope's Greenbone has no scan login, and how an owner sets one", async () => {

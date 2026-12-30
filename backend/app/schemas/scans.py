@@ -63,6 +63,7 @@ class ScopeOut(BaseModel):
     cadence_days: int | None
     next_run_at: datetime | None
     status: ScopeStatus
+    busy: bool  # a scan in it is queued or running, so no change can be proposed now
     proposed_by: str
     approved_by: str
     created_at: datetime

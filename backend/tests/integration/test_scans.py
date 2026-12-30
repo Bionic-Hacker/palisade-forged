@@ -220,8 +220,6 @@ def test_a_change_is_a_new_scope_that_replaces_the_old_one(
 ) -> None:
     integration = _live(db_client, eng, gvmd)
     old = _approved_scope(db_client, eng, eng2, integration)
-    queued = _run(db_client, eng, old)
-    assert queued.status_code == 201
     new = _approved_scope(
         db_client, eng, eng2, integration, networks=["10.20.2.0/24"], replaces_id=old
     )
@@ -231,7 +229,47 @@ def test_a_change_is_a_new_scope_that_replaces_the_old_one(
     assert by_id[new]["status"] == "ACTIVE"
     assert by_id[new]["replaces_id"] == old
     assert by_id[old]["retired_by"] == "ezra@example.com"
-    assert _the_run(db_client, eng, queued.json()["id"])["status"] == "CANCELLED"
+
+
+def test_a_scope_cannot_change_while_a_scan_in_it_is_queued_or_running(
+    db_client: TestClient, eng: dict[str, str], eng2: dict[str, str], gvmd: FakeGmp
+) -> None:
+    integration = _live(db_client, eng, gvmd)
+    old = _approved_scope(db_client, eng, eng2, integration)
+    queued = _run(db_client, eng, old).json()
+    assert {s["id"]: s for s in _overview(db_client, eng)["scopes"]}[old]["busy"] is True
+    refused = _propose(db_client, eng, integration, networks=["10.20.2.0/24"], replaces_id=old)
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "scope_busy"
+    assert _tick().started == 1  # running is busy too
+    refused = _propose(db_client, eng, integration, networks=["10.20.2.0/24"], replaces_id=old)
+    assert refused.status_code == 409
+    cancelled = db_client.post(f"/api/v1/scans/runs/{queued['id']}/cancel", headers=eng)
+    assert cancelled.status_code == 200, cancelled.text
+    gvmd.scanner_tasks()[0].status = "Stopped"
+    _tick()
+    assert _the_run(db_client, eng, queued["id"])["status"] in {"STOPPED", "CANCELLED"}
+    assert {s["id"]: s for s in _overview(db_client, eng)["scopes"]}[old]["busy"] is False
+    assert _approved_scope(
+        db_client, eng, eng2, integration, networks=["10.20.2.0/24"], replaces_id=old
+    )
+
+
+def test_approving_a_change_is_refused_if_a_scan_was_queued_after_it_was_proposed(
+    db_client: TestClient, eng: dict[str, str], eng2: dict[str, str], gvmd: FakeGmp
+) -> None:
+    integration = _live(db_client, eng, gvmd)
+    old = _approved_scope(db_client, eng, eng2, integration)
+    proposed = _propose(db_client, eng, integration, networks=["10.20.2.0/24"], replaces_id=old)
+    assert proposed.status_code == 202, proposed.text
+    queued = _run(db_client, eng, old).json()
+    approved = db_client.post(f"/api/v1/approvals/{proposed.json()['id']}/approve", headers=eng2)
+    assert approved.status_code == 409
+    assert "queued or running" in approved.json()["error"]["message"]
+    scopes = {s["id"]: s for s in _overview(db_client, eng, "?include_retired=true")["scopes"]}
+    assert scopes[old]["status"] == "ACTIVE"  # unchanged, and its scan still waits
+    assert proposed.json()["payload"]["scope_id"] not in scopes
+    assert _the_run(db_client, eng, queued["id"])["status"] == "QUEUED"
 
 
 def test_retiring_is_immediate_and_cancels_what_waits(

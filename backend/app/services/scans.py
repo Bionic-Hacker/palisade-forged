@@ -127,7 +127,23 @@ class ScanService:
             raise ApiError(422, "invalid_scope", str(exc)) from None
         return nets, excl, hours
 
-    def scope_out(self, scope: ScanScope, names: dict[uuid.UUID, Integration]) -> ScopeOut:
+    def _busy(self, scope_id: uuid.UUID) -> bool:
+        """Is a scan in this scope queued or running?"""
+        return (
+            self.db.scalar(
+                select(ScanRun.id)
+                .where(ScanRun.scope_id == scope_id, ScanRun.status.in_(_OPEN_RUNS))
+                .limit(1)
+            )
+            is not None
+        )
+
+    def scope_out(
+        self,
+        scope: ScanScope,
+        names: dict[uuid.UUID, Integration],
+        busy: set[uuid.UUID] | None = None,
+    ) -> ScopeOut:
         hours = _hours(scope)
         now = utcnow()
         integration = names.get(scope.integration_id)
@@ -151,6 +167,7 @@ class ScanService:
             cadence_days=scope.cadence_days,
             next_run_at=scope.next_run_at if active else None,
             status=scope.status,
+            busy=active and (scope.id in busy if busy is not None else self._busy(scope.id)),
             proposed_by=scope.proposed_by_label,
             approved_by=scope.approved_by_label,
             created_at=scope.created_at,
@@ -195,8 +212,9 @@ class ScanService:
         scopes = list(self.db.scalars(query))
         all_names = {s.id: s.name for s in self.db.scalars(select(ScanScope))}
         runs = self.db.scalars(select(ScanRun).order_by(ScanRun.requested_at.desc()).limit(limit))
+        busy = set(self.db.scalars(select(ScanRun.scope_id).where(ScanRun.status.in_(_OPEN_RUNS))))
         return ScanOverview(
-            scopes=[self.scope_out(s, integrations) for s in scopes],
+            scopes=[self.scope_out(s, integrations, busy) for s in scopes],
             runs=[self.run_out(r, all_names) for r in runs],
             scan_logins={
                 str(i.id): i.scan_credential_sealed is not None
@@ -217,6 +235,8 @@ class ScanService:
                 raise ApiError(409, "scope_retired", "That scope is retired: propose a new one.")
             if replaced.integration_id != integration.id:
                 raise ApiError(422, "invalid_scope", "A scope is replaced on its own Greenbone.")
+            if self._busy(replaced.id):
+                raise ApiError(409, "scope_busy", _BUSY)
         clash = self.db.scalar(
             select(ScanScope.id).where(
                 ScanScope.integration_id == integration.id,
@@ -264,6 +284,8 @@ class ScanService:
             replaced = self._scope(uuid.UUID(payload["replaces_id"]), lock=True)
             if replaced.status is not ScopeStatus.ACTIVE:
                 raise ApiError(409, "scope_retired", "The scope it replaces was retired meanwhile.")
+            if self._busy(replaced.id):  # a scan was queued after the change was proposed
+                raise ApiError(409, "scope_busy", _BUSY)
             self._retire(replaced, f"replaced, approved by {approver.email}", approver)
             self.db.flush()
         now = utcnow()
@@ -703,3 +725,10 @@ def _hint(exc: Exception) -> str:
             " scanner: run make greenbone again, which shares them with its role"
         )
     return ""
+
+
+_OPEN_RUNS = (RunStatus.QUEUED, RunStatus.RUNNING)
+_BUSY = (
+    "A scan in this scope is queued or running. Cancel it or let it finish, then propose the"
+    " change: a scope changes only while nothing is using it."
+)

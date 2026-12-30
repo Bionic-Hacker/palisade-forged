@@ -480,12 +480,25 @@ function ScopeRow({
               <ScanNow scope={scope} onDone={onDone} />
             )}
             {session.can("scans:configure") && (
-              <ButtonRow>
-                <Button size="sm" onClick={() => onChange(scope)}>
-                  Propose a change
-                </Button>
-                <Retire scope={scope} onDone={onDone} />
-              </ButtonRow>
+              <div className="flex flex-col gap-1">
+                <ButtonRow>
+                  <Button
+                    size="sm"
+                    disabled={scope.busy}
+                    aria-describedby={scope.busy ? `busy-${scope.id}` : undefined}
+                    onClick={() => onChange(scope)}
+                  >
+                    Propose a change
+                  </Button>
+                  <Retire scope={scope} onDone={onDone} />
+                </ButtonRow>
+                {scope.busy && (
+                  <span id={`busy-${scope.id}`} className="text-xs text-ink-faint">
+                    A scan in it is queued or running: cancel it or let it finish
+                    to propose a change. Retiring works at any time.
+                  </span>
+                )}
+              </div>
             )}
           </div>
         ) : (

@@ -1182,6 +1182,8 @@ export interface ScanScope {
   cadence_days: number | null;
   next_run_at: string | null;
   status: "ACTIVE" | "RETIRED";
+  /** A scan in it is queued or running, so no change can be proposed until it ends. */
+  busy: boolean;
   proposed_by: string;
   approved_by: string;
   created_at: string;
