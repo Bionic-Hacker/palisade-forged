@@ -597,6 +597,24 @@ def test_when_greenbone_refuses_the_scan_fails_and_says_why(
     assert audit_entries(db_app, AuditAction.SCAN_FAILED)
 
 
+def test_a_scan_fails_and_says_what_to_do_when_the_feed_is_hidden_from_the_scan_account(
+    db_app: FastAPI, db_client: TestClient, eng: dict[str, str], eng2: dict[str, str], gvmd: FakeGmp
+) -> None:
+    # Seen on a real gvmd 26.45: the role could call get_port_lists, but the feed's port list
+    # belongs to the feed's owner and was not shared with the role, so create_target found none.
+    integration = _live(db_client, eng, gvmd)
+    scope = _approved_scope(db_client, eng, eng2, integration)
+    run = _run(db_client, eng, scope).json()
+    gvmd.feed_shared_with = set()
+    assert _tick().failed == 1
+    failed = _the_run(db_client, eng, run["id"])
+    assert failed["status"] == "FAILED"
+    assert "Failed to find port_list" in failed["detail"]
+    assert "run make greenbone again" in failed["detail"]
+    assert not gvmd.targets  # nothing was created in Greenbone
+    assert audit_entries(db_app, AuditAction.SCAN_FAILED)
+
+
 def test_a_scan_survives_greenbone_being_unreachable_and_notes_an_interruption(
     db_client: TestClient, eng: dict[str, str], eng2: dict[str, str], gvmd: FakeGmp
 ) -> None:

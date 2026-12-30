@@ -322,6 +322,59 @@ scanner_proven() { # scanner_proven <tries> : can it sign in, read its tasks, an
   return 1
 }
 
+FEED_SHARES=( # <permission> <resource type> <id>: what a scan uses from the feed or the built-ins
+  "get_port_lists port_list $PORT_LIST"
+  "get_configs config $SCAN_CONFIG"
+  "get_scanners scanner $SCANNER"
+)
+
+has_permission() { # has_permission <name> <role id> <resource id> : reads the permissions XML on stdin
+  python3 -c '
+import sys
+import xml.etree.ElementTree as ET  # the local gvmd this script started
+name, subject, resource = sys.argv[1:4]
+root = ET.fromstring(sys.stdin.read())
+for p in root.iter("permission"):
+    s, r = p.find("subject"), p.find("resource")
+    if p.findtext("name") == name and s is not None and s.get("id") == subject and r is not None and r.get("id") == resource:
+        sys.exit(0)
+sys.exit(1)
+' "$@"
+}
+
+share_feed() { # share_feed <role id> : let the role find the port list, scan config and scanner
+  # gvmd's command permissions say what a role may call; they do not show it objects it does not
+  # own. The feed's port list and scan configuration belong to the feed's owner, so the role is
+  # given each object by id (measured on gvmd 26.45: without this, create_target answers 404,
+  # "Failed to find port_list"). Nothing broader: no other port list, config or scanner.
+  local role=$1 share name type id perms out
+  perms=$(gmp_admin '<get_permissions filter="rows=-1"/>')
+  for share in "${FEED_SHARES[@]}"; do
+    read -r name type id <<<"$share"
+    has_permission "$name" "$role" "$id" <<<"$perms" && continue
+    out=$(gmp_admin "<create_permission><name>$name</name><subject id=\"$role\"><type>role</type></subject><resource id=\"$id\"><type>$type</type></resource><comment>Palisade Forged: the scan-only account uses this $type</comment></create_permission>")
+    gmp_ok <<<"$out" || fail "could not share the $type $id with the $SCANNER_ROLE role: $(gmp_ok <<<"$out" 2>&1)"
+  done
+}
+
+scanner_sees_feed() { # signed in as the scan-only account: can it find all three?
+  # shellcheck disable=SC1091
+  source "$STATE/greenbone.env"
+  local auth="<authenticate><credentials><username>$SCANNER_USER</username><password>$PALISADE_SCANNER_PASSWORD</password></credentials></authenticate>"
+  local check
+  check=$({ printf '<r>'; printf '%s<get_port_lists port_list_id="%s"/><get_configs config_id="%s"/><get_scanners scanner_id="%s"/>' "$auth" "$PORT_LIST" "$SCAN_CONFIG" "$SCANNER" | compose exec -T gvmd socat -t 30 - UNIX-CONNECT:/run/gvmd/gvmd.sock; printf '</r>'; } 2>/dev/null) || return 1
+  gmp_ok <<<"$check" >/dev/null 2>&1
+}
+
+ensure_scanner_feed() { # once the feed has loaded: share it with the role, and prove it
+  local role
+  role=$(gmp_admin '<get_roles filter="rows=-1"/>' | named_id role "$SCANNER_ROLE")
+  [[ -n "$role" ]] || fail "the $SCANNER_ROLE role is missing: make greenbone"
+  share_feed "$role"
+  scanner_sees_feed || fail "the $SCANNER_USER user still cannot find the port list, scan configuration or scanner it scans with: docker logs palisade-greenbone-gvmd-1"
+  say "  the $SCANNER_USER user can use the port list, scan configuration and scanner a scan needs"
+}
+
 ensure_scanner() {
   # The scan-only account (ADR-0023): a Greenbone role holding only the commands a scan needs,
   # and one user with that role. Palisade's worker alone holds its login (make scan-login).
@@ -353,6 +406,11 @@ ensure_scanner() {
   fi
   scanner_proven 12 || fail "the $SCANNER_USER user is not ready to scan: $SCANNER_PROOF"
   say "  the $SCANNER_USER user can start and stop its own scans, nothing else (make scan-login stores it for the worker)"
+  if feed_ready; then
+    ensure_scanner_feed
+  else
+    say "  the feed is still loading: make greenbone-wait shares its port list and scan configuration with $SCANNER_USER once it has"
+  fi
 }
 
 feed_ready() {
@@ -732,6 +790,7 @@ case "${1:-up}" in
   wait)
     [[ -f "$STATE/greenbone.env" ]] || fail "Greenbone has not been set up here yet: make greenbone"
     wait_for_tests
+    ensure_scanner_feed
     ;;
   scan)
     [[ -f "$STATE/greenbone.env" ]] || fail "Greenbone has not been set up here yet: make greenbone"

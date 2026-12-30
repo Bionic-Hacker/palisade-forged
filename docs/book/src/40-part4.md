@@ -574,4 +574,5 @@ When Palisade should scan with Greenbone on its own, inside agreed networks and 
 | A public range refused | Public addresses are off in this deployment | Scan only what you own; an owner sets `PALISADE_SCAN_ALLOW_PUBLIC=true` if that is truly intended |
 | "has no Greenbone integration called …" from `make scan-login` | The name does not match | Use one of the names it lists, in quotes |
 | "That is the reading (Observer) account" from `make scan-login` | The Observer's login was given as the scan login | Use `palisade-scanner` |
+| Failed: "… Failed to find port_list" (or config, or scanner) | The feed's objects are not shared with the scan-only role (a lab set up before this fix, or the feed was still loading) | `make greenbone` (or `make greenbone-wait`), then queue the scan again; no new scan login is needed |
 {: .caption="Table R19.1 · Scans under approval"}

@@ -127,6 +127,7 @@ imports a clean rescan of that host (the finding resolves), and deletes the fixt
 | `Greenbone's manager is not running (make greenbone did not finish)` | `make greenbone` stopped with an error, so there is nothing to wait for | Read the error from `make greenbone`, fix it, run it again |
 | `Greenbone sends its tests without their CVE references (a stale cache after a first load)`, or results that should have CVEs show as **No CVE** findings | gvmd's in-memory cache of tests predates the feed load | `make greenbone-wait` restarts gvmd once to rebuild it; by hand: `docker restart palisade-greenbone-gvmd-1` |
 | `Greenbone's manager gave no answer when asked for a test (did it abort?)` | A gvmd request handler aborted (`Received Aborted signal` in its log) | `docker logs palisade-greenbone-gvmd-1`; on gvmd 26.43, `get_info type="cve" details="1"` is known to abort |
+| Scan failed: `Failed to find port_list` (or `config`, or `scanner`) | The feed's port list, scan configuration or scanner is not shared with the Palisade Scanner role | `make greenbone` (or `make greenbone-wait` if the feed was loading), then queue the scan again |
 | `Greenbone's feed is still loading (no test for CVE-2021-44228 yet)` | The smoke test ran before the feed loaded | `make greenbone-wait`, then `make smoke-greenbone` |
 
 ## Scans from Palisade (ADR-0023)

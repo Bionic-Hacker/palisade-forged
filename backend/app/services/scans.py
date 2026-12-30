@@ -570,7 +570,7 @@ class ScanService:
         except (UnsafeTargetError, TransportError) as exc:
             run = self.db.get(ScanRun, run.id, with_for_update=True) or run
             run.gmp_target_id, run.gmp_task_id = target_id, task_id
-            self._finish(run, RunStatus.FAILED, f"Greenbone could not start it: {exc}")
+            self._finish(run, RunStatus.FAILED, f"Greenbone could not start it: {exc}{_hint(exc)}")
             self._audit(
                 AuditAction.SCAN_FAILED,
                 SCHEDULER,
@@ -690,3 +690,16 @@ class ScanService:
             run.progress = state.progress
             run.detail = f"Greenbone: {state.status}"[:300]
             self.db.commit()
+
+
+_FEED_OBJECTS = ("Failed to find port_list", "Failed to find config", "Failed to find scanner")
+
+
+def _hint(exc: Exception) -> str:
+    """What to do when Greenbone hides its feed's objects from the scan-only account."""
+    if any(marker in str(exc) for marker in _FEED_OBJECTS):
+        return (
+            ". The scan-only account cannot see Greenbone's port list, scan configuration or"
+            " scanner: run make greenbone again, which shares them with its role"
+        )
+    return ""

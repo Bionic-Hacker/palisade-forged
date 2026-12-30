@@ -177,6 +177,10 @@ class FakeGmp:
     # Misbehaviour on demand.
     garbage: bytes | None = None  # send this instead of an answer
     refuse: str | None = None  # a command to refuse with status 403
+    # Like gvmd: the feed's port list, scan configuration and scanner belong to the feed's owner,
+    # and another account finds them only if they are shared with it (make greenbone does that
+    # for the scan-only role). Empty: shared with no one, as on a lab set up before that step.
+    feed_shared_with: set[str] = field(default_factory=lambda: {"palisade-scanner"})
 
     @property
     def url(self) -> str:
@@ -386,6 +390,9 @@ def _advance(state: FakeGmp, task: Task) -> None:
 def _scan_command(state: FakeGmp, command: str, text: str, user: str) -> bytes:
     with state.lock:
         if command == "create_target":
+            port_list = text.split('<port_list id="', 1)[-1].split('"', 1)[0]
+            if user not in state.feed_shared_with:
+                return _ok(command, status="404", text=f"Failed to find port_list '{port_list}'")
             hosts = (_element(text, "hosts") or "").split(",")
             exclude = [h for h in (_element(text, "exclude_hosts") or "").split(",") if h]
             target = Target(str(uuid.uuid4()), _element(text, "name") or "", hosts, exclude, user)
@@ -398,6 +405,9 @@ def _scan_command(state: FakeGmp, command: str, text: str, user: str) -> bytes:
             target_id = text.split('<target id="', 1)[-1].split('"', 1)[0]
             if target_id not in state.targets or state.targets[target_id].owner != user:
                 return _ok(command, status="404", text="Failed to find target")
+            if user not in state.feed_shared_with:
+                config = text.split('<config id="', 1)[-1].split('"', 1)[0]
+                return _ok(command, status="404", text=f"Failed to find config '{config}'")
             # Like gvmd 26.43: <observers> inside create_task is ignored.
             task = Task(
                 str(uuid.uuid4()), _element(text, "name") or "", None, "New", owner=user,
