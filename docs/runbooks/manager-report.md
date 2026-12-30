@@ -61,7 +61,7 @@ needs `reports:export` and is audited (`report.exported`, resource `poam`). The 
 
 - **Demo data:** `make demo-poam` (after `make dev`, from the backend's virtual environment so the
   schema check runs). It builds a throwaway `demo-poam-<run>` tenant from the SIMULATED tools,
-  with one approved and one waiting risk exception, saves a POA&M to `lab/demo/` and prints three
+  with one approved and one waiting risk exception, saves a POA&M to `lab/demo/` and prints four
   sign-ins for the tenant.
 - **409 `nothing_to_export`:** nothing open or recently closed from live tools. OSCAL needs at
   least one item, so Palisade does not produce an empty file. For a demo, include simulated data.

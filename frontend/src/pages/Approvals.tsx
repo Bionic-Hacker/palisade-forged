@@ -78,6 +78,42 @@ function Decide({ approval, onDone }: { approval: Approval; onDone: (message: st
   );
 }
 
+const TARGET_WORD: Record<string, string> = {
+  user: "Account",
+  finding: "Finding",
+  integration: "Integration",
+  scan_scope: "Scan scope",
+};
+
+const listed = (v: unknown): string => (Array.isArray(v) && v.length > 0 ? v.map(String).join(", ") : "none");
+
+/** Everything a scan scope would allow, so the approver sees exactly what they agree to (ADR-0023). */
+function ScopeAsked({ payload }: { payload: Record<string, unknown> }) {
+  const addresses = typeof payload["addresses"] === "number" ? payload["addresses"] : null;
+  const cadence = typeof payload["cadence_days"] === "number" ? payload["cadence_days"] : null;
+  return (
+    <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-xs text-ink-muted">
+      <dt>Networks</dt>
+      <dd className="font-mono text-ink-soft">
+        {listed(payload["networks"])}
+        {addresses !== null && <span className="font-sans text-ink-faint"> ({addresses.toLocaleString()} addresses)</span>}
+      </dd>
+      <dt>Left out</dt>
+      <dd className="font-mono">{listed(payload["excluded"])}</dd>
+      <dt>Hours</dt>
+      <dd>{typeof payload["hours"] === "string" ? payload["hours"] : "as proposed"}</dd>
+      <dt>Regular scan</dt>
+      <dd>{cadence === null ? "none: only when someone asks" : `every ${cadence} ${cadence === 1 ? "day" : "days"}`}</dd>
+      {typeof payload["replaces_id"] === "string" && (
+        <>
+          <dt>Replaces</dt>
+          <dd>the scope of the same name, which retires when this is approved</dd>
+        </>
+      )}
+    </dl>
+  );
+}
+
 function Row({ approval, onDone }: { approval: Approval; onDone: (message: string) => void }) {
   const open = approval.status === "PENDING" && (approval.can_decide || approval.can_cancel);
   return (
@@ -86,7 +122,7 @@ function Row({ approval, onDone }: { approval: Approval; onDone: (message: strin
         <div className="flex flex-col gap-1">
           <span>{approval.description}</span>
           <span className="text-xs text-ink-muted">
-            {approval.target_type === "user" ? "Account" : approval.target_type === "finding" ? "Finding" : "Integration"}: <span className="text-ink-soft">{approval.target_label}</span>
+            {TARGET_WORD[approval.target_type] ?? "Integration"}: <span className="text-ink-soft">{approval.target_label}</span>
           </span>
           {approval.target_type === "finding" && typeof approval.payload?.["days"] === "number" && (
             <span className="text-xs text-ink-muted">
@@ -94,6 +130,7 @@ function Row({ approval, onDone }: { approval: Approval; onDone: (message: strin
               {approval.payload?.["kev"] === true ? " · the CVE is in CISA KEV" : ""}
             </span>
           )}
+          {approval.target_type === "scan_scope" && approval.payload && <ScopeAsked payload={approval.payload} />}
           {approval.reason && <span className="text-xs text-ink-faint">Reason: “{approval.reason}”</span>}
           {approval.decision_note && approval.status !== "PENDING" && (
             <span className="text-xs text-ink-faint">Decision note: {approval.decision_note}</span>

@@ -15,10 +15,13 @@ and results without a CVE). Then it does what people do:
   NIST's OSCAL 1.2.3 schema and saved to lab/demo/;
 - the manager sets FedRAMP Class C and a package link, and downloads FedRAMP's Vulnerability
   Detail Report and Accepted Vulnerability Info with simulated data included, each entry marked
-  SIMULATED, checked against FedRAMP's schemas when they are vendored, and saved to lab/demo/.
+  SIMULATED, checked against FedRAMP's schemas, and saved to lab/demo/;
+- the engineer proposes a scan scope on the simulated Greenbone (ADR-0023), a second engineer
+  approves it, and the manager queues a scan of web01 inside it, which the worker runs on its
+  next pass (a simulated scan touches no network).
 
 Everything is labelled SIMULATED, in Palisade and in the document's title. Nothing touches a
-network or a real tool. At the end it prints three sign-ins for the demo tenant (each needs an
+network or a real tool. At the end it prints four sign-ins for the demo tenant (each needs an
 authenticator code: the TOTP secret is printed to add to an authenticator app), so the data can
 be browsed in the interface and the POA&M downloaded from Manager Report.
 
@@ -97,6 +100,7 @@ def main() -> int:
     for role, who in (
         ("SECURITY_ENGINEER", "engineer"),
         ("VULNERABILITY_MANAGER", "manager"),
+        ("SECURITY_ENGINEER", "reviewer"),
     ):
         status, issued = admin.call(
             "POST",
@@ -118,6 +122,7 @@ def main() -> int:
     token = smoke.mfa_sign_in(engineer, engineer_creds, tenant)
 
     # 1. The simulated tools, synced: hosts first, so findings find their assets.
+    integrations: dict[str, str] = {}
     for connector, name in (
         ("wazuh", "Wazuh (simulated)"),
         ("wazuh_indexer", "Wazuh indexer (simulated)"),
@@ -130,6 +135,7 @@ def main() -> int:
             token,
         )
         check(f"engineer adds {name}", status == 201, str(integration))
+        integrations[connector] = str(integration.get("id", ""))
         status, synced = engineer.call(
             "POST", f"/api/v1/integrations/{integration['id']}/sync", token=token
         )
@@ -301,11 +307,49 @@ def main() -> int:
         out.write_text(json.dumps(report, indent=2))
         print(f"Saved: {out.relative_to(ROOT)}")
 
+    # 6. Scans under approval (ADR-0023): a scope needs a second engineer; a scan runs inside it.
+    hours = {"days": 127, "start_minute": 0, "end_minute": 1440, "timezone": "UTC"}
+    status, asked = engineer.call(
+        "POST",
+        "/api/v1/scans/scopes",
+        {
+            "integration_id": integrations["openvas"],
+            "name": "Simulated lab",
+            "networks": ["10.20.0.0/16"],
+            "excluded": ["10.20.0.1/32"],
+            **hours,
+            "cadence_days": 7,
+            "reason": "Weekly coverage of the simulated lab's hosts",
+        },
+        token,
+    )
+    check("engineer proposes a scan scope: it waits for approval", status == 202, str(asked))
+    approval = str(asked.get("id", "")) if isinstance(asked, dict) else ""
+    status, _ = engineer.call("POST", f"/api/v1/approvals/{approval}/approve", token=token)
+    check("the engineer cannot approve their own scope", status == 409, str(status))
+    reviewer, reviewer_creds = people["reviewer"]
+    next_totp_step()
+    reviewer_token = smoke.mfa_sign_in(reviewer, reviewer_creds, tenant)
+    status, _ = reviewer.call(
+        "POST", f"/api/v1/approvals/{approval}/approve", token=reviewer_token
+    )
+    check("a second engineer approves the scope", status == 200, str(status))
+    scope_id = asked.get("payload", {}).get("scope_id", "") if isinstance(asked, dict) else ""
+    status, queued = manager.call(
+        "POST",
+        "/api/v1/scans/runs",
+        {"scope_id": scope_id, "targets": ["10.20.1.15/32"], "reason": "check web01"},
+        manager_token,
+    )
+    check("manager queues a scan of web01 inside it", status == 201, str(queued))
+    print("  NOTE  The worker starts the scan on its next pass (Scans shows it).")
+
     print(f"\nTo browse it, sign in at {smoke.WEB} to the tenant {tenant}:")
     for label, creds in (
         ("Administrator", admin_creds),
         ("Security Engineer", engineer_creds),
         ("Vulnerability Manager", manager_creds),
+        ("Second Security Engineer", reviewer_creds),
     ):
         email, password, secret = creds.split("\n")
         print(f"  {label}: {email}  password {password}  TOTP secret {secret}")

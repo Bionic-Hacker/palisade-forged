@@ -54,6 +54,13 @@ export const NAVIGATION: NavGroup[] = [
         summary: "Hosts reported by connected tools (Wazuh agents first), each with where the record came from.",
       },
       {
+        path: "/scans",
+        label: "Scans",
+        permission: "scans:read",
+        ready: true,
+        summary: "Greenbone scans inside scopes a second person approved, at the scope's hours, started and stopped by the worker.",
+      },
+      {
         path: "/exceptions",
         label: "Exceptions",
         permission: "exceptions:read",

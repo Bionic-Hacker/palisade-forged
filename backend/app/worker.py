@@ -4,6 +4,10 @@
     python -m app.worker --once     # one pass, then exit (tests, cron, troubleshooting)
     python -m app.worker --healthy  # exit 0 if a run finished recently (the container check)
 
+Before each sync it runs the tenant's scans (ADR-0023): it queues each scope's regular scans,
+starts queued scans when their scope's hours open, and follows running ones, signing in to
+Greenbone with the scan-only login that only the worker can open.
+
 Once a day it refreshes public CVE intelligence (CISA KEV, CISA Vulnrichment, FIRST EPSS) and
 works out every tenant's remediation deadlines again (ADR-0013).
 
@@ -46,11 +50,12 @@ from app.db.tenancy import bind_tenant
 from app.integrations.catalog import CONNECTORS
 from app.models.integration import Integration, IntegrationStatus
 from app.models.tenant import Tenant
-from app.security.secrets import SecretBox
+from app.security.secrets import CredentialError, ScanBox, SecretBox
 from app.services.audit import SYSTEM_CONTEXT, verify_chain
 from app.services.audit_export import AuditExporter
 from app.services.integrations import SCHEDULER, IntegrationService
 from app.services.intel import IntelRun, IntelService
+from app.services.scans import ScanService
 
 log = logging.getLogger("palisade.worker")
 
@@ -129,12 +134,41 @@ def export_audit(
     return run
 
 
+def scan_box(settings: Settings) -> ScanBox | None:
+    """The key that opens Greenbone's scan-only login, if this worker was given it."""
+    try:
+        return ScanBox(settings)
+    except CredentialError:
+        return None
+
+
+def _scan_tenant(db: Session, settings: Settings, box: SecretBox, scans: ScanBox | None) -> None:
+    """Scans first, so a scan that finished is read by this same pass's sync."""
+    try:
+        done = ScanService(db=db, settings=settings, ctx=SYSTEM_CONTEXT).tick(box, scans)
+        if done.started or done.finished or done.stopped or done.failed or done.queued:
+            log.info(
+                "scans",
+                extra={
+                    "queued": done.queued,
+                    "started": done.started,
+                    "finished": done.finished,
+                    "stopped": done.stopped,
+                    "failed": done.failed,
+                },
+            )
+    except Exception:  # a scan's bug must not stop the syncs
+        db.rollback()
+        log.exception("scans crashed")
+
+
 def _sync_tenant(
     factory: sessionmaker[Session], settings: Settings, box: SecretBox, tenant_id: uuid.UUID
 ) -> RunResult:
     result = RunResult()
     with factory() as db:
         bind_tenant(db, tenant_id)
+        _scan_tenant(db, settings, box, scan_box(settings))
         # Assets before alerts, so a new host's first alerts can link to it.
         ids = [
             row.id
