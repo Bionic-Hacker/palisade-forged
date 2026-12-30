@@ -609,16 +609,14 @@ scan() {
   say "When it is done, Sync scan results on Palisade's Integrations page (the worker also syncs on its own)."
 }
 
-progress() {
-  local out
-  out=$(gmp_admin '<get_tasks filter="rows=-1"/>' 2>/dev/null) || { say "Greenbone's manager is not answering."; return; }
+show_tasks() { # show_tasks <empty message> : prints the tasks in a get_tasks answer on stdin
   python3 -c '
 import sys
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ET  # the local gvmd this script started
 root = ET.fromstring(sys.stdin.read())
 tasks = root.findall(".//task")
 if not tasks:
-    print("No scan tasks yet: make greenbone-scan")
+    print("  " + sys.argv[1])
 for t in tasks:
     name = t.findtext("name")
     status = t.findtext("status")
@@ -626,7 +624,22 @@ for t in tasks:
     last = t.find("last_report/report")
     when = last.findtext("scan_end") if last is not None else None
     print(f"  {name}: {status}" + (f" ({pct}%)" if status == "Running" else "") + (f", last finished {when}" if when else ""))
-' <<<"$out"
+' "$1"
+}
+
+progress() {
+  local out auth
+  out=$(gmp_admin '<get_tasks filter="rows=-1"/>' 2>/dev/null) || { say "Greenbone's manager is not answering."; return; }
+  say "Greenbone's own scans (admin):"
+  show_tasks "none yet: make greenbone-scan" <<<"$out"
+  # Palisade's scans belong to the scan-only account, which admin cannot see; list them as it.
+  grep -q '^PALISADE_SCANNER_PASSWORD=' "$STATE/greenbone.env" 2>/dev/null || return 0
+  # shellcheck disable=SC1091
+  source "$STATE/greenbone.env"
+  auth="<authenticate><credentials><username>$SCANNER_USER</username><password>$PALISADE_SCANNER_PASSWORD</password></credentials></authenticate>"
+  out=$({ printf '<r>'; printf '%s<get_tasks filter="rows=-1"/>' "$auth" | compose exec -T gvmd socat -t 30 - UNIX-CONNECT:/run/gvmd/gvmd.sock; printf '</r>'; } 2>/dev/null) || { say "The $SCANNER_USER account could not sign in to list Palisade's scans."; return; }
+  say "Palisade's scans ($SCANNER_USER):"
+  show_tasks "none yet: queue one on Palisade's Scans page" <<<"$out"
 }
 
 # --- the smoke test's fixture: a report imported into a container task -----------------------

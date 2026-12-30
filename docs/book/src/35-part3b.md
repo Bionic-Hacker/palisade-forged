@@ -225,6 +225,8 @@ The service checks this, and so does the database: a scope row can only exist wi
 
 The same test showed the Scans page standing still: a scan at 30% stayed at 30% until the page was reloaded by hand. The page now reads the scans again every 10 seconds while any scan is waiting or running, says so above the list, and stops once none is. It reads only while its tab is in view, and once more when the tab comes back into view, so a page left open in the background does not keep asking.
 
+The test also showed `make greenbone-status` listing only the scans Greenbone's admin had started. A task belongs to the account that created it, and the admin cannot see the scan-only account's tasks, so Palisade's own scan never appeared there. The status now signs in as `palisade-scanner` as well and lists Palisade's scans in their own section, with each one's progress.
+
 | Rule | Why |
 |---|---|
 | At most 65,536 addresses in a scope | A typo like `/8` is refused, not scanned |
