@@ -1,9 +1,10 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../app/App";
 import { authenticated, fakeApi, SHELL } from "../test/fakeApi";
+import { FOLLOW_MS } from "./Scans";
 
 // Scans under approval (ADR-0023).
 
@@ -129,6 +130,36 @@ const pending = {
 };
 
 describe("Scans", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("follows a running scan on its own, and stops once nothing is open", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const running = run({ status: "RUNNING", progress: 30, started_at: "2026-12-18T11:01:00Z", detail: "Greenbone: Running" });
+    const sent = fakeApi({
+      "POST /api/v1/auth/refresh": { status: 200, body: authenticated("VULNERABILITY_MANAGER") },
+      ...SHELL,
+      "GET /api/v1/scans": [
+        { status: 200, body: overview({ runs: [running] }) },
+        { status: 200, body: overview({ runs: [{ ...running, progress: 60 }] }) },
+        { status: 200, body: overview({ runs: [{ ...running, status: "DONE", progress: null, detail: "Greenbone: Done" }] }) },
+      ],
+    });
+    at("/scans");
+    expect(await screen.findByText(/Running · 30%/)).toBeInTheDocument();
+    expect(screen.getByText(/Updating every 10 seconds/)).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(FOLLOW_MS);
+    expect(await screen.findByText(/Running · 60%/)).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(FOLLOW_MS);
+    expect(await screen.findByText("Done")).toBeInTheDocument();
+    expect(screen.queryByText(/Updating every 10 seconds/)).not.toBeInTheDocument();
+    const reads = () => sent.filter((r) => r.method === "GET" && r.path === "/api/v1/scans").length;
+    const after = reads();
+    await vi.advanceTimersByTimeAsync(FOLLOW_MS * 3);
+    expect(reads()).toBe(after);
+  });
+
   it("proposes a scope, which goes to Approvals rather than taking effect", async () => {
     const sent = fakeApi({
       "POST /api/v1/auth/refresh": { status: 200, body: authenticated("SECURITY_ENGINEER") },

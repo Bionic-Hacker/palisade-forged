@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "../auth/session";
 import {
@@ -609,6 +609,9 @@ function RunRow({
   );
 }
 
+/** How often the page reads the scans again while one is waiting or running. */
+export const FOLLOW_MS = 10_000;
+
 export function Scans() {
   const session = useSession();
   const [retired, setRetired] = useState(false);
@@ -633,6 +636,23 @@ export function Scans() {
     setProposing(null);
     reload();
   };
+  // While a scan waits or runs, read the page again every few seconds, but only while the tab
+  // is in view, and once more when it comes back into view. It stops once nothing is open.
+  const following =
+    overview.state === "ready" &&
+    overview.data.runs.some((r) => r.status === "QUEUED" || r.status === "RUNNING");
+  useEffect(() => {
+    if (!following) return;
+    const tick = () => {
+      if (document.visibilityState === "visible") reload();
+    };
+    const timer = window.setInterval(tick, FOLLOW_MS);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [following, reload]);
 
   return (
     <>
@@ -729,7 +749,10 @@ export function Scans() {
               </div>
             )}
           </Section>
-          <Section title="Scans">
+          <Section
+            title="Scans"
+            aside={following ? "Updating every 10 seconds while a scan waits or runs" : undefined}
+          >
             {overview.data.runs.length === 0 ? (
               <Empty>No scans asked for yet.</Empty>
             ) : (
